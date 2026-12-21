@@ -866,6 +866,7 @@ $nativeProcessHandleTestContent = [System.IO.File]::ReadAllText($nativeProcessHa
 Assert-Check (
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $nativeSourceMatch.Groups') -and
     $nativeProcessHandleTestContent.Contains('$scanStopCallbackSource') -and
+    $nativeProcessHandleTestContent.Contains("'\`$scanStopCallbackSource\s*=") -and
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackSourceMatch.Groups') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallback]::Handler') -and
     $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and

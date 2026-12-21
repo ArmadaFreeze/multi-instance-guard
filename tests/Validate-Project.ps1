@@ -130,6 +130,8 @@ Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fe
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
 $criticalCheckIndex = $stopBody.IndexOf('Test-WindowsCriticalProcess -Process $fresh', [System.StringComparison]::Ordinal)
+$criticalFailureCatchIndex = $stopBody.IndexOf('} catch {', $criticalCheckIndex, [System.StringComparison]::Ordinal)
+$criticalFailureReturnIndex = $stopBody.IndexOf('return', $criticalFailureCatchIndex, [System.StringComparison]::Ordinal)
 $guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
 $blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
@@ -165,9 +167,18 @@ Assert-Check (
 ) 'API Windows IsProcessCritical utilisée et toute erreur de requête bloque la fermeture'
 
 Assert-Check (
+    $mainContent.Contains('[DllImport("kernel32.dll", SetLastError = true)]') -and
+    $mainContent.Contains('[return: MarshalAs(UnmanagedType.Bool)]') -and
+    $mainContent.Contains('[MarshalAs(UnmanagedType.Bool)] out bool critical') -and
+    $nativeCriticalBody.Contains('[IntPtr]$Process.Handle')
+) 'Signature P/Invoke IsProcessCritical, BOOL natif et handle Process explicitement contrôlés'
+
+Assert-Check (
     ($lookupIndex -ge 0) -and
     ($criticalCheckIndex -gt $lookupIndex) -and
-    ($guardCallIndex -gt $criticalCheckIndex) -and
+    ($criticalFailureCatchIndex -gt $criticalCheckIndex) -and
+    ($criticalFailureReturnIndex -gt $criticalFailureCatchIndex) -and
+    ($guardCallIndex -gt $criticalFailureReturnIndex) -and
     ($blockIndex -gt $guardCallIndex) -and
     ($killIndex -gt $blockIndex) -and
     ($guardFunctionIndex -ge 0) -and

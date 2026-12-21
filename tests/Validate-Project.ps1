@@ -907,7 +907,7 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('$childVerificationHandle') -and
     $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and
     $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 16') -and
-    $nativeProcessHandleTestContent.Contains('BeginStop callback stops a running pipeline and closes its runspace') -and
+    $nativeProcessHandleTestContent.Contains('BeginStop callback stops a running pipeline and completes runspace cleanup') -and
     $nativeProcessHandleTestContent.Contains("InvocationStateInfo.State.ToString() -eq 'Stopped'") -and
     $nativeProcessHandleTestContent.Contains('StateInfo.State.ToString() -ne ''Closed''') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')

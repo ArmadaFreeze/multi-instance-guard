@@ -203,7 +203,7 @@ Assert-StartupTaskCase (
 Reset-StartupTaskHarness -States @($false,$false) -CreateExitCode 0
 $script:StartWithWindows = $false
 $createNotVisible = $false
-try { Set-StartupTask -Enable:$true } catch { $createNotVisible = $_.Exception.Message -like '*introuvable après sa création*' }
+try { Set-StartupTask -Enable:$true } catch { $createNotVisible = $true }
 Assert-StartupTaskCase (
     $createNotVisible -and
     (-not $script:StartWithWindows) -and

@@ -202,6 +202,14 @@ $identityFunctionAst = $mainAst.Find({
 Assert-Check ($null -ne $identityFunctionAst) 'Fonction de comparaison d’identité présente'
 Invoke-Expression $identityFunctionAst.Extent.Text
 
+$keeperIdentityFunctionAst = $mainAst.Find({
+    param($candidate)
+    ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+        ($candidate.Name -eq 'Test-KeeperProcessIdentity')
+}, $true)
+Assert-Check ($null -ne $keeperIdentityFunctionAst) 'Fonction de validation d’identité du keeper présente'
+Invoke-Expression $keeperIdentityFunctionAst.Extent.Text
+
 $guardFunctionAst = $mainAst.Find({
     param($candidate)
     ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
@@ -302,7 +310,7 @@ $resultVersionValidated = (
     $completionBody.Contains('Test-ScanResultValidity') -and
     $completionBody.Contains('$script:ScanMonitoringStateVersion') -and
     $completionBody.Contains('$script:MonitoringStateVersion') -and
-    $completionBody.Contains('Stop-GuardDuplicate $item')
+    $completionBody.Contains('Stop-GuardDuplicate -Process $item')
 )
 $pauseSetterStart = $mainContent.IndexOf('function Set-MonitoringPaused {', [System.StringComparison]::Ordinal)
 $pauseValidityStart = $mainContent.IndexOf('function Test-ScanResultValidity {', $pauseSetterStart, [System.StringComparison]::Ordinal)
@@ -377,14 +385,34 @@ Assert-Check (
 # Verify the scan-time identity is carried into both enforcement paths.
 $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')
 $stopIdentityRead = $stopBody.Contains('$expectedStart = Get-ProcessStartTime $Process')
-$globalStopCall = $completionBody.Contains("Stop-GuardDuplicate $item $path 'GLOBAL'")
-$ruleStopCall = $completionBody.Contains("Stop-GuardDuplicate $item $path 'RÈGLE'")
+$globalStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperProcess $keeperProcess")
+$ruleStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperProcess $keeperProcess")
+$keeperHandleValidated = (
+    $stopBody.Contains('[System.Diagnostics.Process]$KeeperProcess') -and
+    $stopBody.Contains('$null -eq $KeeperProcess') -and
+    $stopBody.Contains('$KeeperProcess.HasExited')
+)
+$verifiedKeeperStart = $mainContent.IndexOf('function Get-VerifiedKeeperProcess {', [System.StringComparison]::Ordinal)
+$verifiedKeeperEnd = -1
+$verifiedKeeperBody = ''
+if ($verifiedKeeperStart -ge 0) {
+    $verifiedKeeperEnd = $mainContent.IndexOf('function Stop-GuardDuplicate {', $verifiedKeeperStart, [System.StringComparison]::Ordinal)
+    if ($verifiedKeeperEnd -gt $verifiedKeeperStart) {
+        $verifiedKeeperBody = $mainContent.Substring($verifiedKeeperStart,$verifiedKeeperEnd-$verifiedKeeperStart)
+    }
+}
+$verifiedKeeperCalls = ([regex]::Matches($completionBody,'Get-VerifiedKeeperProcess -Keeper \\$keeper -ExpectedPath \\$path')).Count
 Assert-Check (
     $scanIdentityCaptured -and
     $stopIdentityRead -and
     $globalStopCall -and
-    $ruleStopCall
-) 'Heure de démarrage capturée au scan et transmise aux deux chemins de fermeture'
+    $ruleStopCall -and
+    $keeperHandleValidated -and
+    $verifiedKeeperCalls -eq 2 -and
+    $verifiedKeeperBody.Contains('GetProcessById([int]$Keeper.Id)') -and
+    $verifiedKeeperBody.Contains('Test-KeeperProcessIdentity') -and
+    $verifiedKeeperBody.Contains('$keeperProcess.HasExited')
+) 'Heure de démarrage capturée au scan et keeper vivant revalidé avant les deux chemins de fermeture'
 
 
 $keeperStart = $mainContent.IndexOf('function Select-Keeper {', [System.StringComparison]::Ordinal)

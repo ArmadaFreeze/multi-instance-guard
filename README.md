@@ -29,6 +29,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Conservation de préférence de l'instance la plus ancienne.
 - Identité du keeper mémorisée par PID et heure de démarrage, afin qu'une réutilisation de PID ne conserve pas une nouvelle instance à la place de l'ancienne.
 - Le mode global et les règles individuelles partagent ce keeper lorsqu'ils couvrent le même exécutable.
+- Avant toute fermeture, un handle lié au keeper est revalidé par PID, chemin et heure de démarrage ; si le keeper a quitté ou n'est plus vérifiable, aucun doublon du groupe n'est fermé.
 - Pause, reprise et analyse manuelle ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant l'inventaire, même si la surveillance a repris avant sa finalisation.
 - Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
 

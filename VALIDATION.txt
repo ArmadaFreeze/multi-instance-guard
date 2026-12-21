@@ -19,6 +19,7 @@ exécutés sur un environnement Windows.
   transition pause/reprise survenue pendant l'inventaire.
 - Vérification fail-closed du PID, du chemin complet et de l'heure de démarrage
   capturée au scan avant toute fermeture.
+- Avant fermeture, un handle lié au keeper est revérifié par PID, chemin et heure de démarrage ; si le keeper a quitté ou son identité est incertaine, aucune instance du groupe n'est fermée.
 - Identité du keeper mémorisée avec PID et heure de démarrage afin d'écarter les
   PID réutilisés entre deux scans.
 - Partage du keeper entre les parcours global et individuel lorsqu'ils portent
@@ -35,6 +36,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - le parsing des scripts PowerShell ;
 - le XAML embarqué, l'unicité des noms x:Name et les références Get-Control ;
 - les valeurs de sécurité par défaut et les barrières avant Kill() ;
+- le keeper vivant et son handle lié (PID, chemin, heure de démarrage) avant les parcours global et individuel ;
 - l'exclusion du PID applicatif et de son image compilée ;
 - le cycle de vie du runspace et l'absence de transfert d'objets Process ;
 - la transmission de l'heure de démarrage capturée aux deux parcours de règles ;

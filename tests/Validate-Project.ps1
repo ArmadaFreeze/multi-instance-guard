@@ -387,11 +387,22 @@ $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')
 $stopIdentityRead = $stopBody.Contains('$expectedStart = Get-ProcessStartTime $Process')
 $globalStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperProcess $keeperProcess")
 $ruleStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperProcess $keeperProcess")
+$keeperNullGuardIndex = $stopBody.IndexOf('if ($null -eq $KeeperProcess)', [System.StringComparison]::Ordinal)
+$keeperFirstExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', [System.StringComparison]::Ordinal)
+$keeperSecondExitCheck = -1
+if ($keeperFirstExitCheck -ge 0) {
+    $keeperSecondExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', $keeperFirstExitCheck + 1, [System.StringComparison]::Ordinal)
+}
+$keeperKillIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 $keeperHandleValidated = (
     $stopBody.Contains('[System.Diagnostics.Process]$KeeperProcess') -and
-    $stopBody.Contains('$null -eq $KeeperProcess') -and
-    $stopBody.Contains('$KeeperProcess.HasExited')
+    ($keeperNullGuardIndex -ge 0) -and
+    ($keeperFirstExitCheck -gt $keeperNullGuardIndex) -and
+    ($keeperSecondExitCheck -gt $keeperFirstExitCheck) -and
+    ($keeperKillIndex -gt $keeperSecondExitCheck)
 )
+$keeperVerificationFailedSkips = ([regex]::Matches($completionBody,[regex]::Escape('-not $keeperVerificationFailed'))).Count
+$keeperHandleDisposals = ([regex]::Matches($completionBody,[regex]::Escape('try { $keeperProcess.Dispose() } catch { }'))).Count
 $verifiedKeeperStart = $mainContent.IndexOf('function Get-VerifiedKeeperProcess {', [System.StringComparison]::Ordinal)
 $verifiedKeeperEnd = -1
 $verifiedKeeperBody = ''
@@ -411,7 +422,11 @@ Assert-Check (
     $verifiedKeeperCalls -eq 2 -and
     $verifiedKeeperBody.Contains('GetProcessById([int]$Keeper.Id)') -and
     $verifiedKeeperBody.Contains('Test-KeeperProcessIdentity') -and
-    $verifiedKeeperBody.Contains('$keeperProcess.HasExited')
+    $verifiedKeeperBody.Contains('Get-ProcessPath $keeperProcess') -and
+    $verifiedKeeperBody.Contains('Get-ProcessStartTime $keeperProcess') -and
+    $verifiedKeeperBody.Contains('$keeperProcess.HasExited') -and
+    $keeperVerificationFailedSkips -eq 2 -and
+    $keeperHandleDisposals -eq 2
 ) 'Heure de démarrage capturée au scan et keeper vivant revalidé avant les deux chemins de fermeture'
 
 

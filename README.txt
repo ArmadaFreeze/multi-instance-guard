@@ -64,6 +64,8 @@ SÉCURITÉ / LIMITES
 - L'exclusion intégrée évite plusieurs navigateurs, suites bureautiques, launchers de jeux,
   utilitaires et hôtes courants. Elle ne constitue pas une garantie exhaustive.
 - La protection des processus critiques, du dossier Windows, de l'EXE MultiInstance Guard et des hôtes PowerShell du mode script est permanente et ne peut pas être désactivée. Cette liste statique reste une barrière supplémentaire, pas une garantie absolue.
+- La cible est ouverte avec les droits natifs minimaux PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et IsProcessCritical sont vérifiés sur ce handle, qui est aussi utilisé pour TerminateProcess.
+- L'heure de création native est convertie en heure locale pour correspondre à System.Diagnostics.Process.StartTime.
 - En mode EXE compilé, si le chemin de l'application ne peut pas être déterminé, aucune fermeture automatique n'est autorisée.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
 - L’inventaire des processus et la lecture de leurs métadonnées sont exécutés dans un runspace PowerShell séparé. Le regroupement, l’évaluation des règles et les mises à jour WPF restent sur le Dispatcher. Les scans sont sérialisés ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant le scan, même si la surveillance a repris avant sa finalisation. Les analyses manuelles restent explicites.
@@ -107,7 +109,7 @@ CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 ---------------------------------------
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.
-- Trente-neuf cas de test non destructifs couvrent 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations d'identité du keeper et 7 sélections du keeper ; leur exécution Windows doit être confirmée sur le commit de la PR.
+- Quarante cas de test non destructifs couvrent 9 comparaisons d'identité, 20 décisions de fermeture, 4 validations d'identité du keeper et 7 sélections du keeper ; leur exécution Windows doit être confirmée sur le commit de la PR.
 - L’inventaire de processus est réalisé en arrière-plan ; les handles `Process` sont libérés dans le worker, sans transférer d’objets `Process` vers l’interface.
 - La fermeture de l'application demande l'arrêt asynchrone du worker ; les résultats obsolètes ne sont pas appliqués après une mise en pause.
 

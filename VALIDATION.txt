@@ -52,6 +52,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
 Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
 Il exécute aussi tests/Test-StartupTask.ps1 : 8 cas non destructifs de transitions de la tâche planifiée. Les commandes Task Scheduler et schtasks.exe sont remplacées par des mocks ; aucune tâche réelle n'est manipulée.
+Les deux suites représentent 47 cas unitaires simulés au total (39 processus + 8 démarrage), auxquels s'ajoutent les contrats statiques d'installation/désinstallation.
 Enfin, tests/Validate-Installer.ps1 vérifie les contrats des scripts d'installation et de désinstallation, les raccourcis, les chemins de profil, l'élévation UAC limitée à la tâche et les empreintes des scripts. Ces vérifications restent statiques et ne lancent pas l'installateur.
 
 Le script tests/Test-ProcessIdentity.ps1 contient 39 cas non destructifs :

@@ -37,6 +37,16 @@ if ($null -eq $startupFunction) {
 }
 . ([scriptblock]::Create($startupFunction.Extent.Text))
 
+$systemExecutablePathFunction = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Get-WindowsSystemExecutablePath'
+}, $true)
+if ($null -eq $systemExecutablePathFunction) {
+    throw 'Get-WindowsSystemExecutablePath function was not found in MultiInstanceGuard.ps1.'
+}
+. ([scriptblock]::Create($systemExecutablePathFunction.Extent.Text))
+
 $script:StartupTaskName = 'MultiInstanceGuard-Test'
 $script:StartupTaskTestApplicationPath = $applicationPath
 $script:StartupTaskStates = @()
@@ -211,7 +221,33 @@ Assert-StartupTaskCase (
     ($script:StartupTaskStateIndex -eq 2)
 ) 'A created task must become visible before startup is marked enabled'
 
-if ($script:StartupTaskTestCount -ne 8) {
-    throw "Expected 8 startup-task tests, got $script:StartupTaskTestCount."
+# 9. An inherited SystemRoot containing a fake schtasks.exe must not influence
+# the executable path returned from the OS system-directory API.
+$originalSystemRoot = $env:SystemRoot
+$fakeSystemRoot = Join-Path ([IO.Path]::GetTempPath()) ('MultiInstanceGuard-FakeSystemRoot-' + [Guid]::NewGuid().ToString('N'))
+$fakeSystemDirectory = Join-Path $fakeSystemRoot 'System32'
+$fakeTaskExe = Join-Path $fakeSystemDirectory 'schtasks.exe'
+try {
+    New-Item -ItemType Directory -Path $fakeSystemDirectory -Force | Out-Null
+    [IO.File]::WriteAllText($fakeTaskExe, 'This is a decoy, not a Windows executable.')
+    $env:SystemRoot = $fakeSystemRoot
+    $resolvedTaskExe = Get-WindowsSystemExecutablePath -FileName 'schtasks.exe'
+    $expectedTaskExe = Join-Path ([System.Environment]::SystemDirectory) 'schtasks.exe'
+    Assert-StartupTaskCase (
+        (Test-Path -LiteralPath $fakeTaskExe -PathType Leaf) -and
+        ($resolvedTaskExe -eq $expectedTaskExe) -and
+        ($resolvedTaskExe -ne $fakeTaskExe) -and
+        ($resolvedTaskExe.StartsWith([System.Environment]::SystemDirectory,[StringComparison]::OrdinalIgnoreCase))
+    ) 'A spoofed SystemRoot with a decoy schtasks.exe cannot redirect the OS-resolved executable path'
 }
-Write-Host 'All 8 mocked startup-task behavior tests passed.' -ForegroundColor Green
+finally {
+    $env:SystemRoot = $originalSystemRoot
+    if (Test-Path -LiteralPath $fakeSystemRoot -PathType Container) {
+        Remove-Item -LiteralPath $fakeSystemRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($script:StartupTaskTestCount -ne 9) {
+    throw "Expected 9 startup-task tests, got $script:StartupTaskTestCount."
+}
+Write-Host 'All 9 mocked startup-task behavior tests passed.' -ForegroundColor Green

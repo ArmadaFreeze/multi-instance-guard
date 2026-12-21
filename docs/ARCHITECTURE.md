@@ -80,6 +80,8 @@ Sur la version présente sur `main`, l'énumération et une partie du traitement
 
 Les objets `System.Diagnostics.Process` ouverts pendant l'analyse sont libérés dans le bloc de nettoyage du scan. Les mises à jour visuelles restent attachées au thread WPF.
 
+Le scan exclut le PID du processus courant (`$PID`), mais cette version de `main` ne filtre pas systématiquement les autres processus dont l'image exécutable est celle de MultiInstance Guard. En mode global avec fermeture automatique, plusieurs instances du même EXE peuvent donc être traitées comme un groupe de doublons. Les évolutions du moteur doivent protéger l'image applicative complète, pas uniquement le PID de l'instance courante.
+
 ## Règles de sécurité des actions sur les processus
 
 Le mode aperçu est le comportement initial : les détections sont présentées sans fermeture automatique. La fermeture est une option séparée qui doit être activée explicitement.

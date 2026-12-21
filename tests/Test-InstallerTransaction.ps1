@@ -150,8 +150,73 @@ function Invoke-InstallerTransactionFixture {
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $script:InstallerTransactionScriptPath = Join-Path $repositoryRoot 'Install-MultiInstanceGuard.ps1'
+$script:InstallerTransactionUninstallerPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.ps1'
 if (-not (Test-Path -LiteralPath $script:InstallerTransactionScriptPath -PathType Leaf)) {
     throw 'Install-MultiInstanceGuard.ps1 was not found.'
+}
+if (-not (Test-Path -LiteralPath $script:InstallerTransactionUninstallerPath -PathType Leaf)) {
+    throw 'Uninstall-MultiInstanceGuard.ps1 was not found.'
+}
+
+# Run a second pipeline on a different runspace/thread so mutex ownership is
+# genuinely contended (a mutex is recursive for the thread that owns it).
+$script:InstallerTransactionMutexProbeScript = @'
+param([string]$ScriptPath)
+
+function New-Object {
+    [CmdletBinding(DefaultParameterSetName='TypeName')]
+    param(
+        [Parameter(Position=0, ParameterSetName='TypeName')]
+        [string]$TypeName,
+        [Parameter(Mandatory=$true, ParameterSetName='ComObject')]
+        [string]$ComObject,
+        [Parameter(ParameterSetName='TypeName')]
+        [object[]]$ArgumentList,
+        [object]$Property,
+        [switch]$Strict
+    )
+
+    if ($PSCmdlet.ParameterSetName -eq 'ComObject') {
+        throw ("Unexpected COM activation before mutex contention was reported: {0}" -f $ComObject)
+    }
+    return Microsoft.PowerShell.Utility\New-Object @PSBoundParameters
+}
+
+function Read-Host {
+    param([string]$Prompt)
+    return 'OUI'
+}
+
+try {
+    & $ScriptPath
+    'Script returned without mutex contention.'
+} catch {
+    [string]$_.Exception.Message
+}
+'@
+
+function Invoke-InstallerTransactionMutexProbe {
+    param([Parameter(Mandatory=$true)][string]$ScriptPath)
+
+    $probeRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $probePowerShell = $null
+    try {
+        $probeRunspace.Open()
+        $probePowerShell = [System.Management.Automation.PowerShell]::Create()
+        $probePowerShell.Runspace = $probeRunspace
+        [void]$probePowerShell.AddScript($script:InstallerTransactionMutexProbeScript).AddArgument($ScriptPath)
+        $probeAsyncResult = $probePowerShell.BeginInvoke()
+        $probeOutput = @($probePowerShell.EndInvoke($probeAsyncResult))
+        return [string]($probeOutput | Select-Object -Last 1)
+    } finally {
+        if ($null -ne $probePowerShell) {
+            try { $probePowerShell.Dispose() } catch { }
+        }
+        if ($null -ne $probeRunspace) {
+            try { $probeRunspace.Close() } catch { }
+            try { $probeRunspace.Dispose() } catch { }
+        }
+    }
 }
 
 $script:InstallerTransactionTestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('MultiInstanceGuard-Transaction-Test-' + [Guid]::NewGuid().ToString('N'))
@@ -210,75 +275,29 @@ try {
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the uninstaller shortcut'
     Assert-TransactionTest -Condition ($successfulUpgrade.Shell.SaveCalls -eq 2) -Description 'Both Start Menu shortcuts are saved on a successful upgrade'
 
-    # Concurrency guard: hold the per-user mutex on this thread, then execute
-    # a second PowerShell pipeline on a different runspace/thread. Mutexes are
-    # recursive for their owning thread, so invoking the installer inline here
-    # would not test the contention case.
+    # The installer and uninstaller share the same per-user mutex. Run each
+    # contender on another thread so WaitOne(0) observes real contention.
     $mutexSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $mutexName = 'Global\MultiInstanceGuardInstaller-' + $mutexSid
     $heldMutex = [System.Threading.Mutex]::new($false, $mutexName)
     $ownsHeldMutex = $false
     try {
         $ownsHeldMutex = $heldMutex.WaitOne(0)
-        Assert-TransactionTest -Condition $ownsHeldMutex -Description 'The test acquired the per-user installer mutex'
-        $lockedFixture = New-InstallerTransactionFixture -Name 'ConcurrentInstallBlocked'
+        Assert-TransactionTest -Condition $ownsHeldMutex -Description 'The test acquired the shared per-user installer/uninstaller mutex'
+        $lockedFixture = New-InstallerTransactionFixture -Name 'ConcurrentInstallAndUninstallBlocked'
+        New-Item -ItemType Directory -Path $lockedFixture.InstallDir,$lockedFixture.StartMenu -Force -ErrorAction Stop | Out-Null
+        Write-TransactionTestFile -Path (Join-Path $lockedFixture.InstallDir 'locked-install-marker.txt') -Content 'installation must remain untouched'
+        Write-TransactionTestFile -Path (Join-Path $lockedFixture.StartMenu 'locked-shortcut-marker.txt') -Content 'shortcuts must remain untouched'
         Set-InstallerTransactionEnvironment -Fixture $lockedFixture
 
-        $probeScript = @'
-param([string]$InstallerPath)
+        $concurrentInstallFailure = Invoke-InstallerTransactionMutexProbe -ScriptPath $script:InstallerTransactionScriptPath
+        Assert-TransactionTest -Condition ($concurrentInstallFailure -like '*Another MultiInstance Guard installation or upgrade is already running*') -Description 'A separate PowerShell runspace is rejected while another installer holds the mutex'
 
-function New-Object {
-    [CmdletBinding(DefaultParameterSetName='TypeName')]
-    param(
-        [Parameter(Position=0, ParameterSetName='TypeName')]
-        [string]$TypeName,
-        [Parameter(Mandatory=$true, ParameterSetName='ComObject')]
-        [string]$ComObject,
-        [Parameter(ParameterSetName='TypeName')]
-        [object[]]$ArgumentList,
-        [object]$Property,
-        [switch]$Strict
-    )
+        $concurrentUninstallFailure = Invoke-InstallerTransactionMutexProbe -ScriptPath $script:InstallerTransactionUninstallerPath
+        Assert-TransactionTest -Condition ($concurrentUninstallFailure -like '*Another MultiInstance Guard installation, upgrade or uninstallation is already running*') -Description 'A separate PowerShell runspace is rejected while an installer/uninstaller holds the shared mutex'
 
-    if ($PSCmdlet.ParameterSetName -eq 'ComObject') {
-        throw ("Installer unexpectedly reached COM initialization while another install held the mutex: {0}" -f $ComObject)
-    }
-    return Microsoft.PowerShell.Utility\New-Object @PSBoundParameters
-}
-
-try {
-    & $InstallerPath
-    'Installer returned without reporting mutex contention.'
-} catch {
-    [string]$_.Exception.Message
-}
-'@
-
-        $probeRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
-        $probePowerShell = $null
-        $probeAsyncResult = $null
-        $probeOutput = @()
-        try {
-            $probeRunspace.Open()
-            $probePowerShell = [System.Management.Automation.PowerShell]::Create()
-            $probePowerShell.Runspace = $probeRunspace
-            [void]$probePowerShell.AddScript($probeScript).AddArgument($script:InstallerTransactionScriptPath)
-            $probeAsyncResult = $probePowerShell.BeginInvoke()
-            $probeOutput = @($probePowerShell.EndInvoke($probeAsyncResult))
-        } finally {
-            if ($null -ne $probePowerShell) {
-                try { $probePowerShell.Dispose() } catch { }
-            }
-            if ($null -ne $probeRunspace) {
-                try { $probeRunspace.Close() } catch { }
-                try { $probeRunspace.Dispose() } catch { }
-            }
-        }
-
-        $concurrentFailure = [string]($probeOutput | Select-Object -Last 1)
-        Assert-TransactionTest -Condition ($concurrentFailure -like '*Another MultiInstance Guard installation or upgrade is already running*') -Description 'A separate PowerShell runspace is rejected while another thread holds the installer mutex'
-        Assert-TransactionTest -Condition (-not (Test-Path -LiteralPath $lockedFixture.InstallDir)) -Description 'The rejected concurrent attempt does not create the program directory'
-        Assert-TransactionTest -Condition (-not (Test-Path -LiteralPath $lockedFixture.StartMenu)) -Description 'The rejected concurrent attempt does not create the Start Menu group'
+        Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $lockedFixture.InstallDir 'locked-install-marker.txt')) -eq 'installation must remain untouched') -Description 'A concurrent install/uninstall attempt leaves the program directory unchanged'
+        Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $lockedFixture.StartMenu 'locked-shortcut-marker.txt')) -eq 'shortcuts must remain untouched') -Description 'A concurrent install/uninstall attempt leaves the Start Menu unchanged'
     } finally {
         if ($ownsHeldMutex) {
             try { $heldMutex.ReleaseMutex() } catch { }

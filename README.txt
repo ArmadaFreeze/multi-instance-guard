@@ -105,6 +105,7 @@ AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
 - Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
 - La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 - Les cinq suites automatisées comportent 76 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 8 transitions simulées de tâche planifiée et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.
+- `tests/Test-NativeProcessHandle.ps1` ajoute 14 contrôles d'intégration Windows, distincts des 76 cas simulés : handles de cible et de keeper, PID/chemin/heure, criticité Windows et sortie naturelle d'un processus enfant. Aucun processus n'est terminé par l'API native.
 - La suite native Windows ajoute 14 contrôles d'intégration pour les handles de cible et de keeper ; aucun n'appelle TerminateProcess.
 
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS

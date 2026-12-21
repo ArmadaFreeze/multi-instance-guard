@@ -70,8 +70,11 @@ PRÉREQUIS
 
 DÉSINSTALLATION
 ---------------
-Depuis une session non élevée, double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-MultiInstanceGuard.ps1
+Fermez MultiInstance Guard puis utilisez le raccourci « Désinstaller MultiInstance Guard »
+du menu Démarrer. Depuis le paquet, ouvrez Windows PowerShell 5.1 depuis le menu Démarrer
+et exécutez le script avec son chemin complet :
+
+  & 'C:\chemin\vers\MultiInstanceGuard\Uninstall-MultiInstanceGuard.ps1'
 
 Le script supprime l'application installée, son raccourci et sa tâche de démarrage, mais
 conserve volontairement %APPDATA%\MultiInstanceGuard pour ne pas effacer vos règles/journaux.

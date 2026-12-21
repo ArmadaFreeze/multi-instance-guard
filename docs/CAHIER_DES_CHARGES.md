@@ -72,7 +72,7 @@ Scénarios typiques :
 | EF-08 | Choisir l'instance conservée, par défaut la plus ancienne lorsque l'option correspondante est active. | Haute | Implémenté |
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
-| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
+| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture ; refuser la fermeture si une donnée d'identité manque ou diverge. | Critique | Implémenté |
 | EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
@@ -98,7 +98,7 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage lorsqu'elle est disponible.
+7. Avant de demander l'arrêt d'un processus, l'application ouvre un handle Windows, vérifie le PID, le chemin complet et l'heure de démarrage via ce handle, puis appelle TerminateProcess sur le même handle. Cette API initie l'arrêt de façon asynchrone ; si une information est inaccessible ou divergente, aucune demande d'arrêt n'est émise.
 8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
@@ -138,7 +138,10 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 
 - Interface en français, organisée en espaces distincts.
 - Recherche dans les règles, processus et journaux.
+- Conservation de la sélection du processus dans l’explorateur pendant les actualisations si PID, chemin et heure de démarrage restent identiques.
+- Virtualisation des lignes et recyclage des conteneurs des tableaux/lists.
 - Actions importantes disponibles depuis le menu de notification.
+- Les commandes dépendant d’une sélection sont désactivées tant qu’aucun élément n’est sélectionné ; les états de focus clavier restent clairement visibles.
 - Les actions susceptibles d'arrêter un processus doivent rester visibles et compréhensibles.
 
 ### Sécurité
@@ -156,7 +159,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- Limite actuelle : l'énumération et une partie du traitement sont synchrones sur le thread UI, ce qui peut provoquer des ralentissements ponctuels.
+- L'énumération, le regroupement par chemin, le calcul du nombre d'instances et le tri d'affichage sont exécutés sur une tâche .NET dédiée et annulable. Une mise en pause ou une fermeture rejette tout résultat en vol avant l'application des règles. Le Dispatcher conserve les décisions de fermeture et les mises à jour WPF ; il réutilise directement les enregistrements du snapshot et sélectionne l'instance à conserver en un passage linéaire.
 
 ## 9. Données locales et fichiers
 
@@ -203,7 +206,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
 | T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
 | T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
-| T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
+| T-08 | Mettre en pause puis reprendre pendant et entre deux analyses. | Aucune nouvelle analyse périodique durant la pause ; tout snapshot déjà lancé est annulé ou rejeté avant toute décision de détection/fermeture ; reprise normale ensuite. | À exécuter sur Windows |
 | T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |
 | T-10 | Sauvegarder puis restaurer la configuration. | Les règles et paramètres sont restaurés après confirmation. | À exécuter sur Windows |
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
@@ -212,7 +215,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 
 ### Contrôles statiques déjà réalisés
 
-Le rapport de validation associé à la version 2.0.2 indique : XML WPF valide ; 66 noms `x:Name` uniques ; 64 références distinctes `Get-Control` présentes ; délimiteurs PowerShell équilibrés ; actions du menu de notification routées via `Queue-UiAction` ; absence des apostrophes/guillemets typographiques problématiques ; encodage UTF-8 avec BOM ; archive ZIP intègre.
+Le rapport de validation associé à la version 2.0.2 indique : XML WPF valide ; 68 noms `x:Name` uniques ; 65 références distinctes `Get-Control` présentes ; délimiteurs PowerShell équilibrés ; actions du menu de notification routées via `Queue-UiAction` ; absence des apostrophes/guillemets typographiques problématiques ; encodage UTF-8 avec BOM ; archive ZIP intègre.
 
 Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 ni les essais d'exécution sur Windows. Aucun test runtime WPF / shell ni build EXE n'est déclaré comme exécuté dans l'environnement de préparation.
 
@@ -222,16 +225,16 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 |---|---|---|
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
-| PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
-| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
+| PID réutilisé ou identité incomplète | Mauvais processus ciblé lors d'une fermeture. | Vérification du chemin et de l'heure de démarrage puis terminaison sur le même handle natif ; fermeture refusée si une vérification échoue. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Énumération, regroupement et tri déplacés sur le worker ; application des règles et rendu WPF restent sur le Dispatcher et doivent être mesurés sur des machines chargées. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
 
 ## 14. Évolutions recommandées
 
-Ces pistes ne sont pas annoncées comme déjà implémentées :
+Pistes d’évolution restantes, non implémentées :
 
-1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
+1. Évaluer le découpage du regroupement et de l'application des règles en tranches courtes sur le Dispatcher si les mesures Windows montrent encore des ralentissements.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.

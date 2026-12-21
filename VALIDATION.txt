@@ -1,6 +1,29 @@
 ﻿VALIDATION — MULTIINSTANCE GUARD 2.0.2
 ======================================
 
+Optimisation du rendu et de l’explorateur :
+- Les tableaux de processus/règles et les listes utilisent la virtualisation et le recyclage des conteneurs.
+- La sélection de l’explorateur est restaurée après un snapshot seulement si PID, chemin complet et heure de démarrage sont inchangés ; sinon, les actions dépendantes d'une sélection restent désactivées.
+
+Optimisation du cycle d’analyse :
+- L’énumération s’effectue dans une tâche .NET dédiée avec un thread long-running ; un constructeur C# pur regroupe les chemins sans distinction de casse, calcule les instances et trie les lignes.
+- Des tests C# synthétiques vérifient le regroupement, le nombre d’instances et le tri sans énumérer les processus du système, ainsi que l’annulation de la transformation.
+- Le worker retourne uniquement des métadonnées détachées (PID, nom, chemin, heure de démarrage) et libère chaque handle Process avant de terminer.
+- Avant toute demande d’arrêt, le PID, le chemin complet et l'heure de démarrage sont vérifiés via un handle natif unique ; TerminateProcess utilise ce même handle et initie l'arrêt de façon asynchrone. Toute identité incomplète ou divergente bloque la demande.
+- Des tests unitaires isolés couvrent les identités concordantes, les PID/chemins/horodatages divergents et les heures de démarrage inconnues sans terminer de processus réel.
+- Des assertions statiques vérifient l'ordre OpenProcess, lecture du chemin, lecture de l'heure, comparaison, TerminateProcess puis CloseHandle.
+- L’application des règles, les confirmations, la journalisation et toute fermeture éventuelle restent sur le Dispatcher WPF ; le callback consomme les groupes déjà calculés.
+- Un DispatcherTimer séparé récupère les snapshots terminés sans bloquer la boucle d’interface ; le timer d’analyse conserve l’intervalle configuré.
+- En cas d’échec ou d’annulation du worker, l’état Busy et la référence de tâche sont réinitialisés.
+- Une mise en pause ou une fermeture annule le token du worker et rejette le snapshot même si la tâche s'est terminée juste avant l'annulation ; aucun résultat obsolète ne peut déclencher une fermeture après la pause.
+- Les commandes pause de la barre d’action, de la case à cocher et du menu de notification appliquent toutes cette règle ; la restauration de configuration resynchronise également l’état du menu.
+
+Améliorations UI/UX et accessibilité :
+- Le badge de version est relié à la constante applicative et affiche la version complète.
+- Les commandes de modification/suppression et les actions de l’explorateur sont désactivées jusqu’à la sélection d’un élément ; leur disponibilité suit les événements de sélection.
+- Les boutons, champs, onglets, cellules de tableau et éléments de liste exposent des états visuels de survol, pression, sélection et focus clavier.
+- Les boutons d’action contextuelle indiquent dans leur info-bulle la sélection nécessaire.
+
 Correctif du blocage du menu de zone de notification :
 - La fenêtre principale n’utilise plus ShowDialog() : elle est désormais lancée avec
   Show(), puis la boucle de messages WPF est gérée par Dispatcher.Run().
@@ -12,9 +35,10 @@ Correctif du blocage du menu de zone de notification :
   quitter) utilisent toutes la file du dispatcher.
 
 Contrôles statiques effectués dans l’environnement de préparation :
-- XAML WPF embarqué valide en XML : OK.
-- Noms x:Name uniques : OK (66 contrôles).
-- Tous les noms Get-Control existent dans le XAML : OK (64 références distinctes).
+- XAML WPF embarqué : validation XML statique maintenue dans tests/Validate-Project.ps1 ; relance CI après le changement en attente.
+- Les tests vérifient le regroupement/tri dans le worker, l’absence de matérialisation des groupes dans le callback, le choix linéaire du keeper et la réutilisation des objets de ligne de la grille ; le lecteur C# est compilé par Add-Type sur Windows.
+- Noms x:Name uniques : 68 contrôles (à confirmer par la validation Windows CI).
+- Tous les noms Get-Control existent dans le XAML : 65 références distinctes (à confirmer par la validation Windows CI).
 - Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
   chaînes littérales : OK.
 - Fenêtre principale ShowDialog() supprimée ; les ShowDialog() restants concernent
@@ -27,8 +51,8 @@ Contrôles statiques effectués dans l’environnement de préparation :
 
 Limites de validation :
 - PowerShell 5.1, WPF et le shell Windows ne sont pas disponibles ici. Le parseur
-  PowerShell officiel et le comportement de la zone de notification ne peuvent donc
-  pas être exécutés dans cet environnement.
+  PowerShell officiel, la compilation du lecteur C#, l'exécution du worker et le
+  comportement de la zone de notification ne peuvent donc pas être exécutés ici.
 - Le correctif cible l’interaction entre la fenêtre WPF modale et le menu natif WinForms ;
   il devra être confirmé sur le PC Windows où le blocage a été observé.
 

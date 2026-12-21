@@ -27,13 +27,14 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Mode global facultatif pour détecter les instances multiples d'un même chemin EXE.
 - Comparaison des chemins sans distinction de casse.
 - Conservation de préférence de l'instance la plus ancienne.
-- Pause, reprise et analyse manuelle.
+- Pause, reprise et analyse manuelle ; une mise en pause annule également tout snapshot en cours afin qu’il ne déclenche pas de détection ou de fermeture après la demande de pause.
 - Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
 
 ### Explorateur de processus
 
 - Affichage du nom, du PID, du nombre d'instances et du chemin de l'exécutable.
 - Recherche par nom, PID ou chemin.
+- Sélection conservée lors des actualisations périodiques tant que le PID, le chemin et l'heure de démarrage restent identiques ; tableaux virtualisés pour limiter le travail de rendu.
 - Ajout du processus sélectionné aux règles de protection.
 - Ouverture de l'emplacement du fichier et copie du chemin.
 
@@ -44,14 +45,14 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Avant une demande d’arrêt, le PID, le chemin du fichier et l'heure de démarrage sont relus via un handle Windows unique ; ce même handle porte la demande de terminaison. Si une information est inaccessible ou ne concorde pas, l'action est refusée. La confirmation de la terminaison effective intervient de façon asynchrone côté système.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
 
 ### Interface et zone de notification
 
-- Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres.
+- Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres ; états de focus clavier visibles, sélections contrastées et actions contextuelles indisponibles tant qu'aucun élément n'est sélectionné.
 - Réduction dans la zone de notification.
 - Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
 - Double-clic sur l'icône pour restaurer la fenêtre (selon le réglage).
@@ -149,7 +150,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération des processus et une partie du traitement sont synchrones sur le thread de l'interface. Sur un système chargé, avec de nombreux processus ou des accès bloqués, l'interface peut connaître des ralentissements ponctuels.
+- L'énumération des processus utilise un worker .NET dédié ; la transformation des métadonnées en snapshot groupé, compté et trié est isolée dans un constructeur C# testable sans scan système. Le Dispatcher conserve les décisions de protection et réutilise directement les enregistrements dans la grille.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.
@@ -157,11 +158,11 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La validation statique de la version 2.0.2 a relevé :
+L'énumération, le regroupement et le tri des processus sont désormais calculés dans une tâche .NET dédiée. La validation couvre aussi le choix fonctionnel de l'instance conservée.
 
 - XML WPF valide ;
-- 66 noms de contrôles WPF uniques ;
-- 64 références distinctes `Get-Control` résolues ;
+- 68 noms de contrôles WPF uniques ;
+- 65 références distinctes `Get-Control` résolues ;
 - délimiteurs PowerShell équilibrés ;
 - actions du menu de notification envoyées au dispatcher WPF ;
 - intégrité de l'archive ZIP vérifiée.

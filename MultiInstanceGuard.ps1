@@ -68,6 +68,303 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Process metadata is read on a dedicated .NET worker. The worker returns only
+# detached metadata; rule decisions, enforcement and WPF updates remain on the UI dispatcher.
+if (-not ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace MultiInstanceGuard.Threading
+{
+    public sealed class ProcessSnapshotEntry
+    {
+        public int Id { get; private set; }
+        public int PID { get { return Id; } }
+        public string Name { get; private set; }
+        public string Path { get; private set; }
+        public DateTime StartTime { get; private set; }
+        public int Instances { get; private set; }
+
+        public ProcessSnapshotEntry(int id, string name, string path, DateTime startTime)
+        {
+            Id = id;
+            Name = name;
+            Path = path;
+            StartTime = startTime;
+            Instances = 1;
+        }
+
+        internal void SetInstanceCount(int count)
+        {
+            Instances = count;
+        }
+    }
+
+    public static class ProcessTerminator
+    {
+        private const uint PROCESS_TERMINATE = 0x0001;
+        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeFileTime
+        {
+            public uint Low;
+            public uint High;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "QueryFullProcessImageNameW")]
+        private static extern bool QueryFullProcessImageName(
+            IntPtr processHandle, int flags, StringBuilder imageName, ref int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(
+            IntPtr processHandle, out NativeFileTime creationTime,
+            out NativeFileTime exitTime, out NativeFileTime kernelTime,
+            out NativeFileTime userTime);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateProcess(IntPtr processHandle, uint exitCode);
+
+        public static bool IsIdentityMatch(
+            int expectedProcessId, string expectedPath, DateTime expectedStartTime,
+            int actualProcessId, string actualPath, DateTime actualStartTime)
+        {
+            if (expectedProcessId <= 0 || expectedProcessId != actualProcessId)
+                return false;
+            if (String.IsNullOrWhiteSpace(expectedPath) || String.IsNullOrWhiteSpace(actualPath))
+                return false;
+            if (expectedStartTime == DateTime.MaxValue || actualStartTime == DateTime.MaxValue)
+                return false;
+
+            try
+            {
+                string normalizedExpected = System.IO.Path.GetFullPath(expectedPath);
+                string normalizedActual = System.IO.Path.GetFullPath(actualPath);
+                if (!String.Equals(normalizedExpected, normalizedActual, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                return expectedStartTime.ToFileTime() == actualStartTime.ToFileTime();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // Identity is read and termination is requested through the very same
+        // process handle, preventing a PID lookup/reopen race between validation
+        // and the destructive operation.
+        public static bool TryTerminate(
+            int processId, string expectedPath, DateTime expectedStartTime,
+            uint exitCode, out string error)
+        {
+            error = null;
+            if (processId <= 0 || String.IsNullOrWhiteSpace(expectedPath) ||
+                expectedStartTime == DateTime.MaxValue)
+            {
+                error = "Snapshot d'identité incomplet.";
+                return false;
+            }
+
+            IntPtr processHandle = OpenProcess(
+                PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                false,
+                processId);
+
+            if (processHandle == IntPtr.Zero)
+            {
+                error = "OpenProcess a échoué (Win32 " + Marshal.GetLastWin32Error() + ").";
+                return false;
+            }
+
+            try
+            {
+                var imageName = new StringBuilder(32768);
+                int imageNameLength = imageName.Capacity;
+                if (!QueryFullProcessImageName(processHandle, 0, imageName, ref imageNameLength))
+                {
+                    error = "Lecture du chemin impossible (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                NativeFileTime creationTime;
+                NativeFileTime exitTime;
+                NativeFileTime kernelTime;
+                NativeFileTime userTime;
+                if (!GetProcessTimes(
+                    processHandle, out creationTime, out exitTime, out kernelTime, out userTime))
+                {
+                    error = "Lecture de l'heure de démarrage impossible (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                ulong rawFileTime = ((ulong)creationTime.High << 32) | creationTime.Low;
+                if (rawFileTime > (ulong)Int64.MaxValue)
+                {
+                    error = "Heure de démarrage du processus invalide.";
+                    return false;
+                }
+
+                DateTime actualStartTime;
+                try { actualStartTime = DateTime.FromFileTime((long)rawFileTime); }
+                catch
+                {
+                    error = "Heure de démarrage du processus illisible.";
+                    return false;
+                }
+
+                if (!IsIdentityMatch(
+                    processId, expectedPath, expectedStartTime,
+                    processId, imageName.ToString(), actualStartTime))
+                {
+                    error = "L'identité du processus ne correspond plus au snapshot.";
+                    return false;
+                }
+
+                if (!TerminateProcess(processHandle, exitCode))
+                {
+                    error = "TerminateProcess a échoué (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                return true;
+            }
+            finally
+            {
+                CloseHandle(processHandle);
+            }
+        }
+    }
+
+    public sealed class ProcessSnapshotResult
+    {
+        public ProcessSnapshotEntry[] Entries { get; private set; }
+        public Dictionary<string, ProcessSnapshotEntry[]> Groups { get; private set; }
+
+        public ProcessSnapshotResult(
+            ProcessSnapshotEntry[] entries,
+            Dictionary<string, ProcessSnapshotEntry[]> groups)
+        {
+            Entries = entries;
+            Groups = groups;
+        }
+    }
+
+    public static class ProcessSnapshotReader
+    {
+        public static Task<ProcessSnapshotResult> Start(int excludedProcessId, CancellationToken cancellationToken)
+        {
+            return Task.Factory.StartNew<ProcessSnapshotResult>(
+                delegate { return Read(excludedProcessId, cancellationToken); },
+                cancellationToken,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+
+        public static ProcessSnapshotResult BuildSnapshot(
+            ProcessSnapshotEntry[] sourceEntries,
+            CancellationToken cancellationToken)
+        {
+            if (sourceEntries == null)
+                throw new ArgumentNullException("sourceEntries");
+
+            var entries = new List<ProcessSnapshotEntry>(sourceEntries);
+            var mutableGroups = new Dictionary<string, List<ProcessSnapshotEntry>>(StringComparer.OrdinalIgnoreCase);
+            foreach (ProcessSnapshotEntry entry in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                List<ProcessSnapshotEntry> group;
+                if (!mutableGroups.TryGetValue(entry.Path, out group))
+                {
+                    group = new List<ProcessSnapshotEntry>();
+                    mutableGroups.Add(entry.Path, group);
+                }
+                group.Add(entry);
+            }
+
+            var groups = new Dictionary<string, ProcessSnapshotEntry[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, List<ProcessSnapshotEntry>> pair in mutableGroups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ProcessSnapshotEntry[] groupEntries = pair.Value.ToArray();
+                foreach (ProcessSnapshotEntry entry in groupEntries)
+                    entry.SetInstanceCount(groupEntries.Length);
+                groups.Add(pair.Key, groupEntries);
+            }
+
+            // Sorting is pure snapshot work: do it off the WPF dispatcher.
+            entries.Sort(delegate(ProcessSnapshotEntry left, ProcessSnapshotEntry right)
+            {
+                int nameOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+                return nameOrder != 0 ? nameOrder : left.Id.CompareTo(right.Id);
+            });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return new ProcessSnapshotResult(entries.ToArray(), groups);
+        }
+
+        private static ProcessSnapshotResult Read(int excludedProcessId, CancellationToken cancellationToken)
+        {
+            var entries = new List<ProcessSnapshotEntry>();
+            cancellationToken.ThrowIfCancellationRequested();
+            Process[] processes = Process.GetProcesses();
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (process.Id == excludedProcessId)
+                            continue;
+
+                        string path = process.MainModule.FileName;
+                        if (String.IsNullOrEmpty(path))
+                            continue;
+
+                        path = System.IO.Path.GetFullPath(path);
+                        string name = process.ProcessName;
+                        DateTime startTime;
+                        try { startTime = process.StartTime; }
+                        catch { startTime = DateTime.MaxValue; }
+
+                        entries.Add(new ProcessSnapshotEntry(process.Id, name, path, startTime));
+                    }
+                    catch
+                    {
+                        // Access-denied or exited processes are omitted from this snapshot.
+                    }
+                }
+            }
+            finally
+            {
+                foreach (Process process in processes)
+                {
+                    try { process.Dispose(); }
+                    catch { }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return BuildSnapshot(entries.ToArray(), cancellationToken);
+        }
+    }
+}
+'@ -Language CSharp -ErrorAction Stop
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
@@ -96,6 +393,11 @@ $script:MinimizeToTray = $true
 $script:NotificationsEnabled = $true
 $script:SoundEnabled = $true
 $script:Busy = $false
+$script:ScanTask = $null
+$script:ScanCancellation = $null
+$script:DiscardScanResult = $false
+$script:ScanManual = $false
+$script:ScanCompletionTimer = $null
 $script:ExitRequested = $false
 $script:ScanCount = 0
 $script:LastScan = $null
@@ -412,11 +714,6 @@ function Test-PathInList {
     return $false
 }
 
-function Get-ProcessPath {
-    param($Process)
-    try { return [IO.Path]::GetFullPath($Process.MainModule.FileName) } catch { return $null }
-}
-
 function Get-ProcessStartTime {
     param($Process)
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
@@ -443,43 +740,59 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
-    $fresh = $null
     try {
-        $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
-        $freshPath = Get-ProcessPath $fresh
-        if (-not $freshPath -or -not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé." 'WARN'
+        $terminationError = $null
+        $terminated = [MultiInstanceGuard.Threading.ProcessTerminator]::TryTerminate(
+            [int]$Process.Id,
+            $Path,
+            [datetime]$Process.StartTime,
+            [uint32]1,
+            [ref]$terminationError
+        )
+        if (-not $terminated) {
+            Add-Log ("Sécurité : fermeture refusée pour PID {0} — {1}" -f $Process.Id,$terminationError) 'WARN'
             return
         }
-        $expectedStart = Get-ProcessStartTime $Process
-        $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
-            return
-        }
-        $fresh.Kill()
-        Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
-        Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
+        Add-Log ("{0} : demande d’arrêt acceptée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
+        Show-GuardNotification 'Arrêt du processus demandé' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
     } catch {
         Add-Log ("Impossible de fermer {0} (PID {1}) : {2}" -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'ERROR'
-    } finally {
-        if ($null -ne $fresh) { try { $fresh.Dispose() } catch { } }
     }
 }
 
 function Select-Keeper {
     param([object[]]$Processes,[hashtable]$KeeperTable,[string]$Key)
-    $keeper = $null
+
+    # Reuse a still-running keeper without invoking a pipeline or sorting.
     $keeperId = $KeeperTable[$Key]
-    if ($keeperId) { $keeper = $Processes | Where-Object { $_.Id -eq $keeperId } | Select-Object -First 1 }
-    if (-not $keeper) {
-        if ($script:Options.KeepOldestInstance) {
-            $keeper = $Processes | Sort-Object @{Expression={ Get-ProcessStartTime $_ }},Id | Select-Object -First 1
-        } else {
-            $keeper = $Processes | Sort-Object Id | Select-Object -First 1
+    if ($null -ne $keeperId) {
+        foreach ($candidate in $Processes) {
+            if ([int]$candidate.Id -eq [int]$keeperId) { return $candidate }
         }
-        if ($keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
     }
+
+    # A single pass selects the oldest (or lowest PID) deterministically.
+    $keeper = $null
+    foreach ($candidate in $Processes) {
+        if ($null -eq $keeper) {
+            $keeper = $candidate
+            continue
+        }
+
+        if ($script:Options.KeepOldestInstance) {
+            $candidateStart = Get-ProcessStartTime $candidate
+            $keeperStart = Get-ProcessStartTime $keeper
+            $startOrder = [datetime]::Compare($candidateStart,$keeperStart)
+            if (($startOrder -lt 0) -or
+                (($startOrder -eq 0) -and ([int]$candidate.Id -lt [int]$keeper.Id))) {
+                $keeper = $candidate
+            }
+        } elseif ([int]$candidate.Id -lt [int]$keeper.Id) {
+            $keeper = $candidate
+        }
+    }
+
+    if ($null -ne $keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
     return $keeper
 }
 
@@ -530,54 +843,83 @@ function Refresh-ExclusionList {
 
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
+
+    # Preserve the selected process across periodic snapshot refreshes. The
+    # row is restored only when both PID and executable path still match.
+    $selectedProcessId = $null
+    $selectedProcessPath = $null
+    $selectedProcessStartTime = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+        $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
+    }
+
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
-    $rows = @(
-        foreach ($proc in $script:ProcessSnapshot) {
-            if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
+    if (-not $filter) {
+        # Snapshot entries already expose the DataGrid's binding properties.
+        # Reuse the pre-populated snapshot records instead of cloning every row per scan.
+        $rows = $script:ProcessSnapshot
+    } else {
+        $rows = @(
+            foreach ($proc in $script:ProcessSnapshot) {
+                if ($proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
+                    $proc
+                }
             }
-        }
-    )
+        )
+    }
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+
+    if ($null -ne $selectedProcessId) {
+        $selectedRow = $rows |
+            Where-Object {
+                ([int]$_.PID -eq $selectedProcessId) -and
+                [datetime]$_.StartTime -eq $selectedProcessStartTime -and
+                [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+            } |
+            Select-Object -First 1
+        if ($null -ne $selectedRow) { $script:ProcessGrid.SelectedItem = $selectedRow }
+    }
+
+    Update-SelectionActions
 }
 
-function Invoke-GuardScan {
-    param([switch]$Manual)
-    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return }
-    $script:Busy = $true
-    $rawProcesses = $null
-    try {
-        $processes = New-Object 'System.Collections.Generic.List[object]'
-        $rawProcesses = [Diagnostics.Process]::GetProcesses()
-        foreach ($proc in $rawProcesses) {
-            try {
-                if ($proc.Id -eq $PID) { continue }
-                $path = Get-ProcessPath $proc
-                if (-not $path) { continue }
-                $processes.Add([pscustomobject]@{
-                    Process = $proc
-                    Id = [int]$proc.Id
-                    Name = [string]$proc.ProcessName
-                    Path = $path
-                    StartTime = Get-ProcessStartTime $proc
-                })
-            } catch { }
-        }
+function Cancel-GuardScan {
+    param([string]$Reason = 'Surveillance mise en pause.')
 
-        $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($item in $processes) {
-            if (-not $groups.ContainsKey($item.Path)) {
-                $groups.Add($item.Path,(New-Object 'System.Collections.Generic.List[object]'))
-            }
-            $groups[$item.Path].Add($item)
-        }
+    if ($null -eq $script:ScanTask) { return }
+    $script:DiscardScanResult = $true
+    if ($null -ne $script:ScanCancellation) {
+        try { $script:ScanCancellation.Cancel() } catch { }
+    }
+    if ($null -ne $script:FooterStatus) { $script:FooterStatus.Text = $Reason }
+}
+
+function Complete-GuardScan {
+    $scanTask = $script:ScanTask
+    if ($null -eq $scanTask -or -not $scanTask.IsCompleted) { return }
+
+    try {
+        # A pause or shutdown discards even a task that finished just before
+        # cancellation; stale results must never trigger automatic enforcement.
+        if ($script:DiscardScanResult) { return }
+        if ($scanTask.IsCanceled) { throw 'L’analyse des processus a été annulée.' }
+        if ($scanTask.IsFaulted) { throw $scanTask.Exception.GetBaseException() }
+
+        # Enumeration, path grouping, instance counts and display ordering have
+        # already been computed from detached metadata by the background worker.
+        # Rule decisions and enforcement remain serialized on this UI dispatcher.
+        $snapshot = $scanTask.Result
+        $processes = @($snapshot.Entries)
+        $groups = $snapshot.Groups
 
         $detectedIds = New-Object 'System.Collections.Generic.HashSet[int]'
         $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
         foreach ($path in $groups.Keys) {
-            $items = @($groups[$path].ToArray())
+            $items = @($groups[$path])
             $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
             if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
             if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
@@ -585,12 +927,11 @@ function Invoke-GuardScan {
             if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
 
             if ($script:GlobalEnabled -and $items.Count -gt 1) {
-                $wrapped = @($items | ForEach-Object { $_.Process })
-                $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:GlobalKeepers -Key $path
+                $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
                 foreach ($item in $items) {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'GLOBAL' }
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
@@ -602,14 +943,13 @@ function Invoke-GuardScan {
         foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
             $path = [IO.Path]::GetFullPath($rule.Path)
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
-            $items = @($groups[$path].ToArray())
+            $items = @($groups[$path])
             if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
-            $wrapped = @($items | ForEach-Object { $_.Process })
-            $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:Keepers -Key $path
+            $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'RÈGLE' }
                 }
             }
         }
@@ -619,30 +959,50 @@ function Invoke-GuardScan {
         foreach ($key in @($script:Keepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:Keepers.Remove($key) } }
 
         $script:DetectedDuplicates = $detectedIds.Count
-        $snapshotRows = @(
-            foreach ($path in $groups.Keys) {
-                $items = @($groups[$path].ToArray())
-                foreach ($item in $items) {
-                    [pscustomobject]@{
-                        Name = $item.Name
-                        Id = $item.Id
-                        Instances = $items.Count
-                        Path = $path
-                    }
-                }
-            }
-        ) | Sort-Object Name,Id
-        $script:ProcessSnapshot = $snapshotRows
+        # The worker has already sorted this array by name and PID, and each
+        # entry carries its precomputed group size for direct WPF binding.
+        $script:ProcessSnapshot = $processes
         Refresh-ProcessGrid
         $script:ScanCount++
         $script:LastScan = Get-Date
         Refresh-Dashboard
         if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        if ($null -ne $script:FooterStatus) { $script:FooterStatus.Text = 'Analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        if ($script:ScanManual) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
     } finally {
-        if ($null -ne $rawProcesses) {
-            foreach ($rawProcess in $rawProcesses) { try { $rawProcess.Dispose() } catch { } }
+        $script:ScanTask = $null
+        if ($null -ne $script:ScanCancellation) {
+            try { $script:ScanCancellation.Dispose() } catch { }
+            $script:ScanCancellation = $null
         }
+        $script:DiscardScanResult = $false
+        $script:ScanManual = $false
         $script:Busy = $false
+    }
+}
+
+function Invoke-GuardScan {
+    param([switch]$Manual)
+    if ($script:Busy -or $null -ne $script:ScanTask -or ($script:MonitoringPaused -and -not $Manual)) { return }
+
+    $script:Busy = $true
+    $script:ScanManual = [bool]$Manual
+    $script:DiscardScanResult = $false
+    $cancellation = New-Object System.Threading.CancellationTokenSource
+    $script:ScanCancellation = $cancellation
+    try {
+        $script:ScanTask = [MultiInstanceGuard.Threading.ProcessSnapshotReader]::Start([int]$PID,$cancellation.Token)
+        if ($null -ne $script:FooterStatus) {
+            if ($Manual) { $script:FooterStatus.Text = 'Analyse manuelle en arrière-plan…' }
+            else { $script:FooterStatus.Text = 'Analyse des processus en arrière-plan…' }
+        }
+    } catch {
+        $script:Busy = $false
+        $script:ScanManual = $false
+        $script:ScanTask = $null
+        $script:ScanCancellation = $null
+        try { $cancellation.Dispose() } catch { }
+        throw
     }
 }
 
@@ -673,7 +1033,9 @@ function Show-MainWindow {
 
 function Exit-Guard {
     $script:ExitRequested = $true
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
+    if ($null -ne $script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($null -ne $script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -791,8 +1153,9 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.92"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#A9CBFF"/><Setter TargetName="Bd" Property="BorderThickness" Value="2"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.74"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -802,6 +1165,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#80ADFF"/><Setter Property="BorderThickness" Value="1.5"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
@@ -818,6 +1185,38 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="EnableColumnVirtualization" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="RowStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2F4A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#25436B"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="CellStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#A9CBFF"/><Setter Property="BorderThickness" Value="1"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
@@ -827,6 +1226,36 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="ItemBd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#1B2F4A"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#25436B"/><Setter TargetName="ItemBd" Property="BorderBrush" Value="#4D8DFF"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ItemBd" Property="BorderBrush" Value="#A9CBFF"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemBd" Property="Opacity" Value="0.45"/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#A9BAD1"/><Setter Property="Background" Value="Transparent"/>
@@ -838,6 +1267,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <ControlTemplate.Triggers>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#1A2C49"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#17263D"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="TabBd" Property="BorderBrush" Value="#A9CBFF"/><Setter TargetName="TabBd" Property="BorderThickness" Value="1"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -861,7 +1291,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock x:Name="VersionText" Text="VERSION" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -955,8 +1385,8 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 </DataGrid>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
-                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
-                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A"/>
+                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état."/>
+                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une règle à supprimer."/>
                 </WrapPanel>
               </Grid>
             </Border>
@@ -964,7 +1394,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1"/>
-                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
           </Grid>
@@ -975,7 +1405,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
-              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
+              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/></WrapPanel>
             </Grid>
           </Border>
         </Grid>
@@ -1045,8 +1475,34 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Get-Control([string]$Name) { return $script:Window.FindName($Name) }
+
+# Keep the visible version label tied to the application version constant.
+$versionText = Get-Control 'VersionText'
+$versionText.Text = 'VERSION ' + $script:AppVersion
+
+function Update-SelectionActions {
+    $hasRuleSelection = ($null -ne $script:RulesGrid.SelectedItem)
+    $hasExclusionSelection = ($null -ne $script:ExcludeList.SelectedItem)
+    $hasProcessSelection = ($null -ne $script:ProcessGrid.SelectedItem)
+
+    $toggleRuleButton = Get-Control 'ToggleRuleButton'
+    $removeRuleButton = Get-Control 'RemoveRuleButton'
+    $removeExcludeButton = Get-Control 'RemoveExcludeButton'
+    $protectProcessButton = Get-Control 'ProtectSelectedProcessButton'
+    $openProcessButton = Get-Control 'OpenSelectedProcessButton'
+    $copyProcessButton = Get-Control 'CopySelectedProcessButton'
+
+    $toggleRuleButton.IsEnabled = $hasRuleSelection
+    $removeRuleButton.IsEnabled = $hasRuleSelection
+    $removeExcludeButton.IsEnabled = $hasExclusionSelection
+    $protectProcessButton.IsEnabled = $hasProcessSelection
+    $openProcessButton.IsEnabled = $hasProcessSelection
+    $copyProcessButton.IsEnabled = $hasProcessSelection
+}
+
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
+$script:FooterStatus = Get-Control 'FooterStatus'
 $script:RulesGrid = Get-Control 'RulesGrid'
 $script:ExcludeList = Get-Control 'ExcludeList'
 $script:ProcessGrid = Get-Control 'ProcessGrid'
@@ -1147,6 +1603,12 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
 }
 
 # Main window actions.
+# Selection-dependent commands stay disabled until a valid row/item is selected.
+$script:RulesGrid.Add_SelectionChanged({ Update-SelectionActions })
+$script:ExcludeList.Add_SelectionChanged({ Update-SelectionActions })
+$script:ProcessGrid.Add_SelectionChanged({ Update-SelectionActions })
+Update-SelectionActions
+
 (Get-Control 'AddRuleButton').Add_Click({ Add-ExecutableRule })
 (Get-Control 'AddRuleQuickButton').Add_Click({ Add-ExecutableRule })
 (Get-Control 'AddExcludeButton').Add_Click({ Add-ExecutableExclusion })
@@ -1178,7 +1640,15 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     Refresh-ExclusionList; Save-Configuration; Add-Log "Exclusion retirée : $([IO.Path]::GetFileName($path))"
 })
 (Get-Control 'RefreshProcessesButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Liste des processus actualisée.' } catch { Add-Log $_.Exception.Message 'ERROR' }
+    try {
+        $previousTask = $script:ScanTask
+        Invoke-GuardScan -Manual
+        if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+            Add-Log 'Actualisation de la liste des processus démarrée en arrière-plan.'
+        } else {
+            Add-Log 'Une analyse est déjà en cours ; aucune seconde actualisation n’a été lancée.' 'WARN'
+        }
+    } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ProtectSelectedProcessButton').Add_Click({
     if ($null -eq $script:ProcessGrid.SelectedItem) { return }
@@ -1199,14 +1669,25 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     try { [System.Windows.Clipboard]::SetText([string]$script:ProcessGrid.SelectedItem.Path); Add-Log 'Chemin copié dans le presse-papiers.' 'SUCCESS' } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ScanNowButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Analyse manuelle terminée.' 'SUCCESS' } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
+    try {
+        $previousTask = $script:ScanTask
+        Invoke-GuardScan -Manual
+        if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+            Add-Log 'Analyse manuelle démarrée en arrière-plan.'
+        }
+    } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
 })
 (Get-Control 'PauseResumeButton').Add_Click({
     $script:MonitoringPaused = -not $script:MonitoringPaused
     $script:PauseCheck.IsChecked = $script:MonitoringPaused
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
-    if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
+    if ($script:MonitoringPaused) {
+        Cancel-GuardScan
+        $statusMessage = 'Surveillance mise en pause.'
+    } else {
+        $statusMessage = 'Surveillance reprise.'
+    }
     Add-Log $statusMessage
 })
 (Get-Control 'OpenProtectionButton').Add_Click({ (Get-Control 'MainTabs').SelectedIndex = 1 })
@@ -1256,7 +1737,12 @@ $script:PauseCheck.Add_Click({
     $script:MonitoringPaused = [bool]$script:PauseCheck.IsChecked
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
-    if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
+    if ($script:MonitoringPaused) {
+        Cancel-GuardScan
+        $statusMessage = 'Surveillance mise en pause.'
+    } else {
+        $statusMessage = 'Surveillance reprise.'
+    }
     Add-Log $statusMessage
 })
 
@@ -1275,8 +1761,11 @@ $menuScan.Add_Click({
         $script:PauseCheck.IsChecked = $false
         $menuPause.Checked = $false
         try {
+            $previousTask = $script:ScanTask
             Invoke-GuardScan
-            Add-Log 'Analyse demandée depuis la zone de notification.'
+            if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+                Add-Log 'Analyse demandée depuis la zone de notification.'
+            }
         } catch {
             Add-Log $_.Exception.Message 'ERROR'
         }
@@ -1289,6 +1778,7 @@ $menuPause.Add_Click({
         Save-Configuration
         Refresh-Dashboard
         if ($script:MonitoringPaused) {
+            Cancel-GuardScan
             $statusMessage = 'Surveillance mise en pause depuis la zone de notification.'
         } else {
             $statusMessage = 'Surveillance reprise depuis la zone de notification.'
@@ -1429,6 +1919,8 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
         $script:EnforceCheck.IsChecked = $script:EnforcementEnabled
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
+        $menuPause.Checked = $script:MonitoringPaused
+        if ($script:MonitoringPaused) { Cancel-GuardScan }
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
@@ -1476,8 +1968,17 @@ $script:ActivitySearch.Add_TextChanged({
 
 # Timer events remain on the WPF dispatcher so every UI update is thread-safe.
 $script:Timer.Add_Tick({
-    if (-not $script:MonitoringPaused -and -not $script:Busy) {
-        try { Invoke-GuardScan; (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss')) }
+    if (-not $script:MonitoringPaused -and -not $script:Busy -and $null -eq $script:ScanTask) {
+        try { Invoke-GuardScan }
+        catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
+    }
+})
+$script:ScanCompletionTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ScanCompletionTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$script:ScanCompletionTimer.Priority = [System.Windows.Threading.DispatcherPriority]::Background
+$script:ScanCompletionTimer.Add_Tick({
+    if ($null -ne $script:ScanTask -and $script:ScanTask.IsCompleted) {
+        try { Complete-GuardScan }
         catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })
@@ -1507,11 +2008,15 @@ $script:Window.Add_Closing({
         }
         try { Save-Configuration } catch { }
     }
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
 })
 $script:Window.Add_Closed({
     param($sender,$eventArgs)
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -1546,6 +2051,7 @@ if ($script:Options.ScanAtStartup) {
     try { Invoke-GuardScan } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
 }
 $script:Timer.Start()
+$script:ScanCompletionTimer.Start()
 # Run the main window modelessly. ShowDialog() creates a modal WPF frame;
 # hiding that modal window to the tray can interfere with WinForms NotifyIcon
 # context menus (especially when the user clicks the tray icon repeatedly).

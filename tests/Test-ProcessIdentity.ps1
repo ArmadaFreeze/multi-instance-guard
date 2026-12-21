@@ -425,4 +425,13 @@ Write-Host 'PASS: Global and per-rule passes reuse one keeper identity.'
 $keeperTestCount++
 
 $totalCases = $identityCases.Count + $policyCases.Count + $keeperIdentityCases.Count + $keeperTestCount
+if (
+    $identityCases.Count -ne 9 -or
+    $policyCases.Count -ne 19 -or
+    $keeperIdentityCases.Count -ne 4 -or
+    $keeperTestCount -ne 7 -or
+    $totalCases -ne 39
+) {
+    throw ("FAIL: Expected test distribution 9/19/4/7 (39 total), got {0}/{1}/{2}/{3} ({4} total)." -f $identityCases.Count,$policyCases.Count,$keeperIdentityCases.Count,$keeperTestCount,$totalCases)
+}
 Write-Host ("All {0} process identity, termination policy and shared keeper-selection tests passed." -f $totalCases) -ForegroundColor Green

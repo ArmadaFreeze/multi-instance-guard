@@ -560,6 +560,14 @@ $processIdentityTestPath = Join-Path $PSScriptRoot 'Test-ProcessIdentity.ps1'
 if (-not (Test-Path -LiteralPath $processIdentityTestPath -PathType Leaf)) {
     throw 'tests/Test-ProcessIdentity.ps1 was not found.'
 }
+$processIdentityTestContent = [System.IO.File]::ReadAllText($processIdentityTestPath)
+Assert-Check (
+    $processIdentityTestContent.Contains('$identityCases.Count -ne 9') -and
+    $processIdentityTestContent.Contains('$policyCases.Count -ne 19') -and
+    $processIdentityTestContent.Contains('$keeperIdentityCases.Count -ne 4') -and
+    $processIdentityTestContent.Contains('$keeperTestCount -ne 7') -and
+    $processIdentityTestContent.Contains('$totalCases -ne 39')
+) 'La suite verrouille les 39 cas attendus selon la répartition 9/19/4/7'
 & $processIdentityTestPath
 
 foreach ($check in $script:PassedChecks) {

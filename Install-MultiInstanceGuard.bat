@@ -1,7 +1,9 @@
 @echo off
-rem SECURITY: run only from a non-elevated user session; never use "Run as administrator".
-rem The installer manages any privileged operation after PowerShell has started.
-setlocal
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-MultiInstanceGuard.ps1"
-if errorlevel 1 pause
-endlocal
+echo MultiInstance Guard BAT installer launcher retired.
+echo This file intentionally does not start PowerShell or any other executable.
+echo.
+echo Open Windows PowerShell 5.1 from the Windows Start menu.
+echo Change to the extracted package folder, then run:
+echo   .\Install-MultiInstanceGuard.ps1
+pause
+exit /b 1

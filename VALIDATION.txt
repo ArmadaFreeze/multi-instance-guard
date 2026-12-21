@@ -19,7 +19,7 @@ Correctif du blocage du menu de zone de notification :
 
 Contrôles statiques effectués dans l’environnement de préparation :
 - XAML WPF embarqué valide en XML : OK.
-- Noms x:Name uniques : 67 contrôles (à confirmer par la validation Windows CI).
+- Noms x:Name uniques : 68 contrôles (à confirmer par la validation Windows CI).
 - Tous les noms Get-Control existent dans le XAML : 65 références distinctes (à confirmer par la validation Windows CI).
 - Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
   chaînes littérales : OK.

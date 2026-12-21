@@ -160,7 +160,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 La suite de validation statique couvre notamment :
 
 - XML WPF valide ;
-- 67 noms de contrôles WPF uniques ;
+- 68 noms de contrôles WPF uniques ;
 - 65 références distinctes `Get-Control` résolues ;
 - délimiteurs PowerShell équilibrés ;
 - actions du menu de notification envoyées au dispatcher WPF ;

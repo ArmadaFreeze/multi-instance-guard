@@ -213,7 +213,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 
 ### Contrôles statiques déjà réalisés
 
-Le rapport de validation associé à la version 2.0.2 indique : XML WPF valide ; 67 noms `x:Name` uniques ; 65 références distinctes `Get-Control` présentes ; délimiteurs PowerShell équilibrés ; actions du menu de notification routées via `Queue-UiAction` ; absence des apostrophes/guillemets typographiques problématiques ; encodage UTF-8 avec BOM ; archive ZIP intègre.
+Le rapport de validation associé à la version 2.0.2 indique : XML WPF valide ; 68 noms `x:Name` uniques ; 65 références distinctes `Get-Control` présentes ; délimiteurs PowerShell équilibrés ; actions du menu de notification routées via `Queue-UiAction` ; absence des apostrophes/guillemets typographiques problématiques ; encodage UTF-8 avec BOM ; archive ZIP intègre.
 
 Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 ni les essais d'exécution sur Windows. Aucun test runtime WPF / shell ni build EXE n'est déclaré comme exécuté dans l'environnement de préparation.
 

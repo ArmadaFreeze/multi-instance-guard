@@ -998,8 +998,11 @@ Assert-Check (
     $installerTransactionTestContent.Contains('InstallerTransactionUninstallerPath') -and
     $installerTransactionTestContent.Contains('function Invoke-InstallerTransactionMutexProbe') -and
     $installerTransactionTestContent.Contains('BeginInvoke()') -and
-    $transactionAssertionCount -eq 23
-) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 23 assertions, dont la restauration des deux raccourcis après un échec au second enregistrement'
+    $transactionAssertionCount -eq 24 -and
+    $installerTransactionTestContent.Contains('A spoofed inherited SystemRoot cannot redirect the uninstaller shortcut away from the OS SystemDirectory') -and
+    $installerTransactionTestContent.Contains('WriteAllText($this.Path, [string]$this.TargetPath') -and
+    $installerTransactionTestContent.Contains('Do not place a PowerShell executable inside it')
+) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 24 assertions, dont la résistance à SystemRoot falsifié et la restauration des deux raccourcis'
 & $installerTransactionTestPath
 
 

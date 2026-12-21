@@ -211,6 +211,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
 | T-12 | Fermer depuis le menu de notification. | Le processus applicatif et l'icône sont correctement libérés. | À exécuter sur Windows |
 | T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
+| T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente. | La vérification refuse l'identité ; aucune fermeture n'est autorisée. | 9 cas unitaires ajoutés ; CI Windows à confirmer sur cette PR |
 
 ### Contrôles statiques déjà réalisés
 

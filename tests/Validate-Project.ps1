@@ -346,41 +346,45 @@ Assert-Check (
     $trayMouseClickStart -ge 0 -and
     $trayMouseDoubleClickStart -gt $trayMouseClickStart -and
     $trayMouseClickBody.Contains('Test-TrayRestoreGesture -Gesture SingleClick') -and
+    $trayMouseClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseClickBody.Contains('$script:TraySingleClickTimer.Stop()') -and
     $trayMouseClickBody.Contains('$script:TraySingleClickTimer.Start()') -and
-    -not $trayMouseClickBody.Contains('Queue-UiAction') -and
     $mainContent.Contains('x:Name="RestoreOnTrayClickCheck"')
-) 'Clic gauche différé jusqu’à la fin du délai système de double-clic'
+) 'Clic gauche simple distinct et différé pendant la fenêtre de double-clic système'
 
-$trayDoubleClickStart = $trayMouseDoubleClickStart
-$trayMenuScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', $trayDoubleClickStart, [System.StringComparison]::Ordinal)
-$trayDoubleClickBody = if ($trayDoubleClickStart -ge 0 -and $trayMenuScanStart -gt $trayDoubleClickStart) {
-    $mainContent.Substring($trayDoubleClickStart,$trayMenuScanStart - $trayDoubleClickStart)
+$trayMouseDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseDoubleClick({', [System.StringComparison]::Ordinal)
+$trayMenuScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', $trayMouseDoubleClickStart, [System.StringComparison]::Ordinal)
+$trayMouseDoubleClickBody = if ($trayMouseDoubleClickStart -ge 0 -and $trayMenuScanStart -gt $trayMouseDoubleClickStart) {
+    $mainContent.Substring($trayMouseDoubleClickStart,$trayMenuScanStart - $trayMouseDoubleClickStart)
 } else { '' }
 $doubleClickControlBinding = '(Get-Control ''RestoreOnTrayDoubleClickCheck'').IsChecked = $script:Options.RestoreOnTrayDoubleClick'
+$doubleClickPendingStop = $trayMouseDoubleClickBody.IndexOf('$script:TraySingleClickTimer.Stop()', [System.StringComparison]::Ordinal)
+$doubleClickGestureCheck = $trayMouseDoubleClickBody.IndexOf('Test-TrayRestoreGesture -Gesture DoubleClick', [System.StringComparison]::Ordinal)
 Assert-Check (
-    $trayDoubleClickStart -ge 0 -and
-    $trayMenuScanStart -gt $trayDoubleClickStart -and
-    $trayDoubleClickBody.Contains('Test-TrayRestoreGesture -Gesture DoubleClick') -and
-    $trayDoubleClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
-    $trayDoubleClickBody.Contains('$script:TraySingleClickTimer.Stop()') -and
-    $trayDoubleClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
+    $trayMouseDoubleClickStart -ge 0 -and
+    $trayMenuScanStart -gt $trayMouseDoubleClickStart -and
+    $doubleClickPendingStop -ge 0 -and
+    $doubleClickGestureCheck -gt $doubleClickPendingStop -and
+    $trayMouseDoubleClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseDoubleClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
     $mainContent.Contains('x:Name="RestoreOnTrayDoubleClickCheck"') -and
     ([regex]::Matches($mainContent,[regex]::Escape($doubleClickControlBinding))).Count -eq 2
-) 'Double-clic gauche séparé du clic simple, restauré via Dispatcher ; clic droit ignoré'
+) 'Double-clic gauche distinct, annule le clic simple en attente et respecte sa préférence'
 
-$trayTimerStart = $mainContent.IndexOf('$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer', [System.StringComparison]::Ordinal)
-$trayTimerEnd = $mainContent.IndexOf('# Populate all settings from the persisted configuration.', $trayTimerStart, [System.StringComparison]::Ordinal)
-$trayTimerBody = if ($trayTimerStart -ge 0 -and $trayTimerEnd -gt $trayTimerStart) {
-    $mainContent.Substring($trayTimerStart,$trayTimerEnd - $trayTimerStart)
-} else { '' }
+$trayTimerCreate = $mainContent.IndexOf('$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer', [System.StringComparison]::Ordinal)
+$trayTimerInterval = $mainContent.IndexOf('$script:TraySingleClickTimer.Interval = [TimeSpan]::FromMilliseconds([System.Windows.Forms.SystemInformation]::DoubleClickTime)', [System.StringComparison]::Ordinal)
+$trayTimerTick = $mainContent.IndexOf('$script:TraySingleClickTimer.Add_Tick({', [System.StringComparison]::Ordinal)
+$trayTimerStop = $mainContent.IndexOf('$script:TraySingleClickTimer.Stop()', $trayTimerTick, [System.StringComparison]::Ordinal)
+$trayTimerExitGuard = $mainContent.IndexOf('if ($script:ExitRequested) { return }', $trayTimerStop, [System.StringComparison]::Ordinal)
+$trayTimerGesture = $mainContent.IndexOf('Test-TrayRestoreGesture -Gesture SingleClick', $trayTimerExitGuard, [System.StringComparison]::Ordinal)
 Assert-Check (
-    $trayTimerBody.Contains('[System.Windows.Forms.SystemInformation]::DoubleClickTime') -and
-    $trayTimerBody.Contains('Test-TrayRestoreGesture -Gesture SingleClick') -and
-    $trayTimerBody.Contains('Queue-UiAction { Show-MainWindow }') -and
-    $mainContent.Contains('function Test-TrayRestoreGesture {') -and
-    -not $mainContent.Contains('$script:NotifyIcon.Add_DoubleClick({')
-) 'Le délai du clic simple respecte le seuil double-clic du système et annule les restaurations ambiguës'
-
+    $trayTimerCreate -ge 0 -and
+    $trayTimerInterval -gt $trayTimerCreate -and
+    $trayTimerTick -gt $trayTimerInterval -and
+    $trayTimerStop -gt $trayTimerTick -and
+    $trayTimerExitGuard -gt $trayTimerStop -and
+    $trayTimerGesture -gt $trayTimerExitGuard
+) 'Le timer attend le délai système, s’arrête au tick et refuse toute restauration après sortie'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

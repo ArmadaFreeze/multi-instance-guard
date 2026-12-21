@@ -911,7 +911,8 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and
     $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 16') -and
     $nativeProcessHandleTestContent.Contains('BeginStop callback stops a running pipeline and completes runspace cleanup') -and
-    $nativeProcessHandleTestContent.Contains("InvocationStateInfo.State.ToString() -eq 'Stopped'") -and
+    $nativeProcessHandleTestContent.Contains('CompletedPipelineState = stoppedPowerShell == null') -and
+    $nativeProcessHandleTestContent.Contains("PipelineState -eq 'Stopped'") -and
     $nativeProcessHandleTestContent.Contains('StateInfo.State.ToString() -ne ''Closed''') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
 ) 'La suite native compile les deux helpers C# de production, attend le retour complet du callback BeginStop et verrouille seize assertions sans terminer de processus'

@@ -2,7 +2,7 @@
 
 ## Validation automatisée
 
-Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main**, **feature/***, **fix/*** ou **ci/***, à chaque Pull Request visant **main** et sur déclenchement manuel.
+Le workflow **Windows static validation** (fichier `.github/workflows/windows-static-validation.yml`) s'exécute à chaque push sur `main`, `feature/**`, `fix/**` ou `ci/**`, à chaque Pull Request visant `main` et sur déclenchement manuel.
 
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Validate-Project.ps1 effectue des contrôles statiques sans lancer l'application :
 

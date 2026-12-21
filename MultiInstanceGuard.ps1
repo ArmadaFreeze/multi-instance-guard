@@ -93,17 +93,136 @@ Add-Type -AssemblyName System.Drawing
 if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
     $nativeProcessSafetySource = @'
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
 
 namespace MultiInstanceGuard
 {
     public static class NativeProcessSafety
     {
+        // Request only the rights required to inspect and, when explicitly
+        // enabled, terminate this exact process instance.
+        private const uint PROCESS_TERMINATE = 0x0001;
+        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FILETIME
+        {
+            public uint Low;
+            public uint High;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetProcessId(IntPtr processHandle);
+
+        [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW",
+            CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryFullProcessImageName(
+            IntPtr processHandle, uint flags, StringBuilder imageName, ref uint size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetProcessTimes(
+            IntPtr processHandle, out FILETIME creationTime, out FILETIME exitTime,
+            out FILETIME kernelTime, out FILETIME userTime);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool IsProcessCritical(
             IntPtr processHandle,
             [MarshalAs(UnmanagedType.Bool)] out bool critical);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(IntPtr processHandle, uint exitCode);
+
+        public static IntPtr OpenProcessForTermination(int processId, out int error)
+        {
+            if (processId <= 0)
+            {
+                error = 87; // ERROR_INVALID_PARAMETER
+                return IntPtr.Zero;
+            }
+
+            IntPtr handle = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                false,
+                (uint)processId);
+
+            error = handle == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            return handle;
+        }
+
+        public static bool TryGetProcessIdentity(
+            IntPtr processHandle,
+            out int processId,
+            out string imagePath,
+            out DateTime creationTimeUtc,
+            out int error)
+        {
+            processId = 0;
+            imagePath = null;
+            creationTimeUtc = DateTime.MaxValue;
+            error = 0;
+
+            uint nativeProcessId = GetProcessId(processHandle);
+            if (nativeProcessId == 0)
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            StringBuilder path = new StringBuilder(32768);
+            uint pathLength = (uint)path.Capacity;
+            if (!QueryFullProcessImageName(processHandle, 0, path, ref pathLength))
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            FILETIME creation, exit, kernel, user;
+            if (!GetProcessTimes(processHandle, out creation, out exit, out kernel, out user))
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            try
+            {
+                long fileTime = ((long)creation.High << 32) | creation.Low;
+                creationTimeUtc = DateTime.FromFileTimeUtc(fileTime);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                error = 13; // ERROR_INVALID_DATA
+                return false;
+            }
+
+            processId = unchecked((int)nativeProcessId);
+            imagePath = path.ToString();
+            return !String.IsNullOrWhiteSpace(imagePath);
+        }
+
+        public static bool TerminateProcessOnHandle(IntPtr processHandle, uint exitCode, out int error)
+        {
+            bool terminated = TerminateProcess(processHandle, exitCode);
+            error = terminated ? 0 : Marshal.GetLastWin32Error();
+            return terminated;
+        }
+
+        public static void CloseProcessHandle(IntPtr processHandle)
+        {
+            if (processHandle != IntPtr.Zero && processHandle != new IntPtr(-1))
+                CloseHandle(processHandle);
+        }
     }
 }
 '@
@@ -647,11 +766,11 @@ function Test-KeeperProcessIdentity {
 }
 
 function Test-WindowsCriticalProcess {
-    param([Parameter(Mandatory=$true)][System.Diagnostics.Process]$Process)
+    param([Parameter(Mandatory=$true)][IntPtr]$ProcessHandle)
 
     $critical = $false
     $querySucceeded = [MultiInstanceGuard.NativeProcessSafety]::IsProcessCritical(
-        [IntPtr]$Process.Handle,
+        $ProcessHandle,
         [ref]$critical
     )
     if (-not $querySucceeded) {
@@ -775,40 +894,83 @@ function Stop-GuardDuplicate {
         Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver n’est pas vérifiée." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
         return
     }
-    $fresh = $null
+    $targetHandle = [IntPtr]::Zero
     try {
         if ($KeeperProcess.HasExited) {
             Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
             return
         }
-        $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
-        $freshPath = Get-ProcessPath $fresh
+
+        # Open one handle with only query-limited-information and terminate
+        # rights. Identity, criticality and termination all use this same
+        # process-bound handle, avoiding Process.Handle's broader access mask
+        # and preventing a PID lookup from being swapped before Kill().
+        $nativeError = 0
+        $targetHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForTermination(
+            [int]$Process.Id,
+            [ref]$nativeError
+        )
+        if ($targetHandle -eq [IntPtr]::Zero) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("Impossible d’ouvrir le processus avec les droits minimaux requis : {0}" -f $nativeException.Message)
+        }
+
+        $actualId = 0
+        $freshPath = $null
+        $actualStart = [datetime]::MaxValue
+        $nativeError = 0
+        $identityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
+            $targetHandle,
+            [ref]$actualId,
+            [ref]$freshPath,
+            [ref]$actualStart,
+            [ref]$nativeError
+        )
+        if (-not $identityRead) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("Impossible de vérifier l’identité du processus sur son handle : {0}" -f $nativeException.Message)
+        }
+
         $expectedStart = Get-ProcessStartTime $Process
-        $actualStart = Get-ProcessStartTime $fresh
         $isCriticalProcess = $false
         try {
-            $isCriticalProcess = Test-WindowsCriticalProcess -Process $fresh
+            $isCriticalProcess = Test-WindowsCriticalProcess -ProcessHandle $targetHandle
         } catch {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : l’état critique Windows ne peut pas être vérifié ({2})." -f $Process.Id,[IO.Path]::GetFileName($Path),$_.Exception.Message) 'WARN'
             return
         }
-        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -IsCriticalProcess $isCriticalProcess
+
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId $actualId -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -IsCriticalProcess $isCriticalProcess
         if ($blockReason) {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return
         }
-        # Recheck the process-bound handle immediately before the destructive call.
+
+        # The keeper is checked again immediately before terminating the
+        # exact target instance whose identity and critical flag were queried.
         if ($KeeperProcess.HasExited) {
             Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
             return
         }
-        $fresh.Kill()
+
+        $nativeError = 0
+        $terminated = [MultiInstanceGuard.NativeProcessSafety]::TerminateProcessOnHandle(
+            $targetHandle,
+            0,
+            [ref]$nativeError
+        )
+        if (-not $terminated) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("La fermeture du processus a échoué : {0}" -f $nativeException.Message)
+        }
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
     } catch {
         Add-Log ("Impossible de fermer {0} (PID {1}) : {2}" -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'ERROR'
     } finally {
-        if ($null -ne $fresh) { try { $fresh.Dispose() } catch { } }
+        if ($targetHandle -ne [IntPtr]::Zero) {
+            [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($targetHandle)
+        }
     }
 }
 

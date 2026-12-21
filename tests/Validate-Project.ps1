@@ -174,6 +174,24 @@ Assert-Check (
     -not $mainContent.Contains('$script:WindowsRoot = [IO.Path]::GetFullPath($env:WINDIR)')
 ) 'La racine Windows protégée dérive du dossier système validé par l’API Windows, pas de WINDIR'
 
+$elevationRelaunchStart = $mainContent.IndexOf('if (-not $isAdministrator -or -not $isSta) {',[System.StringComparison]::Ordinal)
+$elevationRelaunchEnd = $mainContent.IndexOf('Add-Type -AssemblyName PresentationFramework',$elevationRelaunchStart,[System.StringComparison]::Ordinal)
+$elevationRelaunchBody = if ($elevationRelaunchStart -ge 0 -and $elevationRelaunchEnd -gt $elevationRelaunchStart) {
+    $mainContent.Substring($elevationRelaunchStart,$elevationRelaunchEnd - $elevationRelaunchStart)
+} else { [string]::Empty }
+Assert-Check (
+    $elevationRelaunchBody.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $elevationRelaunchBody.Contains('$trustedPowerShellExe = Join-Path $systemDirectory ''WindowsPowerShell\\v1.0\\powershell.exe''') -and
+    $elevationRelaunchBody.Contains('Test-Path -LiteralPath $trustedPowerShellExe -PathType Leaf') -and
+    $elevationRelaunchBody.Contains('Start-Process @launchParams') -and
+    -not $elevationRelaunchBody.Contains('Join-Path $PSHOME')
+) 'Le redémarrage UAC PowerShell utilise le chemin absolu résolu depuis SystemDirectory, jamais PSHOME'
+Assert-Check (
+    $mainContent.Contains('$powershellExe = Get-WindowsSystemExecutablePath -FileName ''powershell.exe''') -and
+    -not $mainContent.Contains('$powershellExe = Join-Path $PSHOME ''powershell.exe''') -and
+    $mainContent.Contains('$taskRun = ''"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized'' -f $powershellExe, $appPath')
+) 'La tâche de démarrage utilise le chemin PowerShell absolu du répertoire système'
+
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'

@@ -607,6 +607,7 @@ function Invoke-GuardScan {
         $script:ScanRunspace = $runspace
         $script:ScanPowerShell = $powerShell
         $script:ScanAsyncResult = $powerShell.BeginInvoke()
+        (Get-Control 'FooterStatus').Text = 'Inventaire des processus en cours…'
 
         if ($Manual) { Add-Log 'Analyse manuelle démarrée en arrière-plan.' }
         return $true
@@ -632,6 +633,10 @@ function Complete-GuardScan {
         if ($script:ScanPowerShell.Streams.Error.Count -gt 0) {
             $workerError = [string]$script:ScanPowerShell.Streams.Error[0]
             throw "Échec de l'inventaire des processus : $workerError"
+        }
+        if ($script:MonitoringPaused -and -not $script:ManualScanPending) {
+            Add-Log 'Résultat d’analyse automatique ignoré : la surveillance a été mise en pause pendant l’inventaire.' 'INFO'
+            return
         }
 
         $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
@@ -709,6 +714,7 @@ function Complete-GuardScan {
         $script:LastScan = Get-Date
         Refresh-Dashboard
         if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        (Get-Control 'FooterStatus').Text = 'Analyse terminée : ' + $script:LastScan.ToString('HH:mm:ss')
         if ($script:ManualScanPending) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
     } catch {
         Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR'

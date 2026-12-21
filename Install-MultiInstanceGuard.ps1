@@ -130,9 +130,9 @@ try {
         }
     }
 
-    # Retire wrappers from older installations. They resolved powershell.exe
-    # through command search and could execute a lookalike from the current
-    # directory. The transaction backups above allow these removals to roll back.
+    # Retire the portable/uninstaller wrappers from older installations. They
+    # resolved powershell.exe through command search and could execute a lookalike
+    # from the current directory. Backups allow these removals to roll back.
     $obsoleteBatchLaunchers = @(
             )
     foreach ($obsoleteBatchLauncher in $obsoleteBatchLaunchers) {

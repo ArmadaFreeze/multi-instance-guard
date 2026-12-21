@@ -7,6 +7,7 @@
 - Toute erreur d'ouverture du handle ou de lecture du drapeau critique bloque la fermeture automatique.
 - La cible est ouverte avec les seuls droits PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et criticité sont vérifiés sur ce même handle, utilisé ensuite par TerminateProcess.
 - L'heure FILETIME native est convertie en heure locale pour correspondre à Process.StartTime, quel que soit le fuseau horaire Windows.
+- Le keeper est épinglé par un handle natif PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; WaitForSingleObject vérifie ce même processus avant chaque fermeture, neutralisant le risque de réutilisation de PID.
 - La création et la suppression de la tâche de démarrage utilisent `SystemRoot\System32\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
@@ -21,6 +22,7 @@
 - La fermeture effective via la croix WPF marque aussi la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 
 ### Validation
+- `tests/Test-NativeProcessHandle.ps1` comporte 14 contrôles d'intégration Windows, dont l'identité du keeper et le signalement du handle après la sortie naturelle d'un processus enfant.
 - Extension du validateur statique pour vérifier les contrôles WPF, le branchement des événements clic gauche/double-clic et la synchronisation des préférences.
 - Les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
 - Le callback de `BeginStop` utilise désormais un délégué CLR statique compilé en C#, et non un scriptblock PowerShell converti en `AsyncCallback`, car le callback peut s'exécuter sur un thread sans runspace PowerShell par défaut.

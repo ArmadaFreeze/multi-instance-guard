@@ -79,17 +79,17 @@ Scénarios typiques :
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
 | EF-16 | Afficher une icône de notification et un menu contextuel avec actions principales. | Haute | Implémenté ; validation Windows à compléter |
 | EF-17 | Ne jamais fermer un processus dont l'exécutable est sous le dossier Windows, le PID de l'application ou une autre instance de son EXE compilé. | Critique | Implémenté en 2.0.3 ; tests de décision ajoutés |
-| EF-17 | Envoyer les actions du menu natif vers le dispatcher WPF sans bloquer le callback de l'icône. | Haute | Implémenté dans le correctif 2.0.2 ; test terrain requis |
-| EF-18 | Afficher des notifications et sons configurables avec limitation des répétitions. | Moyenne | Implémenté |
-| EF-19 | Journaliser les événements et conserver un historique borné. | Haute | Implémenté ; 500 entrées par défaut |
-| EF-20 | Écrire le journal sur disque et limiter sa taille par rotation. | Moyenne | Implémenté ; rotation au-delà de 5 Mo |
-| EF-21 | Filtrer et exporter le journal en TXT ou CSV. | Moyenne | Implémenté |
-| EF-22 | Enregistrer la configuration localement au format JSON. | Haute | Implémenté |
-| EF-23 | Sauvegarder et restaurer la configuration avec confirmation avant remplacement. | Haute | Implémenté |
-| EF-24 | Proposer un démarrage avec Windows via une tâche planifiée. | Moyenne | Implémenté ; droits élevés |
-| EF-25 | Installer l'application dans le profil utilisateur et créer un raccourci du menu Démarrer. | Moyenne | Implémenté |
-| EF-26 | Désinstaller l'application sans supprimer les données utilisateur. | Moyenne | Implémenté |
-| EF-27 | Fournir un script facultatif de génération EXE via PS2EXE. | Basse | Implémenté ; build à valider sur Windows |
+| EF-18 | Envoyer les actions du menu natif vers le dispatcher WPF sans bloquer le callback de l'icône. | Haute | Implémenté dans le correctif 2.0.2 ; test terrain requis |
+| EF-19 | Afficher des notifications et sons configurables avec limitation des répétitions. | Moyenne | Implémenté |
+| EF-20 | Journaliser les événements et conserver un historique borné. | Haute | Implémenté ; 500 entrées par défaut |
+| EF-21 | Écrire le journal sur disque et limiter sa taille par rotation. | Moyenne | Implémenté ; rotation au-delà de 5 Mo |
+| EF-22 | Filtrer et exporter le journal en TXT ou CSV. | Moyenne | Implémenté |
+| EF-23 | Enregistrer la configuration localement au format JSON. | Haute | Implémenté |
+| EF-24 | Sauvegarder et restaurer la configuration avec confirmation avant remplacement. | Haute | Implémenté |
+| EF-25 | Proposer un démarrage avec Windows via une tâche planifiée. | Moyenne | Implémenté ; droits élevés |
+| EF-26 | Installer l'application dans le profil utilisateur et créer un raccourci du menu Démarrer. | Moyenne | Implémenté |
+| EF-27 | Désinstaller l'application sans supprimer les données utilisateur. | Moyenne | Implémenté |
+| EF-28 | Fournir un script facultatif de génération EXE via PS2EXE. | Basse | Implémenté ; build à valider sur Windows |
 
 ## 6. Règles de gestion
 
@@ -119,7 +119,7 @@ Scénarios typiques :
 | Réduction dans la zone de notification | Activée |
 | Notifications | Activées |
 | Sons | Activés |
-| Protection des processus critiques | Activée |
+| Protection des processus critiques | Permanente et non désactivable |
 | Exclusion du dossier Windows en mode global | Activée |
 | Exclusion de WindowsApps en mode global | Activée |
 | Exclusions intégrées | Activées |
@@ -150,7 +150,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Fermeture automatique opt-in.
 - Confirmation d'activation configurable.
 - Vérification du processus juste avant fermeture.
-- Exclusions et protection supplémentaire de certains processus critiques.
+- Exclusions configurables et protections obligatoires, non désactivables, du PID applicatif, de son EXE compilé, des noms de processus critiques et des chemins sous Windows.
 - Données conservées localement.
 
 ### Performance et robustesse
@@ -214,7 +214,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
 | T-12 | Fermer depuis le menu de notification. | Le processus applicatif et l'icône sont correctement libérés. | À exécuter sur Windows |
 | T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
-| T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente. | La vérification refuse l'identité ; aucune fermeture n'est autorisée. | 25 cas unitaires ajoutés ; CI Windows à confirmer sur cette PR |
+| T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente, ainsi que la limite du préfixe du dossier Windows. | La vérification refuse l'identité ; `Windows.old` n'est pas assimilé à `Windows`. | 26 cas unitaires ajoutés ; CI Windows à confirmer sur cette PR |
 | T-15 | Vérifier les barrières de fermeture sur processus critiques, chemins sous Windows, PID et EXE de l'application. | La décision de sécurité refuse toutes les cibles protégées. | Cas unitaires ajoutés ; essais réels contrôlés à exécuter sur Windows |
 
 ### Contrôles statiques déjà réalisés
@@ -230,8 +230,8 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
 | PID réutilisé ou identité inaccessible | Mauvais processus ciblé lors d'une fermeture. | Revalidation du PID, du chemin et de l'heure de démarrage ; échec fermé si une donnée manque. |
-| Processus Windows ou image de l'application | Fermeture d'un composant système ou de MultiInstance Guard. | Liste critique non désactivable, blocage du dossier Windows et protection de l'image EXE de l'application. |
-| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
+| Processus Windows ou image de l'application | Fermeture d'un composant système ou de MultiInstance Guard. | Liste critique non désactivable, blocage du dossier Windows et protection du PID et de l'image EXE de l'application. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Inventaire exécuté dans un runspace séparé ; validation fonctionnelle Windows de la réactivité et de l'arrêt du worker encore requise. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
 
@@ -242,7 +242,7 @@ Ces pistes ne sont pas annoncées comme déjà implémentées :
 1. Valider et mesurer l'inventaire asynchrone sur Windows ; ajouter des essais de charge, pause pendant scan, annulation à la fermeture et processus qui disparaissent pendant l'inventaire.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
-4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.
+4. Étendre les tests automatisés PowerShell et la CI Windows avec des scénarios de régression supplémentaires, notamment les événements de la zone de notification et les cycles de pause/arrêt.
 5. Ajouter des scénarios de tests dédiés pour l'icône de notification et les transitions réduire/restaurer/quitter.
 6. Ajouter une signature de code et un processus de publication versionné pour l'EXE.
 7. Étudier une installation MSIX/MSI et un mécanisme de mise à jour avec consentement.
@@ -260,7 +260,7 @@ Ces pistes ne sont pas annoncées comme déjà implémentées :
 
 ## 16. Décisions restant à prendre avant publication publique
 
-- Choisir une licence et ajouter son fichier officiel au dépôt.
+- Vérifier que les droits nécessaires sont détenus pour tous les éléments distribués (notamment l'icône et les ressources) sous la licence MIT déjà présente dans `LICENSE`.
 - Définir les versions exactes de Windows prises en charge après essais.
 - Exécuter et consigner le plan de tests Windows, en particulier le menu de notification et les scénarios de fermeture.
 - Décider si le dépôt accepte les contributions et définir les règles de revue.

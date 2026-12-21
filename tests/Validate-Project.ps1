@@ -386,6 +386,30 @@ Assert-Check (
     $trayTimerGesture -gt $trayTimerExitGuard
 ) 'Le timer attend le délai système, s’arrête au tick et refuse toute restauration après sortie'
 
+$trayExitStart = $mainContent.IndexOf('function Exit-Guard {', [System.StringComparison]::Ordinal)
+$trayExitEnd = $mainContent.IndexOf('function Export-ActivityLog {', $trayExitStart, [System.StringComparison]::Ordinal)
+$trayExitBody = if ($trayExitStart -ge 0 -and $trayExitEnd -gt $trayExitStart) {
+    $mainContent.Substring($trayExitStart,$trayExitEnd - $trayExitStart)
+} else { '' }
+$trayClosingStart = $mainContent.IndexOf('$script:Window.Add_Closing({', [System.StringComparison]::Ordinal)
+$trayClosedStart = $mainContent.IndexOf('$script:Window.Add_Closed({', $trayClosingStart, [System.StringComparison]::Ordinal)
+$trayClosedEnd = $mainContent.IndexOf('# Initial state, first scan, and lifetime.', $trayClosedStart, [System.StringComparison]::Ordinal)
+$trayClosingBody = if ($trayClosingStart -ge 0 -and $trayClosedStart -gt $trayClosingStart) {
+    $mainContent.Substring($trayClosingStart,$trayClosedStart - $trayClosingStart)
+} else { '' }
+$trayClosedBody = if ($trayClosedStart -ge 0 -and $trayClosedEnd -gt $trayClosedStart) {
+    $mainContent.Substring($trayClosedStart,$trayClosedEnd - $trayClosedStart)
+} else { '' }
+$exitFlagIndex = $trayExitBody.IndexOf('$script:ExitRequested = $true', [System.StringComparison]::Ordinal)
+$exitTimerIndex = $trayExitBody.IndexOf('$script:TraySingleClickTimer.Stop()', [System.StringComparison]::Ordinal)
+$closingFlagIndex = $trayClosingBody.IndexOf('$script:ExitRequested = $true', [System.StringComparison]::Ordinal)
+$closingTimerIndex = $trayClosingBody.IndexOf('$script:TraySingleClickTimer.Stop()', [System.StringComparison]::Ordinal)
+Assert-Check (
+    $exitFlagIndex -ge 0 -and $exitTimerIndex -gt $exitFlagIndex -and
+    $closingFlagIndex -ge 0 -and $closingTimerIndex -gt $closingFlagIndex -and
+    $trayClosedBody.Contains('$script:TraySingleClickTimer.Stop()')
+) 'Le timer de clic simple est arrêté dans Exit-Guard, Closing et Closed après la demande de sortie'
+
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (
     $mainContent.Contains('function Queue-UiAction') -and

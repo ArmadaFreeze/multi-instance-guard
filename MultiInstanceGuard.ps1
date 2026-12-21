@@ -119,6 +119,15 @@ $script:StatRules = $null
 $script:StatProcesses = $null
 $script:StatDuplicates = $null
 $script:StatScans = $null
+$script:AppVersionText = $null
+$script:DashboardSafetyBorder = $null
+$script:DashboardSafetyTitle = $null
+$script:DashboardSafetyDescription = $null
+$script:StateBannerGrid = $null
+$script:SafetyActionsPanel = $null
+$script:DashboardStatsGrid = $null
+$script:SettingsColumnsGrid = $null
+$script:SettingsSecurityCard = $null
 $script:DefaultExcludedProcessNames = @(
     'chrome','msedge','firefox','brave','opera','opera_gx','vivaldi','browser',
     'steam','steamwebhelper','steamservice','steamerrorreporter',
@@ -499,6 +508,31 @@ function Refresh-Dashboard {
             $script:StatusText.Text = 'MODE APERÇU  •  Détection active, aucune fermeture automatique.'
         }
     }
+    if ($null -ne $script:DashboardSafetyTitle -and $null -ne $script:DashboardSafetyDescription -and $null -ne $script:DashboardSafetyBorder) {
+        if ($script:MonitoringPaused) {
+            $script:DashboardSafetyTitle.Text = 'SURVEILLANCE EN PAUSE'
+            if ($script:EnforcementEnabled) {
+                $script:DashboardSafetyDescription.Text = 'Les analyses périodiques sont suspendues. La fermeture automatique reste active à la reprise.'
+            } else {
+                $script:DashboardSafetyDescription.Text = 'Les analyses périodiques sont suspendues. Une analyse manuelle reste disponible.'
+            }
+            $script:DashboardSafetyBorder.Background = '#1C2940'
+            $script:DashboardSafetyBorder.BorderBrush = '#415A80'
+            $script:DashboardSafetyTitle.Foreground = '#9FC2FF'
+        } elseif ($script:EnforcementEnabled) {
+            $script:DashboardSafetyTitle.Text = 'FERMETURE AUTOMATIQUE ACTIVÉE'
+            $script:DashboardSafetyDescription.Text = 'Les instances supplémentaires détectées par vos règles peuvent être arrêtées immédiatement. Vérifiez vos exclusions ou revenez au mode aperçu.'
+            $script:DashboardSafetyBorder.Background = '#3A2028'
+            $script:DashboardSafetyBorder.BorderBrush = '#8A4050'
+            $script:DashboardSafetyTitle.Foreground = '#FFB0A8'
+        } else {
+            $script:DashboardSafetyTitle.Text = 'MODE APERÇU'
+            $script:DashboardSafetyDescription.Text = 'Les détections apparaissent dans le journal ; aucun processus n’est arrêté automatiquement.'
+            $script:DashboardSafetyBorder.Background = '#1B2A40'
+            $script:DashboardSafetyBorder.BorderBrush = '#3D526F'
+            $script:DashboardSafetyTitle.Foreground = '#F2C477'
+        }
+    }
 }
 
 function Refresh-RuleList {
@@ -770,7 +804,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="650" MinWidth="980"
+        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterScreen" Background="#0A1020" Foreground="#E7EDF7"
         FontFamily="Segoe UI" ResizeMode="CanResize" UseLayoutRounding="True">
   <Window.Resources>
@@ -861,20 +895,21 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0.2" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock x:Name="AppVersionText" Text="VERSION 2.0.2" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
     <!-- At-a-glance state and safety banner -->
     <Border Grid.Row="1" Background="#13233B" BorderBrush="#2B4A73" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
-      <Grid>
+      <Grid x:Name="StateBannerGrid">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="0">
           <TextBlock Text="ÉTAT DE LA SURVEILLANCE" Foreground="#80ADFF" FontSize="10" FontWeight="Bold"/>
           <TextBlock x:Name="StatusText" Text="Initialisation…" Foreground="#EEF4FD" FontSize="14" FontWeight="SemiBold" Margin="0,5,0,2"/>
           <TextBlock x:Name="LastScanText" Text="Aucune analyse effectuée" Foreground="#9FB3CC" FontSize="11"/>
         </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+        <StackPanel x:Name="SafetyActionsPanel" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
           <CheckBox x:Name="PauseCheck" Content="Mettre en pause" Margin="0,0,16,0"/>
           <CheckBox x:Name="GlobalCheck" Content="Mode global" FontWeight="SemiBold" Margin="0,0,16,0"/>
           <CheckBox x:Name="EnforceCheck" Content="Fermeture automatique" Foreground="#F6C779" FontWeight="SemiBold" Margin="0"/>
@@ -888,7 +923,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Margin="16">
             <TextBlock Text="Tableau de bord" FontSize="21" FontWeight="SemiBold" Foreground="#F4F7FC"/>
             <TextBlock Text="Un résumé clair de la protection et de lʼactivité de votre système." FontSize="12" Foreground="#91A2BA" Margin="0,4,0,17"/>
-            <UniformGrid Columns="4" Margin="0,0,0,16">
+            <UniformGrid x:Name="DashboardStatsGrid" Columns="4" Margin="0,0,0,16">
               <Border Background="#14243B" BorderBrush="#2B4160" BorderThickness="1" CornerRadius="11" Padding="15" Margin="0,0,10,0">
                 <StackPanel><TextBlock Text="RÈGLES ACTIVES" Foreground="#9EB4D0" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="StatRules" Text="0" FontSize="28" FontWeight="Bold" Foreground="#83B3FF" Margin="0,7,0,0"/><TextBlock Text="Programmes surveillés" Foreground="#8296B0" FontSize="11"/></StackPanel>
               </Border>
@@ -913,10 +948,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                     <Button x:Name="PauseResumeButton" Content="Mettre en pause"/>
                     <Button x:Name="OpenProtectionButton" Content="Gérer les règles"/>
                   </WrapPanel>
-                  <Border Background="#1B2A40" CornerRadius="8" Padding="12" Margin="0,13,0,0">
+                  <Border x:Name="DashboardSafetyBorder" Background="#1B2A40" BorderBrush="#3D526F" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,13,0,0">
                     <StackPanel>
-                      <TextBlock Text="MODE APERÇU PAR DÉFAUT" Foreground="#F2C477" FontSize="10" FontWeight="Bold"/>
-                      <TextBlock Text="Les doublons sont signalés sans être fermés. Activez explicitement la fermeture automatique après avoir vérifié vos règles et exclusions." Foreground="#B7C6D9" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                      <TextBlock x:Name="DashboardSafetyTitle" Text="MODE APERÇU" Foreground="#F2C477" FontSize="10" FontWeight="Bold"/>
+                      <TextBlock x:Name="DashboardSafetyDescription" Text="Les détections apparaissent dans le journal ; aucun processus nʼest arrêté automatiquement." Foreground="#B7C6D9" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -993,8 +1028,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="17">
           <TextBlock Text="Paramètres de lʼapplication" FontSize="21" FontWeight="SemiBold"/>
           <TextBlock Text="Personnalisez la surveillance, la sécurité et le comportement de la fenêtre." Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,4,0,16"/>
-          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
+          <Grid x:Name="SettingsColumnsGrid">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Grid.Row="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Démarrage et confort" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="StartupCheck" Content="Démarrer avec Windows"/>
                 <CheckBox x:Name="TrayCheck" Content="Réduire dans la zone de notification"/>
@@ -1010,7 +1047,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 <CheckBox x:Name="ShowTrayHintCheck" Content="Afficher une info-bulle lors de la réduction"/>
               </StackPanel>
             </Border>
-            <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
+            <Border x:Name="SettingsSecurityCard" Grid.Column="2" Grid.Row="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Sécurité et exclusions" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="ProtectCriticalCheck" Content="Ne jamais fermer les processus système critiques"/>
                 <CheckBox x:Name="ExcludeWindowsCheck" Content="Exclure le dossier Windows du mode global"/>
@@ -1061,11 +1098,55 @@ $script:StatRules = Get-Control 'StatRules'
 $script:StatProcesses = Get-Control 'StatProcesses'
 $script:StatDuplicates = Get-Control 'StatDuplicates'
 $script:StatScans = Get-Control 'StatScans'
+$script:AppVersionText = Get-Control 'AppVersionText'
+$script:AppVersionText.Text = 'VERSION ' + $script:AppVersion
+$script:DashboardSafetyBorder = Get-Control 'DashboardSafetyBorder'
+$script:DashboardSafetyTitle = Get-Control 'DashboardSafetyTitle'
+$script:DashboardSafetyDescription = Get-Control 'DashboardSafetyDescription'
+$script:StateBannerGrid = Get-Control 'StateBannerGrid'
+$script:SafetyActionsPanel = Get-Control 'SafetyActionsPanel'
+$script:DashboardStatsGrid = Get-Control 'DashboardStatsGrid'
+$script:SettingsColumnsGrid = Get-Control 'SettingsColumnsGrid'
+$script:SettingsSecurityCard = Get-Control 'SettingsSecurityCard'
 foreach ($entry in $script:LogEntries) {
     [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
 }
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
+
+# Reflow the dashboard and settings on compact windows.
+$script:Window.Add_SizeChanged({
+    $isCompact = ($script:Window.ActualWidth -lt 1120)
+    if ($script:StateBannerGrid -and $script:SafetyActionsPanel) {
+        if ($isCompact) {
+            $script:StateBannerGrid.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(0)
+            $script:SafetyActionsPanel.Orientation = [System.Windows.Controls.Orientation]::Vertical
+            [System.Windows.Controls.Grid]::SetRow($script:SafetyActionsPanel,1)
+            [System.Windows.Controls.Grid]::SetColumn($script:SafetyActionsPanel,0)
+            [System.Windows.Controls.Grid]::SetColumnSpan($script:SafetyActionsPanel,2)
+        } else {
+            $script:StateBannerGrid.ColumnDefinitions[1].Width = [System.Windows.GridLength]::Auto
+            $script:SafetyActionsPanel.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+            [System.Windows.Controls.Grid]::SetRow($script:SafetyActionsPanel,0)
+            [System.Windows.Controls.Grid]::SetColumn($script:SafetyActionsPanel,1)
+            [System.Windows.Controls.Grid]::SetColumnSpan($script:SafetyActionsPanel,1)
+        }
+    }
+    if ($script:DashboardStatsGrid) { $script:DashboardStatsGrid.Columns = $(if ($isCompact) { 2 } else { 4 }) }
+    if ($script:SettingsColumnsGrid -and $script:SettingsSecurityCard) {
+        if ($isCompact) {
+            $script:SettingsColumnsGrid.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(0)
+            $script:SettingsColumnsGrid.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(0)
+            [System.Windows.Controls.Grid]::SetColumn($script:SettingsSecurityCard,0)
+            [System.Windows.Controls.Grid]::SetRow($script:SettingsSecurityCard,1)
+        } else {
+            $script:SettingsColumnsGrid.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(14)
+            $script:SettingsColumnsGrid.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(1,[System.Windows.GridUnitType]::Star)
+            [System.Windows.Controls.Grid]::SetColumn($script:SettingsSecurityCard,2)
+            [System.Windows.Controls.Grid]::SetRow($script:SettingsSecurityCard,0)
+        }
+    }
+})
 
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
@@ -1096,14 +1177,44 @@ $script:GlobalCheck.IsChecked = $script:GlobalEnabled
 $script:EnforceCheck.IsChecked = $script:EnforcementEnabled
 $script:PauseCheck.IsChecked = $script:MonitoringPaused
 
+# Fit initial and remembered geometry inside the usable desktop work area.
+$workArea = [System.Windows.SystemParameters]::WorkArea
+$availableWidth = [Math]::Max(640.0,([double]$workArea.Width - 32.0))
+$availableHeight = [Math]::Max(480.0,([double]$workArea.Height - 32.0))
+$script:Window.MinWidth = [Math]::Min([double]$script:Window.MinWidth,$availableWidth)
+$script:Window.MinHeight = [Math]::Min([double]$script:Window.MinHeight,$availableHeight)
+$targetWidth = [Math]::Max([double]$script:Window.MinWidth,[Math]::Min([double]$script:Window.Width,$availableWidth))
+$targetHeight = [Math]::Max([double]$script:Window.MinHeight,[Math]::Min([double]$script:Window.Height,$availableHeight))
+$targetLeft = [double]::NaN
+$targetTop = [double]::NaN
 if ($script:Options.RememberWindowPosition -and $script:WindowGeometry) {
     try {
-        $script:Window.Width = [Math]::Max(980,[double]$script:WindowGeometry.Width)
-        $script:Window.Height = [Math]::Max(650,[double]$script:WindowGeometry.Height)
-        $script:Window.Left = [double]$script:WindowGeometry.Left
-        $script:Window.Top = [double]$script:WindowGeometry.Top
+        $savedWidth = [double]$script:WindowGeometry.Width
+        $savedHeight = [double]$script:WindowGeometry.Height
+        $savedLeft = [double]$script:WindowGeometry.Left
+        $savedTop = [double]$script:WindowGeometry.Top
+        $validGeometry = -not (
+            [double]::IsNaN($savedWidth) -or [double]::IsInfinity($savedWidth) -or
+            [double]::IsNaN($savedHeight) -or [double]::IsInfinity($savedHeight) -or
+            [double]::IsNaN($savedLeft) -or [double]::IsInfinity($savedLeft) -or
+            [double]::IsNaN($savedTop) -or [double]::IsInfinity($savedTop)
+        )
+        if ($validGeometry) {
+            $targetWidth = [Math]::Max([double]$script:Window.MinWidth,[Math]::Min($savedWidth,$availableWidth))
+            $targetHeight = [Math]::Max([double]$script:Window.MinHeight,[Math]::Min($savedHeight,$availableHeight))
+            $targetLeft = $savedLeft
+            $targetTop = $savedTop
+        }
     } catch { }
 }
+$script:Window.Width = $targetWidth
+$script:Window.Height = $targetHeight
+if ([double]::IsNaN($targetLeft)) { $targetLeft = $workArea.Left + (($workArea.Width - $targetWidth) / 2.0) }
+if ([double]::IsNaN($targetTop)) { $targetTop = $workArea.Top + (($workArea.Height - $targetHeight) / 2.0) }
+$leftLimit = $workArea.Right - $targetWidth - 16.0
+$topLimit = $workArea.Bottom - $targetHeight - 16.0
+$script:Window.Left = [Math]::Max(($workArea.Left + 16.0),[Math]::Min($targetLeft,$leftLimit))
+$script:Window.Top = [Math]::Max(($workArea.Top + 16.0),[Math]::Min($targetTop,$topLimit))
 
 # Tray icon and context menu. Keep the menu in script scope so it survives
 # while the main window is hidden and can be disposed cleanly at shutdown.

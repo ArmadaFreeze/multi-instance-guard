@@ -91,6 +91,16 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+# Regression guards for the safety state, responsive layout and remembered geometry.
+Assert-Check ($mainContent -match 'x:Name="AppVersionText"') 'Version label has a named WPF control'
+Assert-Check ($mainContent.Contains("`$script:AppVersionText.Text = 'VERSION ' + `$script:AppVersion")) 'Version label follows the application version constant'
+Assert-Check ($mainContent -match 'x:Name="DashboardSafetyTitle"') 'Dashboard has a dynamic safety-state title'
+Assert-Check ($mainContent.Contains("`$script:DashboardSafetyTitle.Text = 'FERMETURE AUTOMATIQUE ACTIVÉE'")) 'Dashboard exposes automatic-enforcement state'
+Assert-Check ($mainContent.Contains("`$script:DashboardSafetyTitle.Text = 'SURVEILLANCE EN PAUSE'")) 'Dashboard exposes paused state'
+Assert-Check ($mainContent.Contains('`$script:DashboardStatsGrid.Columns = $(if ($isCompact) { 2 } else { 4 })')) 'Dashboard metrics reflow in compact layout'
+Assert-Check ($mainContent.Contains('`$workArea = [System.Windows.SystemParameters]::WorkArea')) 'Window geometry is based on the desktop work area'
+Assert-Check ($mainContent.Contains('`$script:Window.Left = [Math]::Max')) 'Saved window coordinates are clamped to the work area'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'

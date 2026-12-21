@@ -10,6 +10,22 @@
 param([switch]$StartMinimized)
 
 $script:ApplicationScriptPath = $PSCommandPath
+$script:ApplicationExecutableIdentityRequired = [string]::IsNullOrWhiteSpace([string]$PSCommandPath)
+$script:ProtectedApplicationImagePath = $null
+$currentProcess = $null
+try {
+    $currentProcess = [Diagnostics.Process]::GetCurrentProcess()
+    $currentImage = [string]$currentProcess.MainModule.FileName
+    if ($currentImage -and [IO.Path]::GetExtension($currentImage) -ieq '.exe' -and
+        [IO.Path]::GetFileNameWithoutExtension($currentImage) -notin @('powershell','pwsh')) {
+        $script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)
+    }
+} catch {
+    # A compiled build without a readable image path will be prevented from terminating
+    # any process; the current PID is also excluded explicitly during enumeration.
+} finally {
+    if ($null -ne $currentProcess) { try { $currentProcess.Dispose() } catch { } }
+}
 $ErrorActionPreference = 'Stop'
 
 if ($env:OS -ne 'Windows_NT') { throw 'MultiInstance Guard nécessite Windows.' }
@@ -294,6 +310,9 @@ function Import-ConfigurationObject {
         $savedRules = @()
     }
 
+    # Mandatory safety boundary: legacy or imported settings cannot disable it.
+    $script:Options.ProtectCriticalProcesses = $true
+
     foreach ($item in $savedRules) {
         if (-not $item.Path) { continue }
         try {
@@ -422,36 +441,68 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
-# Automatic closure is allowed only when both the executable path and the
-# start time captured during the scan can be matched to the live PID.
-# An unavailable identity field must fail closed, never authorize a Kill().
-function Test-ProcessIdentity {
+# A process may be terminated only when its original identity snapshot still matches
+# the live process. Hard safety boundaries are independent of user configuration.
+function Get-GuardTerminationBlockReason {
     param(
+        [int]$ExpectedId,
+        [int]$ActualId,
         [AllowNull()][string]$ExpectedPath,
         [AllowNull()][string]$ActualPath,
         [datetime]$ExpectedStartTime = [datetime]::MaxValue,
-        [datetime]$ActualStartTime = [datetime]::MaxValue
+        [datetime]$ActualStartTime = [datetime]::MaxValue,
+        [int]$ApplicationId,
+        [AllowNull()][string]$ApplicationImagePath,
+        [bool]$RequireApplicationImagePath,
+        [string]$WindowsRoot
     )
-    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
-        return $false
+
+    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
+
+    if ($ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId) {
+        return 'le PID cible appartient à MultiInstance Guard'
     }
-    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
-        return $false
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return "le chemin exécutable n'est pas vérifiable"
+    }
+    if ($RequireApplicationImagePath -and [string]::IsNullOrWhiteSpace($ApplicationImagePath)) {
+        return "le chemin de l'EXE applicatif compilé n'est pas vérifiable"
+    }
+    if ($ApplicationImagePath -and (
+        [string]::Equals($ExpectedPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::Equals($ActualPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return "le processus utilise l'EXE de MultiInstance Guard"
+    }
+    if ($criticalNames -contains [IO.Path]::GetFileNameWithoutExtension($ExpectedPath).ToLowerInvariant()) {
+        return 'le nom correspond à un processus Windows critique'
+    }
+    if ($WindowsRoot -and (
+        $ExpectedPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase) -or
+        $ActualPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return "l'exécutable se trouve dans le dossier Windows"
+    }
+    if ($ExpectedId -ne $ActualId) {
+        return 'le PID relu ne correspond plus au PID détecté'
     }
     if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
-        return $false
+        return "le chemin exécutable a changé"
     }
-    return ($ExpectedStartTime -eq $ActualStartTime)
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return "l'heure de démarrage n'est pas accessible ; l'identité du processus ne peut pas être confirmée"
+    }
+    if ($ExpectedStartTime -ne $ActualStartTime) {
+        return "l'heure de démarrage a changé ; le PID a pu être réutilisé"
+    }
+
+    return $null
 }
 
 function Stop-GuardDuplicate {
     param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime = [datetime]::MaxValue)
-    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
-    $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
-    if ($script:Options.ProtectCriticalProcesses -and $criticalNames -contains $processName) {
-        Add-Log "Protection de sécurité : fermeture refusée pour $processName (PID $($Process.Id))." 'WARN'
-        return
-    }
+    if ($null -eq $Process) { return }
+
     if (-not $script:EnforcementEnabled) {
         $detectionKey = '{0}|{1}|{2}' -f $Mode,$Path,$Process.Id
         $now = Get-Date
@@ -465,21 +516,18 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
+
     $fresh = $null
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
         $freshPath = Get-ProcessPath $fresh
         $actualStart = Get-ProcessStartTime $fresh
-        if (-not (Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart)) {
-            if (-not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé ou n'est plus accessible." 'WARN'
-            } elseif ($ExpectedStartTime -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car l'heure de démarrage n'a pas pu être vérifiée." 'WARN'
-            } else {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
-            }
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart -ApplicationId $PID -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -WindowsRoot $script:WindowsRoot
+        if ($blockReason) {
+            Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return
         }
+
         $fresh.Kill()
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
@@ -579,6 +627,8 @@ function Invoke-GuardScan {
                 if ($proc.Id -eq $PID) { continue }
                 $path = Get-ProcessPath $proc
                 if (-not $path) { continue }
+                if ($script:ProtectedApplicationImagePath -and
+                    [string]::Equals($path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) { continue }
                 $processes.Add([pscustomobject]@{
                     Process = $proc
                     Id = [int]$proc.Id
@@ -1039,7 +1089,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
             </Border>
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Sécurité et exclusions" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <CheckBox x:Name="ProtectCriticalCheck" Content="Ne jamais fermer les processus système critiques"/>
+                <CheckBox x:Name="ProtectCriticalCheck" Content="Protection obligatoire des processus Windows critiques" IsChecked="True" IsEnabled="False" ToolTip="Cette protection est permanente ; les processus critiques et les exécutables situés sous le dossier Windows ne seront jamais fermés."/>
                 <CheckBox x:Name="ExcludeWindowsCheck" Content="Exclure le dossier Windows du mode global"/>
                 <CheckBox x:Name="ExcludeAppsCheck" Content="Exclure les applications WindowsApps"/>
                 <CheckBox x:Name="BuiltInExclusionsCheck" Content="Utiliser les exclusions intégrées (navigateurs, jeux, etc.)"/>
@@ -1108,7 +1158,7 @@ $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 (Get-Control 'AutoScrollSettingsCheck').IsChecked = $script:AutoScrollLog
 (Get-Control 'RememberWindowCheck').IsChecked = $script:Options.RememberWindowPosition
 (Get-Control 'ShowTrayHintCheck').IsChecked = $script:Options.ShowHideBalloon
-(Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
+(Get-Control 'ProtectCriticalCheck').IsChecked = $true
 (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
 (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
 (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions
@@ -1399,7 +1449,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollSettingsCheck').IsChecked
     $script:Options.RememberWindowPosition = [bool](Get-Control 'RememberWindowCheck').IsChecked
     $script:Options.ShowHideBalloon = [bool](Get-Control 'ShowTrayHintCheck').IsChecked
-    $script:Options.ProtectCriticalProcesses = [bool](Get-Control 'ProtectCriticalCheck').IsChecked
+    $script:Options.ProtectCriticalProcesses = $true
     $script:Options.ExcludeWindowsFolder = [bool](Get-Control 'ExcludeWindowsCheck').IsChecked
     $script:Options.ExcludeWindowsApps = [bool](Get-Control 'ExcludeAppsCheck').IsChecked
     $script:Options.UseBuiltInExclusions = [bool](Get-Control 'BuiltInExclusionsCheck').IsChecked
@@ -1467,7 +1517,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         (Get-Control 'SoundDetectionCheck').IsChecked = $script:Options.SoundOnDetection
         (Get-Control 'SoundClosureCheck').IsChecked = $script:Options.SoundOnClosure
         (Get-Control 'DeduplicateNotificationsCheck').IsChecked = $script:Options.DeduplicateNotifications
-        (Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
+        (Get-Control 'ProtectCriticalCheck').IsChecked = $true
         (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
         (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
         (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions

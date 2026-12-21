@@ -218,6 +218,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
 | T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente, ainsi que la limite du préfixe du dossier Windows. | La vérification refuse l'identité ; `Windows.old` n'est pas assimilé à `Windows`. | 28 cas unitaires (9 identité, 19 politique) ajoutés ; CI Windows à confirmer sur cette PR |
 | T-15 | Vérifier les barrières de fermeture sur processus critiques, chemins sous Windows, PID et EXE de l'application. | La décision de sécurité refuse toutes les cibles protégées. | Cas unitaires ajoutés ; essais réels contrôlés à exécuter sur Windows |
+| T-17 | Simuler un build EXE lorsque le chemin de l'image applicative ne peut pas être lu. | Toute fermeture automatique est refusée ; le mode aperçu reste sans effet destructif. | Décision pure testée ; scénario PS2EXE réel à exécuter sur Windows |
 
 ### Contrôles statiques déjà réalisés
 

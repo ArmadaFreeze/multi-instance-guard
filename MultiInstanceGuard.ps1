@@ -10,6 +10,20 @@
 param([switch]$StartMinimized)
 
 $script:ApplicationScriptPath = $PSCommandPath
+$script:ProtectedApplicationImagePath = $null
+$currentProcess = $null
+try {
+    $currentProcess = [Diagnostics.Process]::GetCurrentProcess()
+    $currentImage = [string]$currentProcess.MainModule.FileName
+    if ($currentImage -and [IO.Path]::GetExtension($currentImage) -ieq '.exe' -and
+        [IO.Path]::GetFileNameWithoutExtension($currentImage) -notin @('powershell','pwsh')) {
+        $script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)
+    }
+} catch {
+    # The current PID is still excluded below even when the image path is unavailable.
+} finally {
+    if ($null -ne $currentProcess) { try { $currentProcess.Dispose() } catch { } }
+}
 $ErrorActionPreference = 'Stop'
 
 if ($env:OS -ne 'Windows_NT') { throw 'MultiInstance Guard nécessite Windows.' }
@@ -423,7 +437,18 @@ function Get-ProcessStartTime {
 }
 
 function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode)
+    param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime)
+    if ($null -eq $Process) { return }
+    if ([int]$Process.Id -eq $PID) {
+        Add-Log 'Protection de sécurité : fermeture refusée pour le processus applicatif courant.' 'WARN'
+        return
+    }
+    if ($script:ProtectedApplicationImagePath -and
+        [string]::Equals($Path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) {
+        Add-Log 'Protection de sécurité : fermeture refusée pour le fichier exécutable de MultiInstance Guard.' 'WARN'
+        return
+    }
+
     $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
     $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
     if ($script:Options.ProtectCriticalProcesses -and $criticalNames -contains $processName) {
@@ -443,20 +468,33 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
+
     $fresh = $null
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
+        if ([int]$fresh.Id -eq $PID) {
+            Add-Log "Sécurité : PID $($Process.Id) correspond au processus applicatif courant ; fermeture annulée." 'WARN'
+            return
+        }
         $freshPath = Get-ProcessPath $fresh
         if (-not $freshPath -or -not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé." 'WARN'
+            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé ou est inaccessible." 'WARN'
             return
         }
-        $expectedStart = Get-ProcessStartTime $Process
+        if ($script:ProtectedApplicationImagePath -and
+            [string]::Equals($freshPath,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) {
+            Add-Log 'Sécurité : le PID désigne le fichier exécutable de MultiInstance Guard ; fermeture annulée.' 'WARN'
+            return
+        }
+
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+        if ($ExpectedStartTime -eq [datetime]::MaxValue -or
+            $actualStart -eq [datetime]::MaxValue -or
+            $ExpectedStartTime -ne $actualStart) {
+            Add-Log "Sécurité : identité temporelle du PID $($Process.Id) impossible à confirmer ou modifiée ; fermeture annulée." 'WARN'
             return
         }
+
         $fresh.Kill()
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
@@ -556,6 +594,8 @@ function Invoke-GuardScan {
                 if ($proc.Id -eq $PID) { continue }
                 $path = Get-ProcessPath $proc
                 if (-not $path) { continue }
+                if ($script:ProtectedApplicationImagePath -and
+                    [string]::Equals($path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) { continue }
                 $processes.Add([pscustomobject]@{
                     Process = $proc
                     Id = [int]$proc.Id
@@ -590,7 +630,7 @@ function Invoke-GuardScan {
                 foreach ($item in $items) {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' ([datetime]$item.StartTime) }
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
@@ -609,7 +649,7 @@ function Invoke-GuardScan {
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' ([datetime]$item.StartTime) }
                 }
             }
         }

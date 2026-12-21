@@ -46,6 +46,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Protection obligatoire et non désactivable des noms de processus Windows critiques.
 - Aucun processus dont l'exécutable se trouve sous le dossier Windows ne peut être fermé, même si les exclusions du mode global sont modifiées.
 - Le PID de MultiInstance Guard et les instances utilisant le même EXE compilé sont protégés.
+- Dans une version compilée, si le chemin de l'EXE applicatif ne peut pas être déterminé, toute fermeture automatique est refusée par sécurité.
 - Avant une fermeture, le PID, le chemin du fichier et l'heure de démarrage capturée pendant l'inventaire sont revalidés. Toute donnée absente, modifiée ou inaccessible bloque la fermeture.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 

@@ -26,7 +26,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. |
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
-| Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
+| Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise, processus qui disparaissent pendant le scan, indicateur de progression et réactivité de la fenêtre pendant une énumération lente. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |

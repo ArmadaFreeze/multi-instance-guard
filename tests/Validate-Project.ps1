@@ -189,12 +189,11 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw 'SHA256SUMS.txt was not found.'
 }
 $manifestLines = @(Get-Content -LiteralPath $manifestPath -ErrorAction Stop)
-$sourceHashEntries = @($manifestLines | Where-Object { $_ -match '^[A-Fa-f0-9]{64}\s+MultiInstanceGuard\.ps1
-    Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
-}
-Write-Host ("Validation statique terminée : {0} contrôle(s) réussi(s)." -f $script:PassedChecks.Count) -ForegroundColor Cyan
-Write-Host 'Ces contrôles ne remplacent pas les essais fonctionnels WPF / shell sur Windows.' -ForegroundColor Yellow
- })
+$sourceHashEntries = @(
+    $manifestLines | Where-Object {
+        $_ -match '^[A-Fa-f0-9]{64}\s+MultiInstanceGuard\.ps1\s*$'
+    }
+)
 Assert-Check ($sourceHashEntries.Count -eq 1) 'Une seule entrée de hash source existe dans SHA256SUMS.txt'
 $expectedSourceHash = ($sourceHashEntries[0] -split '\s+')[0].ToLowerInvariant()
 $actualSourceHash = (Get-FileHash -LiteralPath $mainScriptPath -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -92,6 +92,9 @@ Le lancement normal de l'application ne requiert pas de connexion Internet. La g
 
 ## Installation rapide
 
+Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les prérequis, les chemins installés, les raccourcis du menu Démarrer, le rollback d'une première installation échouée et la conservation des données.
+
+
 1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
 2. Double-cliquez sur `Launch-MultiInstanceGuard.bat`.
 3. Acceptez la demande UAC si vous souhaitez lancer l'application.
@@ -169,8 +172,6 @@ Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est
 Le script `tests/Test-ProcessIdentity.ps1` définit 39 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
 Le script `tests/Test-StartupTask.ps1` ajoute 8 scénarios simulés : tâche déjà absente, suppression réussie, refus de suppression, tâche toujours présente, erreur de lecture du Planificateur, création réussie, code de création en échec et tâche non visible après création. Les appels au Planificateur et à `schtasks.exe` sont remplacés par des mocks ; aucune tâche réelle n'est manipulée.
-
-Les deux suites couvrent **47 scénarios unitaires simulés** au total. `tests/Validate-Installer.ps1` ajoute des contrôles statiques sur les prérequis, les raccourcis, le périmètre UAC, la conservation des données et les empreintes des scripts d'installation/désinstallation ; il n'exécute pas ces scripts.
 
 **État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.
 

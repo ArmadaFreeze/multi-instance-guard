@@ -4,7 +4,7 @@
 
 Le workflow **Windows static validation** (fichier `.github/workflows/windows-static-validation.yml`) s'exécute à chaque push sur `main`, `feature/**`, `fix/**` ou `ci/**`, à chaque Pull Request visant `main` et sur déclenchement manuel.
 
-Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie les prérequis, le rollback des seuls dossiers créés par l'installateur, les deux raccourcis, le retrait de tâche planifiée sous UAC limité et les empreintes des scripts concernés.
+Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie les contrats d'installation/désinstallation et les empreintes des scripts concernés.
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
 - cohérence de la constante `AppVersion` avec le bandeau WPF et les deux métadonnées de version PS2EXE ;
@@ -40,7 +40,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, vérification de présence/suppression de la tâche de démarrage Windows et cohérence de la case UI en cas d'échec, configuration corrompue, export TXT/CSV et rotation du journal. |
-| Installation | Installation propre, mise à jour, prérequis invalides, rollback lors d'un échec de première installation, confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
+| Installation | Installation propre, prévalidation de l'environnement, création des deux raccourcis, rollback d'une première installation échouée sans effacer de contenu préexistant, mise à jour, confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 
 ## Règle de compte rendu

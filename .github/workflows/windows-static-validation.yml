@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - uiux/adaptive-wpf-polish
   pull_request:
     branches:
       - main

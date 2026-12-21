@@ -18,6 +18,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation des prérequis `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;
+- vérification statique que les tentatives concurrentes pour le même SID sont sérialisées par un mutex global et que celui-ci est libéré après le traitement ;
 - vérification statique du contrat de rollback transactionnel : les deux dossiers existants sont sauvegardés avant toute mutation, une erreur doit déclencher leur restauration et une restauration incomplète doit conserver et signaler la sauvegarde ; cette vérification n'exécute pas de copie ni de mise à niveau réelle ;
 - tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
 

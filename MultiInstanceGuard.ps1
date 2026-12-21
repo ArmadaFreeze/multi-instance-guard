@@ -2053,6 +2053,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
                 <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des règles de protection">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
+                <TextBlock x:Name="RulesEmptyState" Grid.Row="2" Text="Aucune règle configurée." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
                   <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état."/>
@@ -2064,6 +2065,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Liste des exclusions du mode global"/>
+                <TextBlock x:Name="ExclusionsEmptyState" Grid.Row="1" Text="Aucune exclusion personnalisée." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="260" Margin="18" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
                 <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
@@ -2075,6 +2077,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
               <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des processus en cours">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
+              <TextBlock x:Name="ProcessesEmptyState" Grid.Row="2" Text="Aucun processus accessible." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
               <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus non protégé dans le tableau."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/></WrapPanel>
             </Grid>
           </Border>
@@ -2085,6 +2088,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal" AutomationProperties.Name="Recherche dans le journal d’activité"/></DockPanel>
           <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5" AutomationProperties.Name="Journal d’activité"/>
+          <TextBlock x:Name="ActivityEmptyState" Grid.Row="1" Text="Aucun événement pour le moment." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
       </TabItem>
@@ -2203,6 +2207,7 @@ Update-SelectionActions
 foreach ($entry in $script:LogEntries) {
     [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
 }
+Update-ActivityEmptyState
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 $script:ScanPollTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -2672,6 +2677,7 @@ $script:ActivitySearch.Add_TextChanged({
         $line = '{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message
         if (-not $query -or $line -match [regex]::Escape($query)) { [void]$script:LogBox.Items.Add($line) }
     }
+    Update-ActivityEmptyState
 })
 (Get-Control 'AutoScrollCheck').Add_Click({
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollCheck').IsChecked

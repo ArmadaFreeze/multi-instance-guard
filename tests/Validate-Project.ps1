@@ -643,7 +643,7 @@ Assert-Check (
 ) 'BeginStop utilise un callback CLR compilé, indépendant du runspace PowerShell, puis libère PowerShell et Runspace'
 
 $dispatcherRunIndex = $mainContent.IndexOf('[System.Windows.Threading.Dispatcher]::Run()', [System.StringComparison]::Ordinal)
-$stopCompletionWaitIndex = $mainContent.IndexOf('[MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(15000)', $dispatcherRunIndex, [System.StringComparison]::Ordinal)
+$stopCompletionWaitIndex = $mainContent.IndexOf('[MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(15000)', [System.StringComparison]::Ordinal)
 Assert-Check (
     $dispatcherRunIndex -ge 0 -and
     $stopCompletionWaitIndex -gt $dispatcherRunIndex -and

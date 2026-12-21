@@ -104,6 +104,10 @@ namespace MultiInstanceGuard
         // enabled, terminate this exact process instance.
         private const uint PROCESS_TERMINATE = 0x0001;
         private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        private const uint SYNCHRONIZE = 0x00100000;
+        private const uint WAIT_OBJECT_0 = 0x00000000;
+        private const uint WAIT_TIMEOUT = 0x00000102;
+        private const uint WAIT_FAILED = 0xFFFFFFFF;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct FILETIME
@@ -121,6 +125,9 @@ namespace MultiInstanceGuard
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern uint GetProcessId(IntPtr processHandle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW",
             CharSet = CharSet.Unicode, SetLastError = true)]
@@ -154,6 +161,23 @@ namespace MultiInstanceGuard
 
             IntPtr handle = OpenProcess(
                 PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                false,
+                (uint)processId);
+
+            error = handle == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            return handle;
+        }
+
+        public static IntPtr OpenProcessForVerification(int processId, out int error)
+        {
+            if (processId <= 0)
+            {
+                error = 87; // ERROR_INVALID_PARAMETER
+                return IntPtr.Zero;
+            }
+
+            IntPtr handle = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                 false,
                 (uint)processId);
 
@@ -214,6 +238,30 @@ namespace MultiInstanceGuard
                 return false;
             }
             return true;
+        }
+
+        // The keeper handle includes SYNCHRONIZE. A signaled handle is the
+        // original process instance exiting; PID reuse cannot change that state.
+        public static bool TryIsProcessRunning(IntPtr processHandle, out bool isRunning, out int error)
+        {
+            uint waitResult = WaitForSingleObject(processHandle, 0);
+            if (waitResult == WAIT_OBJECT_0)
+            {
+                isRunning = false;
+                error = 0;
+                return true;
+            }
+            if (waitResult == WAIT_TIMEOUT)
+            {
+                isRunning = true;
+                error = 0;
+                return true;
+            }
+
+            isRunning = false;
+            error = waitResult == WAIT_FAILED ? Marshal.GetLastWin32Error() : 6; // ERROR_INVALID_HANDLE
+            if (error == 0) error = 6;
+            return false;
         }
 
         public static bool TerminateProcessOnHandle(IntPtr processHandle, uint exitCode, out int error)
@@ -910,37 +958,77 @@ function Get-GuardTerminationBlockReason {
 # Open and verify a live handle to the selected keeper before closing any
 # duplicate. The Process handle remains bound to that process instance, so a
 # recycled PID cannot silently become the survivor while this group is handled.
-function Get-VerifiedKeeperProcess {
+function Test-NativeProcessHandleRunning {
+    param([Parameter(Mandatory=$true)][IntPtr]$ProcessHandle)
+
+    if ($ProcessHandle -eq [IntPtr]::Zero) {
+        throw 'Le handle du keeper est invalide.'
+    }
+
+    $isRunning = $false
+    $nativeError = 0
+    $querySucceeded = [MultiInstanceGuard.NativeProcessSafety]::TryIsProcessRunning(
+        $ProcessHandle,
+        [ref]$isRunning,
+        [ref]$nativeError
+    )
+    if (-not $querySucceeded) {
+        $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+        throw ("Impossible de vérifier l’état du keeper sur son handle : {0}" -f $nativeException.Message)
+    }
+
+    return [bool]$isRunning
+}
+
+# Pin the keeper's exact kernel process object. Its query and synchronize rights
+# are sufficient to verify identity and observe exit without reopening a PID.
+function Get-VerifiedKeeperHandle {
     param($Keeper,[string]$ExpectedPath)
 
-    $keeperProcess = $null
+    $keeperHandle = [IntPtr]::Zero
     try {
-        if ($null -eq $Keeper -or [int]$Keeper.Id -le 0) { return $null }
-        $keeperProcess = [Diagnostics.Process]::GetProcessById([int]$Keeper.Id)
-        if ($keeperProcess.HasExited) {
-            $keeperProcess.Dispose()
-            $keeperProcess = $null
-            return $null
-        }
+        if ($null -eq $Keeper -or [int]$Keeper.Id -le 0 -or
+            [datetime]$Keeper.StartTime -eq [datetime]::MaxValue) { return [IntPtr]::Zero }
 
-        $actualPath = Get-ProcessPath $keeperProcess
-        $actualStartTime = Get-ProcessStartTime $keeperProcess
-        $identityMatches = Test-KeeperProcessIdentity -ExpectedId ([int]$Keeper.Id) -ActualId ([int]$keeperProcess.Id) -ExpectedPath $ExpectedPath -ActualPath $actualPath -ExpectedStartTime ([datetime]$Keeper.StartTime) -ActualStartTime $actualStartTime
-        if (-not $identityMatches -or $keeperProcess.HasExited) {
-            $keeperProcess.Dispose()
-            $keeperProcess = $null
-            return $null
-        }
+        $nativeError = 0
+        $keeperHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForVerification(
+            [int]$Keeper.Id,
+            [ref]$nativeError
+        )
+        if ($keeperHandle -eq [IntPtr]::Zero) { return [IntPtr]::Zero }
 
-        return $keeperProcess
+        $actualId = 0
+        $actualPath = $null
+        $actualStartTime = [datetime]::MaxValue
+        $nativeError = 0
+        $identityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
+            $keeperHandle,
+            [ref]$actualId,
+            [ref]$actualPath,
+            [ref]$actualStartTime,
+            [ref]$nativeError
+        )
+        if (-not $identityRead) { return [IntPtr]::Zero }
+
+        $identityMatches = Test-KeeperProcessIdentity -ExpectedId ([int]$Keeper.Id) -ActualId $actualId -ExpectedPath $ExpectedPath -ActualPath $actualPath -ExpectedStartTime ([datetime]$Keeper.StartTime) -ActualStartTime $actualStartTime
+        if (-not $identityMatches) { return [IntPtr]::Zero }
+        if (-not (Test-NativeProcessHandleRunning -ProcessHandle $keeperHandle)) { return [IntPtr]::Zero }
+
+        # Transfer ownership to the caller; all failure paths close locally.
+        $verifiedHandle = $keeperHandle
+        $keeperHandle = [IntPtr]::Zero
+        return $verifiedHandle
     } catch {
-        if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
-        return $null
+        return [IntPtr]::Zero
+    } finally {
+        if ($keeperHandle -ne [IntPtr]::Zero) {
+            [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
+        }
     }
 }
 
 function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode,[System.Diagnostics.Process]$KeeperProcess)
+    param($Process,[string]$Path,[string]$Mode,[IntPtr]$KeeperHandle)
     if (-not $script:EnforcementEnabled) {
         $detectionKey = '{0}|{1}|{2}' -f $Mode,$Path,$Process.Id
         $now = Get-Date
@@ -954,13 +1042,19 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
-    if ($null -eq $KeeperProcess) {
+    if ($KeeperHandle -eq [IntPtr]::Zero) {
         Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver n’est pas vérifiée." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
         return
     }
     $targetHandle = [IntPtr]::Zero
     try {
-        if ($KeeperProcess.HasExited) {
+        try {
+            $keeperStillRunning = Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’état du keeper ne peut pas être vérifié ({2})." -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'WARN'
+            return
+        }
+        if (-not $keeperStillRunning) {
             Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
             return
         }
@@ -1012,7 +1106,13 @@ function Stop-GuardDuplicate {
 
         # The keeper is checked again immediately before terminating the
         # exact target instance whose identity and critical flag were queried.
-        if ($KeeperProcess.HasExited) {
+        try {
+            $keeperStillRunning = Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’état du keeper ne peut pas être vérifié ({2})." -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'WARN'
+            return
+        }
+        if (-not $keeperStillRunning) {
             Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
             return
         }
@@ -1254,11 +1354,11 @@ function Complete-GuardScan {
 
             if ($script:GlobalEnabled -and -not $globalPathExcluded -and $items.Count -gt 1) {
                 $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
-                $keeperProcess = $null
+                $keeperHandle = [IntPtr]::Zero
                 $keeperVerificationFailed = $false
                 if ($script:EnforcementEnabled) {
-                    $keeperProcess = Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path
-                    if ($null -eq $keeperProcess) {
+                    $keeperHandle = Get-VerifiedKeeperHandle -Keeper $keeper -ExpectedPath $path
+                    if ($keeperHandle -eq [IntPtr]::Zero) {
                         $keeperVerificationFailed = $true
                         Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (GLOBAL) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
                     }
@@ -1268,12 +1368,14 @@ function Complete-GuardScan {
                         if ($keeper -and $item.Id -ne $keeper.Id) {
                             [void]$detectedIds.Add([int]$item.Id)
                             if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
-                                Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperProcess $keeperProcess
+                                Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperHandle $keeperHandle
                             }
                         }
                     }
                 } finally {
-                    if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
+                    if ($keeperHandle -ne [IntPtr]::Zero) {
+                        [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
+                    }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
                 $null = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
@@ -1295,11 +1397,11 @@ function Complete-GuardScan {
                 continue
             }
             $keeper = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
-            $keeperProcess = $null
+            $keeperHandle = [IntPtr]::Zero
             $keeperVerificationFailed = $false
             if ($script:EnforcementEnabled) {
-                $keeperProcess = Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path
-                if ($null -eq $keeperProcess) {
+                $keeperHandle = Get-VerifiedKeeperHandle -Keeper $keeper -ExpectedPath $path
+                if ($keeperHandle -eq [IntPtr]::Zero) {
                     $keeperVerificationFailed = $true
                     Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (RÈGLE) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
                 }
@@ -1309,12 +1411,14 @@ function Complete-GuardScan {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
                         if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
-                            Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperProcess $keeperProcess
+                            Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperHandle $keeperHandle
                         }
                     }
                 }
             } finally {
-                if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
+                if ($keeperHandle -ne [IntPtr]::Zero) {
+                    [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
+                }
             }
         }
 

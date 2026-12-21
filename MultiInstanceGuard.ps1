@@ -426,7 +426,11 @@ $script:Options = [ordered]@{
     StartPaused = $false
 }
 
-$script:WindowsRoot = [IO.Path]::GetFullPath($env:WINDIR).TrimEnd('\') + '\'
+$script:SystemDirectory = [string][System.Environment]::SystemDirectory
+if ([string]::IsNullOrWhiteSpace($script:SystemDirectory) -or -not [IO.Path]::IsPathRooted($script:SystemDirectory) -or -not (Test-Path -LiteralPath $script:SystemDirectory -PathType Container)) {
+    throw 'Impossible de déterminer le dossier système de Windows.'
+}
+$script:WindowsRoot = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($script:SystemDirectory)).TrimEnd('\') + '\'
 
 function Ensure-DataDirectory {
     if (-not (Test-Path -LiteralPath $script:DataDirectory)) {

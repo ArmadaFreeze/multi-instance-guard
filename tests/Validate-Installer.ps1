@@ -45,6 +45,7 @@ $rollbackStart = $installer.IndexOf('$installFailure = $_',[System.StringCompari
 $rollbackStartMenu = $installer.IndexOf('if ($hadExistingStartMenu)', $rollbackStart,[System.StringComparison]::Ordinal)
 $rollbackInstallDir = $installer.IndexOf('if ($hadExistingInstallDir)', $rollbackStartMenu,[System.StringComparison]::Ordinal)
 $backupRetained = $installer.IndexOf('The backup was retained at:',[System.StringComparison]::Ordinal)
+$installerBackupCleanup = $installer.IndexOf('Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop',[System.StringComparison]::Ordinal)
 $wshNullAssignment = $installer.IndexOf('$wsh = $null',[System.StringComparison]::Ordinal)
 $installerTryStart = $installer.IndexOf('try {',$wshNullAssignment,[System.StringComparison]::Ordinal)
 $mutexCreation = $installer.IndexOf('[System.Threading.Mutex]::new($false, $installerMutexName)',[System.StringComparison]::Ordinal)
@@ -117,6 +118,7 @@ Assert-Contract (
     $installerAbandonedAbort -lt $existingInstallCheck -and
     $existingInstallCheck -gt $mutexBusyFailure -and
     $mutexRelease -gt $rollbackStart -and
+    $mutexRelease -gt $installerBackupCleanup -and
     $mutexDispose -gt $mutexRelease
 ) 'Concurrent installation attempts for one Windows user are serialized before destination checks and the mutex is released'
 
@@ -125,6 +127,8 @@ $uninstallerMutexName = $uninstaller.IndexOf("'Global\MultiInstanceGuardInstalle
 $uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
 $uninstallerMutexBusyFailure = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
 $uninstallerTaskInspection = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
+$uninstallerStartMenuRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $startMenu',[System.StringComparison]::Ordinal)
+$uninstallerInstallFolderRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $installDir',[System.StringComparison]::Ordinal)
 $uninstallerMutexRelease = $uninstaller.IndexOf('$uninstallerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
 $uninstallerMutexDispose = $uninstaller.IndexOf('$uninstallerMutex.Dispose()',[System.StringComparison]::Ordinal)
 Assert-Contract (
@@ -134,7 +138,9 @@ Assert-Contract (
     $uninstallerMutexAcquire -gt $uninstallerMutexCreation -and
     $uninstallerMutexBusyFailure -gt $uninstallerMutexAcquire -and
     $uninstallerTaskInspection -gt $uninstallerMutexBusyFailure -and
-    $uninstallerMutexRelease -gt $uninstallerTaskInspection -and
+    $uninstallerStartMenuRemoval -gt $uninstallerTaskInspection -and
+    $uninstallerInstallFolderRemoval -gt $uninstallerStartMenuRemoval -and
+    $uninstallerMutexRelease -gt $uninstallerInstallFolderRemoval -and
     $uninstallerMutexDispose -gt $uninstallerMutexRelease
 ) 'Installer and uninstaller share the same per-user mutex; uninstallation checks lock ownership before Task Scheduler inspection and releases it afterwards'
 

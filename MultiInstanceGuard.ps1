@@ -1750,10 +1750,12 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <SolidColorBrush x:Key="Stroke" Color="#283A55"/>
     <SolidColorBrush x:Key="Muted" Color="#91A2BA"/>
     <SolidColorBrush x:Key="Accent" Color="#4D8DFF"/>
+    <SolidColorBrush x:Key="Focus" Color="#A9CBFF"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#F7FAFF"/><Setter Property="Background" Value="#22334F"/>
       <Setter Property="BorderBrush" Value="#344B6C"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="15,9"/><Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="MinHeight" Value="36"/>
       <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -1763,6 +1765,10 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Focus}"/>
+            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+          </Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
@@ -1771,13 +1777,24 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <Style TargetType="TextBox">
       <Setter Property="Foreground" Value="#EDF3FC"/><Setter Property="Background" Value="#0D1728"/>
       <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="10,7"/><Setter Property="MinHeight" Value="34"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="#80ADFF"/>
+          <Setter Property="BorderThickness" Value="1.5"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
       <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,5,12,5"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="DataGrid">
       <Setter Property="Background" Value="#101A2B"/><Setter Property="Foreground" Value="#E5EDF8"/>
@@ -1789,6 +1806,38 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="EnableColumnVirtualization" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="RowStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2F4A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#25436B"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="CellStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Focus}"/><Setter Property="BorderThickness" Value="1"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
@@ -1798,6 +1847,36 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="ItemBd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#1B2F4A"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#25436B"/><Setter TargetName="ItemBd" Property="BorderBrush" Value="#4D8DFF"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource Focus}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemBd" Property="Opacity" Value="0.45"/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#A9BAD1"/><Setter Property="Background" Value="Transparent"/>
@@ -1809,6 +1888,10 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         <ControlTemplate.Triggers>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#1A2C49"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#17263D"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True">
+            <Setter TargetName="TabBd" Property="BorderBrush" Value="{StaticResource Focus}"/>
+            <Setter TargetName="TabBd" Property="BorderThickness" Value="1"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -1920,8 +2003,8 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Programmes protégés" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Une règle par chemin exact de fichier EXE." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" />
-                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2">
+                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" AutomationProperties.Name="Recherche dans les programmes protégés"/>
+                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des règles de protection">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
@@ -1934,7 +2017,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
-                <ListBox x:Name="ExcludeList" Grid.Row="1"/>
+                <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Liste des exclusions du mode global"/>
                 <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
@@ -1942,8 +2025,8 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
           <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <DockPanel><StackPanel><TextBlock Text="Explorateur de processus" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ajoutez directement un exécutable actuellement lancé à vos règles." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><Button x:Name="RefreshProcessesButton" DockPanel.Dock="Right" Content="Actualiser" Margin="10,0,0,0"/></DockPanel>
-              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin"/>
-              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
+              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin" AutomationProperties.Name="Recherche dans les processus"/>
+              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des processus en cours">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
               <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus non protégé dans le tableau."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/></WrapPanel>
@@ -1954,8 +2037,8 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <!-- ACTIVITY -->
       <TabItem Header="Journal dʼactivité">
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal"/></DockPanel>
-          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5"/>
+          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal" AutomationProperties.Name="Recherche dans le journal d’activité"/></DockPanel>
+          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5" AutomationProperties.Name="Journal d’activité"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
       </TabItem>

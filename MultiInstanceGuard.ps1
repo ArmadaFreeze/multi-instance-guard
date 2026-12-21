@@ -401,6 +401,23 @@ function Load-ActivityHistory {
     } catch { }
 }
 
+function Remove-StartupTask {
+    $existingTask = $null
+    try {
+        $existingTask = Get-ScheduledTask -TaskName $script:StartupTaskName -TaskPath '\' -ErrorAction Stop
+    } catch {
+        # An absent task is already the requested disabled state. Do not mask
+        # access, scheduler-service or command/module errors.
+        if ($_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+            throw
+        }
+    }
+
+    if ($null -ne $existingTask) {
+        Unregister-ScheduledTask -InputObject $existingTask -Confirm:$false -ErrorAction Stop
+    }
+}
+
 function Set-StartupTask {
     param([bool]$Enable)
     if ($Enable) {
@@ -419,7 +436,7 @@ function Set-StartupTask {
         $script:StartWithWindows = $true
         Add-Log 'Démarrage automatique configuré.' 'SUCCESS'
     } else {
-        & schtasks.exe /Delete /TN $script:StartupTaskName /F 2>$null | Out-Null
+        Remove-StartupTask
         $script:StartWithWindows = $false
         Add-Log 'Démarrage automatique désactivé.'
     }

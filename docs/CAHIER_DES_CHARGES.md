@@ -181,14 +181,14 @@ Les paramètres utilisateur peuvent être modifiés dans l'interface et sont per
 - **Zone de notification :** `System.Windows.Forms.NotifyIcon` et menu `ContextMenuStrip`.
 - **Surveillance :** API .NET `System.Diagnostics.Process`.
 - **Persistance :** JSON pour la configuration, fichier texte pour le journal.
-- **Installation :** scripts PowerShell ; les raccourcis installés pointent vers l'interpréteur système absolu.
+- **Installation :** scripts PowerShell ; aucun lanceur BAT n'est fourni, et les raccourcis installés pointent vers l'interpréteur système absolu.
 - **Compilation facultative :** module communautaire PS2EXE.
 
 Le menu natif de la zone de notification reçoit des callbacks WinForms ; le correctif 2.0.2 route les actions vers le dispatcher WPF à l'aide d'une file d'actions. La fenêtre principale est non modale et la boucle de messages WPF est gérée explicitement.
 
 ## 11. Installation, mise à jour et désinstallation
 
-- **Lancement portable :** `MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer.
+- **Lancement portable :** `MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer ; aucun wrapper BAT n'est distribué.
 - **Installation utilisateur :** `Install-MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1 non élevée.
 - **Désinstallation :** raccourci Start Menu ou `Uninstall-MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1.
 - **Build EXE :** `Build-EXE.ps1` (nécessite l'accès à PowerShell Gallery si PS2EXE n'est pas déjà installé).

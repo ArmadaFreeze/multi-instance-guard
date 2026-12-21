@@ -224,6 +224,11 @@ $policyCases = @(
         Overrides = @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
     }
     [pscustomobject]@{
+        Name = 'A sibling directory named Windows.old is not mistaken for Windows'
+        Blocked = $false
+        Overrides = @{ ExpectedPath = 'C:\Windows.old\Sample.exe'; ActualPath = 'C:\Windows.old\Sample.exe' }
+    }
+    [pscustomobject]@{
         Name = 'The application executable image is blocked'
         Blocked = $true
         Overrides = @{

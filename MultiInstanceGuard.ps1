@@ -10,6 +10,20 @@
 param([switch]$StartMinimized)
 
 $script:ApplicationScriptPath = $PSCommandPath
+$script:ProtectedApplicationImagePath = $null
+$currentProcess = $null
+try {
+    $currentProcess = [Diagnostics.Process]::GetCurrentProcess()
+    $currentImage = [string]$currentProcess.MainModule.FileName
+    if ($currentImage -and [IO.Path]::GetExtension($currentImage) -ieq '.exe' -and
+        [IO.Path]::GetFileNameWithoutExtension($currentImage) -notin @('powershell','pwsh')) {
+        $script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)
+    }
+} catch {
+    # The current PID remains protected even if the image path cannot be read.
+} finally {
+    if ($null -ne $currentProcess) { try { $currentProcess.Dispose() } catch { } }
+}
 $ErrorActionPreference = 'Stop'
 
 if ($env:OS -ne 'Windows_NT') { throw 'MultiInstance Guard nécessite Windows.' }
@@ -71,7 +85,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.2'
+$script:AppVersion = '2.0.3'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -435,7 +449,8 @@ function Get-GuardTerminationBlockReason {
         [datetime]$ExpectedStartTime,
         [datetime]$ActualStartTime,
         [int]$ApplicationId,
-        [string]$WindowsRoot
+        [string]$WindowsRoot,
+        [AllowNull()][string]$ApplicationPath = $null
     )
 
     # These are hard safety boundaries, not user-configurable preferences.
@@ -446,6 +461,12 @@ function Get-GuardTerminationBlockReason {
     }
     if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
         return "le chemin exécutable n'est pas vérifiable"
+    }
+    if ($ApplicationPath -and (
+        [string]::Equals($ExpectedPath,$ApplicationPath,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::Equals($ActualPath,$ApplicationPath,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return "le chemin correspond à l'exécutable de MultiInstance Guard"
     }
     if ($criticalNames -contains [IO.Path]::GetFileNameWithoutExtension($ExpectedPath).ToLowerInvariant()) {
         return "le nom correspond à un processus Windows critique"
@@ -470,7 +491,8 @@ function Get-GuardTerminationBlockReason {
 }
 
 function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode)
+    param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime = [datetime]::MaxValue)
+    if ($null -eq $Process) { return }
     if ([int]$Process.Id -eq $PID) {
         Add-Log "Protection de sécurité : fermeture refusée pour le processus applicatif (PID $($Process.Id))." 'WARN'
         return
@@ -492,9 +514,9 @@ function Stop-GuardDuplicate {
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
         $freshPath = Get-ProcessPath $fresh
-        $expectedStart = Get-ProcessStartTime $Process
+        $expectedStart = $ExpectedStartTime
         $actualStart = Get-ProcessStartTime $fresh
-        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId $PID -WindowsRoot $script:WindowsRoot
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId $PID -WindowsRoot $script:WindowsRoot -ApplicationPath $script:ProtectedApplicationImagePath
         if ($blockReason) {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return
@@ -598,6 +620,8 @@ function Invoke-GuardScan {
                 if ($proc.Id -eq $PID) { continue }
                 $path = Get-ProcessPath $proc
                 if (-not $path) { continue }
+                if ($script:ProtectedApplicationImagePath -and
+                    [string]::Equals($path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) { continue }
                 $processes.Add([pscustomobject]@{
                     Process = $proc
                     Id = [int]$proc.Id
@@ -632,7 +656,9 @@ function Invoke-GuardScan {
                 foreach ($item in $items) {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+                        if ($handledIds.Add([int]$item.Id)) {
+                            Stop-GuardDuplicate -Process $item.Process -Path $path -Mode 'GLOBAL' -ExpectedStartTime ([datetime]$item.StartTime)
+                        }
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
@@ -651,7 +677,9 @@ function Invoke-GuardScan {
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) {
+                        Stop-GuardDuplicate -Process $item.Process -Path $path -Mode 'RÈGLE' -ExpectedStartTime ([datetime]$item.StartTime)
+                    }
                 }
             }
         }

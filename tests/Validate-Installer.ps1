@@ -45,6 +45,12 @@ $rollbackStart = $installer.IndexOf('$installFailure = $_',[System.StringCompari
 $rollbackStartMenu = $installer.IndexOf('if ($hadExistingStartMenu)', $rollbackStart,[System.StringComparison]::Ordinal)
 $rollbackInstallDir = $installer.IndexOf('if ($hadExistingInstallDir)', $rollbackStartMenu,[System.StringComparison]::Ordinal)
 $backupRetained = $installer.IndexOf('The backup was retained at:',[System.StringComparison]::Ordinal)
+$mutexCreation = $installer.IndexOf('[System.Threading.Mutex]::new($false, $installerMutexName)',[System.StringComparison]::Ordinal)
+$mutexAcquire = $installer.IndexOf('$installerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
+$mutexBusyFailure = $installer.IndexOf('Another MultiInstance Guard installation or upgrade is already running.',[System.StringComparison]::Ordinal)
+$existingInstallCheck = $installer.IndexOf('$hadExistingInstallDir = Test-Path',[System.StringComparison]::Ordinal)
+$mutexRelease = $installer.IndexOf('$installerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
+$mutexDispose = $installer.IndexOf('$installerMutex.Dispose()',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -92,6 +98,19 @@ Assert-Contract (
     $installer.Contains('The backup was retained at: {2}') -and
     $installer.Contains('Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop')
 ) 'Installer validates prerequisites, backs up existing folders, restores them on upgrade failure, and cleans up first-install folders'
+
+Assert-Contract (
+    $installer.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
+    $installer.Contains('Global\MultiInstanceGuardInstaller-') -and
+    $installer.Contains('catch [System.Threading.AbandonedMutexException]') -and
+    $mutexCreation -ge 0 -and
+    $mutexAcquire -gt $mutexCreation -and
+    $mutexBusyFailure -gt $mutexAcquire -and
+    $existingInstallCheck -gt $mutexBusyFailure -and
+    $mutexRelease -gt $rollbackStart -and
+    $mutexDispose -gt $mutexRelease
+) 'Concurrent installation attempts for one Windows user are serialized before destination checks and the mutex is released'
+
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'

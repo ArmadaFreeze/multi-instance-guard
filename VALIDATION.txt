@@ -32,5 +32,14 @@ Limites de validation :
 - Le correctif cible l’interaction entre la fenêtre WPF modale et le menu natif WinForms ;
   il devra être confirmé sur le PC Windows où le blocage a été observé.
 
+Validation de l'installation et des mises à niveau
+-------------------------------------------------
+- L'installateur valide SystemRoot, APPDATA, LOCALAPPDATA, Windows PowerShell 5.1 et les fichiers requis avant modification.
+- Avant de remplacer une installation existante, il sauvegarde le dossier du programme et le groupe du menu Démarrer dans un répertoire temporaire.
+- En cas d'échec de copie ou de création des raccourcis, il tente de restaurer les deux destinations ; lors d'une première installation, il retire seulement les dossiers créés par l'appel.
+- Si une restauration échoue, il conserve la sauvegarde temporaire et indique son emplacement dans l'erreur.
+- tests/Validate-Installer.ps1 vérifie statiquement l'ordre des sauvegardes, le début de transaction, les copies, le rollback des deux dossiers, la conservation de la sauvegarde en cas d'échec et les empreintes des scripts.
+- Ces contrôles sont des assertions statiques ; ils ne constituent pas une exécution réelle de l'installateur ni une mise à niveau Windows.
+
 Réglages prudents conservés : mode aperçu par défaut, fermeture automatique inactive par
 défaut et mode global désactivé au premier lancement.

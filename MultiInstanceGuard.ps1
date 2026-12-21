@@ -446,23 +446,6 @@ function Test-StartupTaskExists {
     }
 }
 
-function Remove-StartupTask {
-    $existingTask = $null
-    try {
-        $existingTask = Get-ScheduledTask -TaskName $script:StartupTaskName -TaskPath '\' -ErrorAction Stop
-    } catch {
-        # An absent task is already the requested disabled state. Do not mask
-        # access, scheduler-service or command/module errors.
-        if ($_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
-            throw
-        }
-    }
-
-    if ($null -ne $existingTask) {
-        Unregister-ScheduledTask -InputObject $existingTask -Confirm:$false -ErrorAction Stop
-    }
-}
-
 function Set-StartupTask {
     param([bool]$Enable)
     # A failed inspection is an error, never evidence that the task is absent.

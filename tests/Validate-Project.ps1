@@ -865,6 +865,9 @@ if (-not (Test-Path -LiteralPath $nativeProcessHandleTestPath -PathType Leaf)) {
 $nativeProcessHandleTestContent = [System.IO.File]::ReadAllText($nativeProcessHandleTestPath)
 Assert-Check (
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $nativeSourceMatch.Groups') -and
+    $nativeProcessHandleTestContent.Contains('$scanStopCallbackSource') -and
+    $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackSourceMatch.Groups') -and
+    $nativeProcessHandleTestContent.Contains('ScanStopCallback]::Handler') -and
     $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and
     $nativeProcessHandleTestContent.Contains('TryGetProcessIdentity(') -and
     $nativeProcessHandleTestContent.Contains('IsProcessCritical(') -and
@@ -874,9 +877,9 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('WaitForExit(15000)') -and
     $nativeProcessHandleTestContent.Contains('$childVerificationHandle') -and
     $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and
-    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 14') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 15') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille quatorze assertions, y compris le keeper épinglé après sortie naturelle, sans terminer de processus'
+) 'La suite native compile les deux helpers C# de production, teste le keeper synchronisé et verrouille quinze assertions sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

@@ -104,8 +104,9 @@ Assert-Check (
 
 Assert-Check (
     $mainContent.Contains('function Set-ScanUiBusy') -and
-    $mainContent.Contains('$scanButton.IsEnabled = -not $Busy') -and
-    $mainContent.Contains('$refreshButton.IsEnabled = -not $Busy')
+    $mainContent.Contains('$canStart = (-not $Busy) -and (-not $script:MonitoringPaused)') -and
+    $mainContent.Contains('$scanButton.IsEnabled = $canStart') -and
+    $mainContent.Contains('$refreshButton.IsEnabled = $canStart')
 ) 'Commandes de scan désactivées pendant une collecte et réactivées ensuite'
 $workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
 $workerEnd = -1
@@ -124,9 +125,10 @@ Assert-Check (
     -not $workerBody.Contains('Refresh-ProcessGrid')
 ) 'Worker limité à la collecte des métadonnées sans effet de bord UI ou fermeture'
 Assert-Check (
-    $mainContent.Contains('$script:MonitoringPaused -and -not $manual') -and
+    $mainContent.Contains('$cancelledByPause -or $script:MonitoringPaused') -and
+    $mainContent.Contains('$script:ScanCancelledByPause = $true') -and
     $mainContent.Contains('Stop-GuardScanWorker')
-) 'Pause et fermeture prises en compte pendant une collecte asynchrone'
+) 'Pause pendant une collecte invalide aussi les résultats manuels et automatiques'
 Assert-Check (
     $mainContent.Contains('try { [void](Invoke-GuardScan) }') -and
     $mainContent.Contains("if (Invoke-GuardScan -Manual)")

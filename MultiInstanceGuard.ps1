@@ -101,6 +101,7 @@ $script:ScanRunspace = $null
 $script:ScanAsyncResult = $null
 $script:ScanPollTimer = $null
 $script:ScanManualPending = $false
+$script:ScanCancelledByPause = $false
 $script:ExitRequested = $false
 $script:ScanCount = 0
 $script:LastScan = $null
@@ -676,15 +677,35 @@ function Refresh-ProcessGrid {
 function Set-ScanUiBusy {
     param([bool]$Busy)
 
+    # A pause requested during an active scan invalidates its eventual result,
+    # even if monitoring is resumed before the worker finishes.
+    if ($Busy -and $script:MonitoringPaused) {
+        $script:ScanCancelledByPause = $true
+    }
+
+    $canStart = (-not $Busy) -and (-not $script:MonitoringPaused)
+    $tooltip = $null
+    if ($script:MonitoringPaused) {
+        $tooltip = 'Reprenez la surveillance pour lancer une analyse.'
+    } elseif ($Busy) {
+        $tooltip = 'Une analyse est déjà en cours.'
+    }
+
     $scanButton = Get-Control 'ScanNowButton'
     $refreshButton = Get-Control 'RefreshProcessesButton'
-    if ($scanButton) { $scanButton.IsEnabled = -not $Busy }
-    if ($refreshButton) { $refreshButton.IsEnabled = -not $Busy }
+    if ($scanButton) {
+        $scanButton.IsEnabled = $canStart
+        $scanButton.ToolTip = $tooltip
+    }
+    if ($refreshButton) {
+        $refreshButton.IsEnabled = $canStart
+        $refreshButton.ToolTip = $tooltip
+    }
 }
 
 function Invoke-GuardScan {
     param([switch]$Manual)
-    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return $false }
+    if ($script:Busy -or $script:MonitoringPaused) { return $false }
 
     $workerScript = @'
 $ErrorActionPreference = 'Stop'
@@ -738,6 +759,7 @@ try {
         $script:ScanPowerShell = $scanPowerShell
         $script:ScanAsyncResult = $asyncResult
         $script:ScanManualPending = [bool]$Manual
+        $script:ScanCancelledByPause = $false
         $script:Busy = $true
         Set-ScanUiBusy -Busy $true
         (Get-Control 'FooterStatus').Text = 'Analyse des processus en cours…'
@@ -750,6 +772,7 @@ try {
         $script:ScanAsyncResult = $null
         $script:Busy = $false
         $script:ScanManualPending = $false
+        $script:ScanCancelledByPause = $false
 
         if ($null -ne $scanPowerShell) {
             try { $scanPowerShell.Stop() } catch { }
@@ -772,6 +795,7 @@ function Complete-GuardScan {
     ) { return }
 
     $manual = [bool]$script:ScanManualPending
+    $cancelledByPause = [bool]$script:ScanCancelledByPause
     $processItems = @()
     $scanError = $null
     $scanPowerShell = $script:ScanPowerShell
@@ -791,6 +815,7 @@ function Complete-GuardScan {
         $script:ScanRunspace = $null
         $script:ScanAsyncResult = $null
         $script:ScanManualPending = $false
+        $script:ScanCancelledByPause = $false
         $script:Busy = $false
         Set-ScanUiBusy -Busy $false
 
@@ -808,11 +833,11 @@ function Complete-GuardScan {
         return
     }
 
-    # A pause requested while the worker was enumerating takes effect before
-    # enforcement. The collected snapshot is discarded rather than acted upon.
-    if ($script:MonitoringPaused -and -not $manual) {
+    # A pause requested at any point during collection invalidates this result,
+    # including a manual scan and even when monitoring is resumed before it ends.
+    if ($cancelledByPause -or $script:MonitoringPaused) {
         (Get-Control 'FooterStatus').Text = 'Surveillance en pause'
-        Add-Log 'Résultat d’analyse ignoré : la surveillance a été mise en pause avant sa fin.'
+        Add-Log 'Résultat d’analyse ignoré : la surveillance a été mise en pause avant la fin du scan.'
         return
     }
 
@@ -937,6 +962,7 @@ function Stop-GuardScanWorker {
     $script:ScanRunspace = $null
     $script:ScanAsyncResult = $null
     $script:ScanManualPending = $false
+    $script:ScanCancelledByPause = $false
     $script:Busy = $false
     Set-ScanUiBusy -Busy $false
 
@@ -1508,6 +1534,7 @@ $script:ScanPollTimer.Add_Tick({
 $script:GlobalCheck.IsChecked = $script:GlobalEnabled
 $script:EnforceCheck.IsChecked = $script:EnforcementEnabled
 $script:PauseCheck.IsChecked = $script:MonitoringPaused
+Set-ScanUiBusy -Busy $script:Busy
 
 if ($script:Options.RememberWindowPosition -and $script:WindowGeometry) {
     try {
@@ -1630,6 +1657,7 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     $script:MonitoringPaused = -not $script:MonitoringPaused
     $script:PauseCheck.IsChecked = $script:MonitoringPaused
     $menuPause.Checked = $script:MonitoringPaused
+    Set-ScanUiBusy -Busy $script:Busy
     Save-Configuration; Refresh-Dashboard
     if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
     Add-Log $statusMessage
@@ -1680,6 +1708,7 @@ $script:EnforceCheck.Add_Click({
 $script:PauseCheck.Add_Click({
     $script:MonitoringPaused = [bool]$script:PauseCheck.IsChecked
     $menuPause.Checked = $script:MonitoringPaused
+    Set-ScanUiBusy -Busy $script:Busy
     Save-Configuration; Refresh-Dashboard
     if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
     Add-Log $statusMessage
@@ -1699,6 +1728,7 @@ $menuScan.Add_Click({
         $script:MonitoringPaused = $false
         $script:PauseCheck.IsChecked = $false
         $menuPause.Checked = $false
+        Set-ScanUiBusy -Busy $script:Busy
         try {
             if (Invoke-GuardScan -Manual) {
                 Add-Log 'Analyse depuis la zone de notification démarrée.'
@@ -1714,6 +1744,7 @@ $menuPause.Add_Click({
     Queue-UiAction {
         $script:MonitoringPaused = [bool]$menuPause.Checked
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
+        Set-ScanUiBusy -Busy $script:Busy
         Save-Configuration
         Refresh-Dashboard
         if ($script:MonitoringPaused) {
@@ -1857,6 +1888,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
         $script:EnforceCheck.IsChecked = $script:EnforcementEnabled
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
+        Set-ScanUiBusy -Busy $script:Busy
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled

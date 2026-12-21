@@ -34,7 +34,7 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Réactivité asynchrone | Lancer une analyse pendant la navigation entre les onglets et la saisie dans les recherches. | La fenêtre reste interactive ; aucun contrôle WPF n'est modifié depuis le runspace de collecte. |
-| Pause pendant une collecte | Démarrer une analyse, activer Pause avant sa fin, puis attendre son résultat. | Le résultat en attente est ignoré ; aucune règle ni fermeture n'est appliquée après la pause. |
+| Pause pendant une collecte | Démarrer une analyse automatique ou manuelle, activer Pause avant sa fin, puis éventuellement reprendre avant le retour du worker. | Le résultat en attente reste ignoré, même après Reprendre ; aucune règle ni fermeture n'est appliquée avec ce résultat. Les boutons de scan restent désactivés tant que la surveillance est en pause. |
 | Arrêt pendant une collecte | Quitter l'application pendant une énumération en cours. | Le runspace et le pipeline sont arrêtés et libérés sans rappel UI tardif. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |

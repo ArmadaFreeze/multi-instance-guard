@@ -893,32 +893,85 @@ Assert-Check (
     $restoreBody.Contains('(Get-Control ''StartupCheck'').IsChecked = [bool]$script:StartWithWindows') -and
     $restoreBody.Contains('Save-Configuration')
 ) 'Restauration synchronise timer, menu, tâche réelle et case UI après vérification'
-# The source checksum manifest must describe the exact checked-in application script.
+# Verify every entry in the source checksum manifest, including text and binary files.
 $manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw 'SHA256SUMS.txt was not found.'
 }
 $manifestLines = @(Get-Content -LiteralPath $manifestPath -ErrorAction Stop)
-$sourceHashEntries = @(
-    $manifestLines | Where-Object {
-        $_ -match '^[A-Fa-f0-9]{64}\s+MultiInstanceGuard\.ps1\s*$'
+$manifestEntryPattern = '^(?<hash>[A-Fa-f0-9]{64})\s+(?<name>[A-Za-z0-9_.-]+)\s*$'
+$manifestEntries = @(
+    foreach ($manifestLine in $manifestLines) {
+        if ([string]::IsNullOrWhiteSpace($manifestLine)) { continue }
+        if ($manifestLine -notmatch $manifestEntryPattern) {
+            throw ("Invalid SHA256SUMS.txt entry: {0}" -f $manifestLine)
+        }
+        [pscustomobject]@{
+            Hash = $Matches['hash'].ToLowerInvariant()
+            Name = $Matches['name']
+        }
     }
 )
-Assert-Check ($sourceHashEntries.Count -eq 1) 'Une seule entrée de hash source existe dans SHA256SUMS.txt'
-$expectedSourceHash = ($sourceHashEntries[0] -split '\s+')[0].ToLowerInvariant()
-# Normalize the working-tree line endings so the manifest hash matches the
-# canonical Git blob on Windows runners with either LF or CRLF checkout.
-$sourceText = [System.IO.File]::ReadAllText($mainScriptPath)
-$sourceText = $sourceText.Replace("`r`n","`n")
-$utf8WithBom = New-Object System.Text.UTF8Encoding($true)
-$sourceBytes = [byte[]]($utf8WithBom.GetPreamble() + $utf8WithBom.GetBytes($sourceText))
+$expectedManifestNames = @(
+    'MultiInstanceGuard.ps1',
+    'Launch-MultiInstanceGuard.bat',
+    'Install-MultiInstanceGuard.ps1',
+    'Install-MultiInstanceGuard.bat',
+    'Uninstall-MultiInstanceGuard.ps1',
+    'Uninstall-MultiInstanceGuard.bat',
+    'Build-EXE.ps1',
+    'MultiInstanceGuard.ico',
+    'README.txt',
+    'VALIDATION.txt'
+) | Sort-Object
+$actualManifestNames = @($manifestEntries | ForEach-Object { $_.Name } | Sort-Object)
+$manifestDifferences = @(
+    Compare-Object -ReferenceObject $expectedManifestNames -DifferenceObject $actualManifestNames -CaseSensitive
+)
+$duplicateManifestNames = @(
+    $manifestEntries | Group-Object -Property Name | Where-Object { $_.Count -ne 1 }
+)
+Assert-Check (
+    $manifestEntries.Count -eq 10 -and
+    $manifestDifferences.Count -eq 0 -and
+    $duplicateManifestNames.Count -eq 0
+) 'SHA256SUMS.txt contient exactement les dix fichiers attendus, sans doublon'
 $shaProvider = [System.Security.Cryptography.SHA256]::Create()
+$utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
+$utf8WithBom = New-Object System.Text.UTF8Encoding($true)
 try {
-    $actualSourceHash = ([BitConverter]::ToString($shaProvider.ComputeHash($sourceBytes))).Replace('-','').ToLowerInvariant()
+    foreach ($entry in $manifestEntries) {
+        $entryPath = Join-Path $repositoryRoot $entry.Name
+        if (-not (Test-Path -LiteralPath $entryPath -PathType Leaf)) {
+            throw ("SHA256SUMS.txt references a missing file: {0}" -f $entry.Name)
+        }
+
+        if ($entry.Name -ieq 'MultiInstanceGuard.ico') {
+            # Binary assets are hashed byte-for-byte, without text conversion.
+            $entryBytes = [System.IO.File]::ReadAllBytes($entryPath)
+        } else {
+            # Normalize checkout line endings while preserving the original UTF-8 BOM.
+            $rawEntryBytes = [System.IO.File]::ReadAllBytes($entryPath)
+            $hasUtf8Bom = (
+                $rawEntryBytes.Length -ge 3 -and
+                $rawEntryBytes[0] -eq 0xEF -and
+                $rawEntryBytes[1] -eq 0xBB -and
+                $rawEntryBytes[2] -eq 0xBF
+            )
+            $entryText = [System.IO.File]::ReadAllText($entryPath)
+            $entryText = $entryText.Replace(([string][char]13 + [string][char]10),[string][char]10)
+            $entryBytes = $utf8WithoutBom.GetBytes($entryText)
+            if ($hasUtf8Bom) {
+                $entryBytes = [byte[]]($utf8WithBom.GetPreamble() + $entryBytes)
+            }
+        }
+
+        $actualHash = ([BitConverter]::ToString($shaProvider.ComputeHash($entryBytes))).Replace('-','').ToLowerInvariant()
+        Assert-Check ($actualHash -eq $entry.Hash) ("SHA256SUMS.txt correspond à {0}" -f $entry.Name)
+    }
 } finally {
     $shaProvider.Dispose()
 }
-Assert-Check ($actualSourceHash -eq $expectedSourceHash) 'SHA256SUMS.txt correspond au script MultiInstanceGuard.ps1'
 
 # Run the focused identity/policy suite from the same Windows PowerShell 5.1
 # process used by the base-branch workflow. This avoids relying on workflow-file

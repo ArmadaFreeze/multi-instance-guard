@@ -35,8 +35,13 @@ $wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAct
 $installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
 $startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
 $firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
-$rollbackStartMenu = $installer.IndexOf('if ($createdStartMenu)',[System.StringComparison]::Ordinal)
-$rollbackInstallDir = $installer.IndexOf('if ($createdInstallDir)',[System.StringComparison]::Ordinal)
+$backupInstallCopy = $installer.IndexOf('Copy-DirectoryContents -SourcePath $installDir -DestinationPath $installBackup',[System.StringComparison]::Ordinal)
+$backupStartMenuCopy = $installer.IndexOf('Copy-DirectoryContents -SourcePath $startMenu -DestinationPath $startMenuBackup',[System.StringComparison]::Ordinal)
+$transactionStart = $installer.IndexOf('$transactionStarted = $true',[System.StringComparison]::Ordinal)
+$rollbackStart = $installer.IndexOf('$installFailure = $_',[System.StringComparison]::Ordinal)
+$rollbackStartMenu = $installer.IndexOf('if ($hadExistingStartMenu)', $rollbackStart,[System.StringComparison]::Ordinal)
+$rollbackInstallDir = $installer.IndexOf('if ($hadExistingInstallDir)', $rollbackStartMenu,[System.StringComparison]::Ordinal)
+$backupRetained = $installer.IndexOf('The backup was retained at:',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -53,15 +58,28 @@ Assert-Contract (
     $wshCreation -gt $powerShellValidation -and
     $installFolderCreation -gt $wshCreation -and
     $startMenuCreation -gt $installFolderCreation -and
-    $firstPackageCopy -gt $startMenuCreation -and
-    $rollbackStartMenu -gt $firstPackageCopy -and
+    $backupInstallCopy -gt $wshCreation -and
+    $backupStartMenuCopy -gt $backupInstallCopy -and
+    $transactionStart -gt $backupStartMenuCopy -and
+    $firstPackageCopy -gt $transactionStart -and
+    $rollbackStart -gt $firstPackageCopy -and
+    $rollbackStartMenu -gt $rollbackStart -and
     $rollbackInstallDir -gt $rollbackStartMenu -and
+    $backupRetained -gt $rollbackInstallDir -and
+    $installer.Contains('function Copy-DirectoryContents {') -and
+    $installer.Contains('Get-ChildItem -LiteralPath $SourcePath -Force') -and
+    $installer.Contains('Copy-Item -LiteralPath $item.FullName -Destination $DestinationPath -Recurse -Force') -and
+    $installer.Contains('$hadExistingInstallDir = Test-Path') -and
+    $installer.Contains('$hadExistingStartMenu = Test-Path') -and
+    $installer.Contains('$installBackupComplete = $true') -and
+    $installer.Contains('$startMenuBackupComplete = $true') -and
+    $installer.Contains('Copy-DirectoryContents -SourcePath $startMenuBackup -DestinationPath $startMenu') -and
+    $installer.Contains('Copy-DirectoryContents -SourcePath $installBackup -DestinationPath $installDir') -and
     $installer.Contains('$createdInstallDir = $false') -and
     $installer.Contains('$createdStartMenu = $false') -and
-    $installer.Contains('pre-existing Start Menu content are never removed.') -and
-    $installer.Contains('Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop') -and
-    $installer.Contains('Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop')
-) 'Installer validates prerequisites, prepares both targets before copying, and rolls back only new directories on failure'
+    $installer.Contains('The backup was retained at: {2}') -and
+    $installer.Contains('Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop')
+) 'Installer validates prerequisites, backs up existing folders, restores them on upgrade failure, and cleans up first-install folders'
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'

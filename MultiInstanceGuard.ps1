@@ -88,6 +88,28 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Windows 10/11 expose IsProcessCritical. This adds an OS-level check to the
+# fixed process-name and path protections before any automatic termination.
+if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
+    $nativeProcessSafetySource = @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace MultiInstanceGuard
+{
+    public static class NativeProcessSafety
+    {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsProcessCritical(
+            IntPtr processHandle,
+            [MarshalAs(UnmanagedType.Bool)] out bool critical);
+    }
+}
+'@
+    Add-Type -TypeDefinition $nativeProcessSafetySource -ErrorAction Stop | Out-Null
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
@@ -129,7 +151,6 @@ $script:TrayMenu = $null
 $script:Window = $null
 $script:Timer = $null
 $script:ScanPollTimer = $null
-$script:TraySingleClickTimer = $null
 $script:ScanPowerShell = $null
 $script:ScanRunspace = $null
 $script:ScanAsyncResult = $null
@@ -305,21 +326,6 @@ function Test-ScanResultValidity {
 function Test-ScanAdmission {
     param([bool]$ExitRequested)
     return (-not $ExitRequested)
-}
-
-# Keep the single- and double-click preferences independent. NotifyIcon raises
-# MouseClick for the first click before it knows whether a second click follows.
-function Test-TrayRestoreGesture {
-    param(
-        [ValidateSet('SingleClick','DoubleClick')][string]$Gesture,
-        [bool]$IsLeftButton,
-        [bool]$RestoreOnTrayClick,
-        [bool]$RestoreOnTrayDoubleClick
-    )
-
-    if (-not $IsLeftButton) { return $false }
-    if ($Gesture -eq 'SingleClick') { return [bool]$RestoreOnTrayClick }
-    return [bool]$RestoreOnTrayDoubleClick
 }
 
 # Capture the action and a live reference to the application exit flag. The
@@ -624,6 +630,23 @@ function Test-KeeperProcessIdentity {
     return (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)
 }
 
+function Test-WindowsCriticalProcess {
+    param([Parameter(Mandatory=$true)][System.Diagnostics.Process]$Process)
+
+    $critical = $false
+    $querySucceeded = [MultiInstanceGuard.NativeProcessSafety]::IsProcessCritical(
+        [IntPtr]$Process.Handle,
+        [ref]$critical
+    )
+    if (-not $querySucceeded) {
+        $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        $nativeError = New-Object System.ComponentModel.Win32Exception -ArgumentList $errorCode
+        throw ("Impossible de vérifier l’état critique du processus : {0}" -f $nativeError.Message)
+    }
+
+    return [bool]$critical
+}
+
 function Get-GuardTerminationBlockReason {
     param(
         [int]$ExpectedId,
@@ -635,7 +658,8 @@ function Get-GuardTerminationBlockReason {
         [int]$ApplicationId,
         [AllowNull()][string]$WindowsRoot,
         [AllowNull()][string]$ApplicationImagePath,
-        [bool]$RequireApplicationImagePath
+        [bool]$RequireApplicationImagePath,
+        [bool]$IsCriticalProcess = $false
     )
 
     # These are hard safety boundaries, not user-configurable preferences.
@@ -643,6 +667,9 @@ function Get-GuardTerminationBlockReason {
 
     if ($ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId) {
         return 'la cible correspond au PID de MultiInstance Guard'
+    }
+    if ($IsCriticalProcess) {
+        return 'Windows signale que le processus est critique'
     }
     if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
         return 'le chemin exécutable n’est pas vérifiable'
@@ -742,7 +769,14 @@ function Stop-GuardDuplicate {
         $freshPath = Get-ProcessPath $fresh
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired
+        $isCriticalProcess = $false
+        try {
+            $isCriticalProcess = Test-WindowsCriticalProcess -Process $fresh
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : l’état critique Windows ne peut pas être vérifié ({2})." -f $Process.Id,[IO.Path]::GetFileName($Path),$_.Exception.Message) 'WARN'
+            return
+        }
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -IsCriticalProcess $isCriticalProcess
         if ($blockReason) {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return
@@ -1163,7 +1197,6 @@ function Exit-Guard {
     $script:ExitRequested = $true
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
     if ($null -ne $script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
-    if ($null -ne $script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     Stop-GuardScan
     if ($null -ne $script:NotifyIcon) {
         try {
@@ -1569,19 +1602,6 @@ $script:ScanPollTimer.Add_Tick({
     }
 })
 
-# Wait for the operating-system double-click interval before treating a left
-# MouseClick as a single click. NotifyIcon reports the first click immediately;
-# a subsequent DoubleClick must be allowed to cancel this pending restoration.
-$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer
-$script:TraySingleClickTimer.Interval = [TimeSpan]::FromMilliseconds([System.Windows.Forms.SystemInformation]::DoubleClickTime)
-$script:TraySingleClickTimer.Add_Tick({
-    $script:TraySingleClickTimer.Stop()
-    if ($script:ExitRequested) { return }
-    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $true -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
-        Queue-UiAction { Show-MainWindow }
-    }
-})
-
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
 (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
@@ -1783,16 +1803,13 @@ $script:PauseCheck.Add_Click({
 $menuShow.Add_Click({ Queue-UiAction { Show-MainWindow } })
 $script:NotifyIcon.Add_MouseClick({
     param($sender,$eventArgs)
-    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
-        $script:TraySingleClickTimer.Stop()
-        $script:TraySingleClickTimer.Start()
+    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left -and $script:Options.RestoreOnTrayClick) {
+        Queue-UiAction { Show-MainWindow }
     }
 })
-$script:NotifyIcon.Add_MouseDoubleClick({
-    param($sender,$eventArgs)
-    $script:TraySingleClickTimer.Stop()
-    if (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
-        Queue-UiAction { Show-MainWindow }
+$script:NotifyIcon.Add_DoubleClick({
+    Queue-UiAction {
+        if ($script:Options.RestoreOnTrayDoubleClick) { Show-MainWindow }
     }
 })
 $menuScan.Add_Click({
@@ -2062,7 +2079,6 @@ $script:Window.Add_Closing({
     # cancel the event. Set the flag before stopping timers so queued callbacks
     # are rejected before the Dispatcher begins shutting down.
     $script:ExitRequested = $true
-    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     if ($script:Options.RememberWindowPosition) {
         $script:WindowGeometry = [pscustomobject]@{
             Left=[double]$script:Window.Left; Top=[double]$script:Window.Top
@@ -2077,7 +2093,6 @@ $script:Window.Add_Closed({
     param($sender,$eventArgs)
     if ($script:Timer) { $script:Timer.Stop() }
     if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
-    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     Stop-GuardScan
     if ($script:NotifyIcon) {
         try {

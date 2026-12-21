@@ -2,6 +2,15 @@
 
 ## [2.0.4] - 2026-12-21
 
+### Sécurité
+- La décision de fermeture interroge le drapeau critique natif Windows avec `IsProcessCritical` en complément des protections par nom et chemin.
+- Toute erreur d'ouverture du handle ou de lecture du drapeau critique bloque la fermeture automatique.
+- Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
+
+### Tests de sécurité
+- Ajout d'un cas de régression pour un processus marqué critique par Windows : la suite d'identité passe à 40 cas non destructifs (9 comparaisons, 20 politiques, 4 identités keeper et 7 sélections keeper).
+- La validation statique vérifie l'appel avant `Kill()` et le refus lorsque l'API Windows renvoie une erreur.
+
 ### Interface et configuration
 - Ajout d'un réglage visible et indépendant pour restaurer la fenêtre au double-clic sur l'icône de notification.
 - Les préférences clic gauche et double-clic sont chargées, enregistrées et restaurées avec la configuration JSON.

@@ -171,6 +171,7 @@ $policyBaseline = @{
     WindowsRoot = 'C:\Windows\'
     ApplicationImagePath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
     RequireApplicationImagePath = $true
+    IsCriticalProcess = $false
 }
 
 $policyCases = @(
@@ -233,6 +234,11 @@ $policyCases = @(
         Name = 'A critical Windows process name is blocked'
         Blocked = $true
         Overrides = @{ ExpectedPath = 'C:\Tools\csrss.exe'; ActualPath = 'C:\Tools\csrss.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'A process marked critical by Windows is blocked even with an ordinary executable name'
+        Blocked = $true
+        Overrides = @{ IsCriticalProcess = $true }
     }
     [pscustomobject]@{
         Name = 'An executable below the Windows directory is blocked'
@@ -427,11 +433,11 @@ $keeperTestCount++
 $totalCases = $identityCases.Count + $policyCases.Count + $keeperIdentityCases.Count + $keeperTestCount
 if (
     $identityCases.Count -ne 9 -or
-    $policyCases.Count -ne 19 -or
+    $policyCases.Count -ne 20 -or
     $keeperIdentityCases.Count -ne 4 -or
     $keeperTestCount -ne 7 -or
-    $totalCases -ne 39
+    $totalCases -ne 40
 ) {
-    throw ("FAIL: Expected test distribution 9/19/4/7 (39 total), got {0}/{1}/{2}/{3} ({4} total)." -f $identityCases.Count,$policyCases.Count,$keeperIdentityCases.Count,$keeperTestCount,$totalCases)
+    throw ("FAIL: Expected test distribution 9/20/4/7 (40 total), got {0}/{1}/{2}/{3} ({4} total)." -f $identityCases.Count,$policyCases.Count,$keeperIdentityCases.Count,$keeperTestCount,$totalCases)
 }
 Write-Host ("All {0} process identity, termination policy and shared keeper-selection tests passed." -f $totalCases) -ForegroundColor Green

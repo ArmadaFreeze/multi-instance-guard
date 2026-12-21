@@ -73,12 +73,12 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture ; refuser la fermeture si une donnée d'identité est inaccessible ou incohérente. | Critique | Implémenté en 2.0.3 ; tests automatisés ajoutés |
-| EF-12 | Protéger obligatoirement les processus Windows critiques, le PID et l'EXE de l'application, ainsi que tout exécutable situé sous le dossier Windows. | Critique | Protections permanentes ; refus de fermeture si le chemin de l'EXE compilé n'est pas vérifiable |
+| EF-12 | Protéger obligatoirement les processus Windows critiques, le PID et l'EXE de l'application, ainsi que tout exécutable situé sous le dossier Windows. | Critique | Protections permanentes ; contrôle du drapeau critique natif Windows via IsProcessCritical et refus en cas d'échec de la requête ; image EXE compilée obligatoire quand nécessaire |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées pour le mode global. | Haute | Implémenté |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
 | EF-16 | Afficher une icône de notification et un menu contextuel avec actions principales. | Haute | Implémenté ; validation Windows à compléter |
-| EF-17 | Ne jamais fermer un processus dont l'exécutable est sous le dossier Windows, le PID de l'application ou une autre instance de son EXE compilé. | Critique | Implémenté en 2.0.3 ; tests de décision ajoutés |
+| EF-17 | Ne jamais fermer un processus dont l'exécutable est sous le dossier Windows, le PID de l'application ou une autre instance de son EXE compilé. | Critique | Implémenté en 2.0.4 ; drapeau critique Windows interrogé avant Kill() ; tests de décision ajoutés |
 | EF-18 | Envoyer les actions du menu natif vers le dispatcher WPF sans bloquer le callback de l'icône. | Haute | Implémenté dans le correctif 2.0.2 ; test terrain requis |
 | EF-19 | Afficher des notifications et sons configurables avec limitation des répétitions. | Moyenne | Implémenté |
 | EF-20 | Journaliser les événements et conserver un historique borné. | Haute | Implémenté ; 500 entrées par défaut |
@@ -101,7 +101,7 @@ Scénarios typiques :
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
 7. Avant de fermer un processus, l'application vérifie le PID, le chemin complet et l'heure de démarrage capturée par l'inventaire. Toute donnée absente, modifiée ou inaccessible entraîne un refus.
-8. Les noms de processus Windows critiques, le PID de MultiInstance Guard, son EXE compilé et tous les exécutables situés sous le dossier Windows sont protégés indépendamment de la configuration utilisateur. Si le binaire de l'application ne peut pas être identifié en mode compilé, aucune fermeture automatique n'est autorisée.
+8. Les processus que Windows marque comme critiques (via IsProcessCritical), les noms de processus critiques connus, le PID de MultiInstance Guard, son EXE compilé et tous les exécutables situés sous le dossier Windows sont protégés indépendamment de la configuration utilisateur. Toute erreur d'interrogation du drapeau critique entraîne un refus de fermeture. Si le binaire de l'application ne peut pas être identifié en mode compilé, aucune fermeture automatique n'est autorisée.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 

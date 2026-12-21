@@ -129,6 +129,7 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
+$criticalCheckIndex = $stopBody.IndexOf('Test-WindowsCriticalProcess -Process $fresh', [System.StringComparison]::Ordinal)
 $guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
 $blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
@@ -151,9 +152,22 @@ Assert-Check (
     $stopBody.Contains('-RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired')
 ) 'Politique de chemin EXE compilé transmise à la décision de fermeture'
 
+$nativeCriticalStart = $mainContent.IndexOf('function Test-WindowsCriticalProcess {', [System.StringComparison]::Ordinal)
+$nativeCriticalEnd = $mainContent.IndexOf('function Get-GuardTerminationBlockReason {', $nativeCriticalStart, [System.StringComparison]::Ordinal)
+$nativeCriticalBody = if ($nativeCriticalStart -ge 0 -and $nativeCriticalEnd -gt $nativeCriticalStart) {
+    $mainContent.Substring($nativeCriticalStart,$nativeCriticalEnd - $nativeCriticalStart)
+} else { '' }
+Assert-Check (
+    $mainContent.Contains('IsProcessCritical') -and
+    $nativeCriticalBody.Contains('[MultiInstanceGuard.NativeProcessSafety]::IsProcessCritical') -and
+    $nativeCriticalBody.Contains('GetLastWin32Error') -and
+    $nativeCriticalBody.Contains('throw')
+) 'API Windows IsProcessCritical utilisée et toute erreur de requête bloque la fermeture'
+
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($guardCallIndex -gt $lookupIndex) -and
+    ($criticalCheckIndex -gt $lookupIndex) -and
+    ($guardCallIndex -gt $criticalCheckIndex) -and
     ($blockIndex -gt $guardCallIndex) -and
     ($killIndex -gt $blockIndex) -and
     ($guardFunctionIndex -ge 0) -and
@@ -713,11 +727,11 @@ if (-not (Test-Path -LiteralPath $processIdentityTestPath -PathType Leaf)) {
 $processIdentityTestContent = [System.IO.File]::ReadAllText($processIdentityTestPath)
 Assert-Check (
     $processIdentityTestContent.Contains('$identityCases.Count -ne 9') -and
-    $processIdentityTestContent.Contains('$policyCases.Count -ne 19') -and
+    $processIdentityTestContent.Contains('$policyCases.Count -ne 20') -and
     $processIdentityTestContent.Contains('$keeperIdentityCases.Count -ne 4') -and
     $processIdentityTestContent.Contains('$keeperTestCount -ne 7') -and
-    $processIdentityTestContent.Contains('$totalCases -ne 39')
-) 'La suite verrouille les 39 cas attendus selon la répartition 9/19/4/7'
+    $processIdentityTestContent.Contains('$totalCases -ne 40')
+) 'La suite verrouille les 40 cas attendus selon la répartition 9/20/4/7'
 & $processIdentityTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

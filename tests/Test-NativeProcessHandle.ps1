@@ -64,6 +64,8 @@ $targetHandle = [IntPtr]::Zero
 $verificationHandle = [IntPtr]::Zero
 $childVerificationHandle = [IntPtr]::Zero
 $childProcess = $null
+$stopTestRunspace = $null
+$stopTestPowerShell = $null
 
 try {
     $expectedId = [int]$PID
@@ -189,8 +191,51 @@ try {
     Assert-NativeProcessHandleCase (
         $childWaitSucceeded -and (-not $childRunningAfterExit) -and ($childWaitError -eq 0)
     ) 'The same pinned keeper handle remains signaled after the original PID exits'
+
+    # Exercise the actual CLR callback on a running PowerShell pipeline. The
+    # callback must finish EndStop and close/dispose the dedicated runspace.
+    $stopTestRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $stopTestRunspace.Open()
+    $stopTestPowerShell = [System.Management.Automation.PowerShell]::Create()
+    $stopTestPowerShell.Runspace = $stopTestRunspace
+    $null = $stopTestPowerShell.AddScript('Start-Sleep -Seconds 30')
+    $stopTestInvocation = $stopTestPowerShell.BeginInvoke()
+    $startDeadline = [datetime]::UtcNow.AddSeconds(5)
+    while (
+        $stopTestPowerShell.InvocationStateInfo.State.ToString() -ne 'Running' -and
+        [datetime]::UtcNow -lt $startDeadline
+    ) {
+        [System.Threading.Thread]::Sleep(20)
+    }
+    $stopPipelineStarted = ($stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Running')
+    $callbackClosedRunspace = $false
+    if ($stopPipelineStarted) {
+        $null = $stopTestPowerShell.BeginStop(
+            [MultiInstanceGuard.ScanStopCallback]::Handler,
+            $stopTestPowerShell
+        )
+        $stopDeadline = [datetime]::UtcNow.AddSeconds(15000 / 1000)
+        while (
+            $stopTestRunspace.StateInfo.State.ToString() -ne 'Closed' -and
+            [datetime]::UtcNow -lt $stopDeadline
+        ) {
+            [System.Threading.Thread]::Sleep(20)
+        }
+        $callbackClosedRunspace = ($stopTestRunspace.StateInfo.State.ToString() -eq 'Closed')
+    }
+    Assert-NativeProcessHandleCase (
+        $stopPipelineStarted -and $callbackClosedRunspace
+    ) 'The compiled BeginStop callback completes a running pipeline and closes its runspace'
 }
 finally {
+    if ($null -ne $stopTestPowerShell) {
+        try { $stopTestPowerShell.Stop() } catch { }
+        try { $stopTestPowerShell.Dispose() } catch { }
+    }
+    if ($null -ne $stopTestRunspace) {
+        try { $stopTestRunspace.Close() } catch { }
+        try { $stopTestRunspace.Dispose() } catch { }
+    }
     if ($childVerificationHandle -ne [IntPtr]::Zero) {
         [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($childVerificationHandle)
     }
@@ -208,7 +253,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 15) {
-    throw ("Expected 15 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 16) {
+    throw ("Expected 16 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 15 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 16 native process handle integration tests passed.' -ForegroundColor Green

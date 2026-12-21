@@ -13,19 +13,45 @@ function Assert-Contract {
 
 $installerPath = Join-Path $repositoryRoot 'Install-MultiInstanceGuard.ps1'
 $uninstallerPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.ps1'
-$installerBatchPath = Join-Path $repositoryRoot 'Install-MultiInstanceGuard.bat'
-$uninstallerBatchPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.bat'
 $installer = [System.IO.File]::ReadAllText($installerPath)
 $uninstaller = [System.IO.File]::ReadAllText($uninstallerPath)
-$installerBatch = [System.IO.File]::ReadAllText($installerBatchPath)
-$uninstallerBatch = [System.IO.File]::ReadAllText($uninstallerBatchPath)
+
+$obsoleteBatchNames = @(
+    'Launch-MultiInstanceGuard.bat',
+    'Install-MultiInstanceGuard.bat',
+    'Uninstall-MultiInstanceGuard.bat'
+)
+$obsoleteBatchFilesAbsent = $true
+foreach ($obsoleteBatchName in $obsoleteBatchNames) {
+    if (Test-Path -LiteralPath (Join-Path $repositoryRoot $obsoleteBatchName) -PathType Leaf) {
+        $obsoleteBatchFilesAbsent = $false
+    }
+}
+Assert-Contract $obsoleteBatchFilesAbsent 'The package no longer distributes BAT entry points that search for powershell.exe'
+
+$packageFilesStart = $installer.IndexOf('$packageFiles = @(',[System.StringComparison]::Ordinal)
+$packageFilesEnd = $installer.IndexOf('foreach ($file in $packageFiles)', $packageFilesStart, [System.StringComparison]::Ordinal)
+$packageFilesBody = if ($packageFilesStart -ge 0 -and $packageFilesEnd -gt $packageFilesStart) {
+    $installer.Substring($packageFilesStart,$packageFilesEnd - $packageFilesStart)
+} else { [string]::Empty }
+Assert-Contract (
+    $packageFilesBody.Contains("'MultiInstanceGuard.ps1'") -and
+    $packageFilesBody.Contains("'Install-MultiInstanceGuard.ps1'") -eq $false -and
+    $packageFilesBody.Contains("'Uninstall-MultiInstanceGuard.ps1'") -and
+    -not $packageFilesBody.Contains('.bat')
+) 'The installed package contains only the PowerShell entry scripts and no BAT launchers'
+
+Assert-Contract (
+    $installer.Contains("'Launch-MultiInstanceGuard.bat'") -and
+    $installer.Contains("'Uninstall-MultiInstanceGuard.bat'") -and
+    $installer.Contains('Remove-Item -LiteralPath $obsoleteBatchPath -Force -ErrorAction Stop')
+) 'An upgrade retires legacy portable and uninstaller BAT wrappers from existing installations'
 
 Assert-Contract ($installer.Contains('$env:LOCALAPPDATA') -and $installer.Contains('Programs\MultiInstanceGuard')) 'Installation is scoped to the current user LocalAppData'
-Assert-Contract ($installer.Contains("'Uninstall-MultiInstanceGuard.ps1'") -and $installer.Contains("'Uninstall-MultiInstanceGuard.bat'")) 'The installed package includes both uninstaller entry points'
+Assert-Contract ($installer.Contains("'Uninstall-MultiInstanceGuard.ps1'")) 'The installed package includes the PowerShell uninstaller'
 Assert-Contract ($installer.Contains('Désinstaller MultiInstance Guard.lnk')) 'A Start Menu uninstaller shortcut is created'
 Assert-Contract ($installer.Contains('$uninstallShortcut.TargetPath = $powerShellExe')) 'The uninstaller shortcut launches Windows PowerShell'
 Assert-Contract ($installer.Contains('Uninstall-MultiInstanceGuard.ps1') -and $installer.Contains('$uninstallShortcut.WorkingDirectory = $installDir')) 'The Start Menu uninstaller targets the installed script and directory'
-Assert-Contract ($installerBatch.Contains('Install-MultiInstanceGuard.ps1')) 'The installer batch file invokes the PowerShell installer'
 
 $systemRootValidation = $installer.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
 $appDataValidation = $installer.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
@@ -147,7 +173,6 @@ Assert-Contract (
     $uninstallerMutexDispose -gt $uninstallerMutexRelease
 ) 'Installer and uninstaller share the same per-user mutex; uninstallation checks lock ownership before Task Scheduler inspection and releases it afterwards'
 
-Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'
 $elevationStart = $uninstaller.IndexOf('Start-Process -FilePath $taskExe',[System.StringComparison]::Ordinal)

@@ -19,6 +19,46 @@ function Assert-Check {
 }
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
+
+# BAT entry points resolve the first powershell.exe by command search. They are
+# therefore documented as non-elevated only; UAC is requested by PowerShell
+# after startup, and the installed Start Menu shortcut uses the OS system path.
+$batchLauncherNames = @(
+    'Launch-MultiInstanceGuard.bat',
+    'Install-MultiInstanceGuard.bat',
+    'Uninstall-MultiInstanceGuard.bat'
+)
+$batchLauncherWarningsValid = $true
+foreach ($batchLauncherName in $batchLauncherNames) {
+    $batchLauncherPath = Join-Path $repositoryRoot $batchLauncherName
+    if (-not (Test-Path -LiteralPath $batchLauncherPath -PathType Leaf)) {
+        $batchLauncherWarningsValid = $false
+        continue
+    }
+    $batchLauncherContent = [System.IO.File]::ReadAllText($batchLauncherPath)
+    if (-not $batchLauncherContent.Contains('rem SECURITY: run only from a non-elevated user session; never use "Run as administrator".')) {
+        $batchLauncherWarningsValid = $false
+    }
+}
+Assert-Check $batchLauncherWarningsValid 'Les trois lanceurs BAT avertissent de ne jamais être exécutés en contexte élevé'
+
+$launcherReadmePath = Join-Path $repositoryRoot 'README.md'
+$launcherReadmeTextPath = Join-Path $repositoryRoot 'README.txt'
+$launcherInstallGuidePath = Join-Path $repositoryRoot 'docs/INSTALLATION.md'
+$launcherDocumentationValid = (
+    (Test-Path -LiteralPath $launcherReadmePath -PathType Leaf) -and
+    (Test-Path -LiteralPath $launcherReadmeTextPath -PathType Leaf) -and
+    (Test-Path -LiteralPath $launcherInstallGuidePath -PathType Leaf)
+)
+if ($launcherDocumentationValid) {
+    $launcherDocumentationValid = (
+        [System.IO.File]::ReadAllText($launcherReadmePath).Contains('non élevée') -and
+        [System.IO.File]::ReadAllText($launcherReadmeTextPath).Contains('non élevée') -and
+        [System.IO.File]::ReadAllText($launcherInstallGuidePath).Contains('non élevée')
+    )
+}
+Assert-Check $launcherDocumentationValid 'Les deux README et le guide d’installation limitent explicitement les lanceurs BAT au contexte non élevé'
+
 $hostVersion = $PSVersionTable.PSVersion
 Assert-Check (($hostVersion.Major -eq 5) -and ($hostVersion.Minor -eq 1)) 'Exécution sous Windows PowerShell 5.1'
 

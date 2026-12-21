@@ -159,6 +159,44 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+
+# Process explorer refreshes must preserve only the same PID + executable path.
+$processGridStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',[System.StringComparison]::Ordinal)
+$processGridEnd = $mainContent.IndexOf('function Invoke-GuardScan {',$processGridStart,[System.StringComparison]::Ordinal)
+Assert-Check (($processGridStart -ge 0) -and ($processGridEnd -gt $processGridStart)) 'Rafraîchissement de la grille des processus trouvé'
+$processGridBody = $mainContent.Substring($processGridStart,$processGridEnd - $processGridStart)
+$selectionCapture = $processGridBody.IndexOf('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID',[System.StringComparison]::Ordinal)
+$itemsSourceReset = $processGridBody.IndexOf('$script:ProcessGrid.ItemsSource = $null',[System.StringComparison]::Ordinal)
+$selectionRestore = $processGridBody.IndexOf('$script:ProcessGrid.SelectedItem = $selectedRow',[System.StringComparison]::Ordinal)
+Assert-Check (
+    $selectionCapture -ge 0 -and
+    $itemsSourceReset -gt $selectionCapture -and
+    $selectionRestore -gt $itemsSourceReset -and
+    $processGridBody.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)')
+) 'La sélection du processus est conservée uniquement si PID et chemin correspondent encore'
+
+# The user must receive a visible, accessible progress cue while the existing
+# background inventory is active, and that cue must clear on every completion.
+$invokeScanStart = $mainContent.IndexOf('function Invoke-GuardScan {',[System.StringComparison]::Ordinal)
+$completeScanStart = $mainContent.IndexOf('function Complete-GuardScan {',$invokeScanStart,[System.StringComparison]::Ordinal)
+$stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {',$completeScanStart,[System.StringComparison]::Ordinal)
+$invokeScanBody = $mainContent.Substring($invokeScanStart,$completeScanStart - $invokeScanStart)
+$completeScanBody = $mainContent.Substring($completeScanStart,$stopScanStart - $completeScanStart)
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ScanProgress"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Inventaire des processus en cours"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('IsIndeterminate="True"')
+) 'Indicateur d’inventaire accessible présent dans le bandeau inférieur'
+Assert-Check (
+    $invokeScanBody.Contains('$script:ScanAsyncResult = $powerShell.BeginInvoke()') -and
+    $invokeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Visible") -and
+    $invokeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed")
+) 'L’indicateur de progression apparaît au démarrage et disparaît si le worker ne démarre pas'
+Assert-Check (
+    $completeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed") -and
+    $completeScanBody.Contains('finally {')
+) 'L’indicateur de progression est masqué dans le finally du scan'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'

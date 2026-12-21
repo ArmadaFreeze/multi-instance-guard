@@ -43,11 +43,13 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Exclusion des applications provenant de `WindowsApps` configurable.
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
-- Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage capturée pendant l'inventaire. Si le chemin ou l'heure ne peut pas être vérifié, la fermeture automatique est refusée.
+- Protection obligatoire et non désactivable des noms de processus Windows critiques.
+- Aucun processus dont l'exécutable se trouve sous le dossier Windows ne peut être fermé, même si les exclusions du mode global sont modifiées.
+- Le PID de MultiInstance Guard et les instances utilisant le même EXE compilé sont protégés.
+- Avant une fermeture, le PID, le chemin du fichier et l'heure de démarrage capturée pendant l'inventaire sont revalidés. Toute donnée absente, modifiée ou inaccessible bloque la fermeture.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
-> **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
+> **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. Les barrières Windows et d'identité réduisent les risques de fermeture incorrecte, mais ne remplacent pas les essais sur des processus de test contrôlés.
 
 ### Interface et zone de notification
 

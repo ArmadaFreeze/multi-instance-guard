@@ -43,8 +43,9 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Exclusion des applications provenant de `WindowsApps` configurable.
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
-- Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Protection permanente contre la fermeture de MultiInstance Guard, des noms de processus Windows critiques recensés et de tout exécutable situé sous le dossier Windows.
+- Avant toute fermeture, revalidation du PID, du chemin réel de l'exécutable et de l'heure de démarrage.
+- Refus systématique de fermer un processus si son chemin ou son heure de démarrage ne peut pas être vérifié ; une erreur d'accès ne vaut jamais autorisation.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
@@ -155,6 +156,8 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
+Le workflow GitHub Actions `Windows static validation` exécute les contrôles du dépôt sur Windows PowerShell 5.1, y compris les tests isolés de la nouvelle garde de sécurité. Ils ne lancent pas WPF et ne terminent aucun processus ; les essais fonctionnels de la zone de notification, l'interface réelle et la génération EXE restent à effectuer sur Windows.
+
 La validation statique de la version 2.0.2 a relevé :
 
 - XML WPF valide ;
@@ -185,7 +188,7 @@ MultiInstanceGuard/
 
 ## Licence
 
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+Le dépôt inclut un fichier [`LICENSE`](LICENSE) sous licence MIT. Avant toute redistribution publique, vérifiez que les droits nécessaires sont détenus pour l'ensemble des éléments distribués, notamment le code et l'icône, et conservez la notice de copyright et le texte de licence.
 
 ## Contributions et signalement de bugs
 

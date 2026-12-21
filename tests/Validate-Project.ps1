@@ -94,7 +94,7 @@ Assert-Check (
 $workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
 $workerEnd = -1
 if ($workerStart -ge 0) {
-    $workerEnd = $mainContent.IndexOf([Environment]::NewLine + "'@", $workerStart, [System.StringComparison]::Ordinal)
+    $workerEnd = $mainContent.IndexOf("'@", $workerStart, [System.StringComparison]::Ordinal)
 }
 $workerBody = ''
 if ($workerStart -ge 0 -and $workerEnd -gt $workerStart) {

@@ -2,8 +2,8 @@
 $ErrorActionPreference = 'Stop'
 
 # Validate all profile and Windows paths before creating folders or copying files.
-$systemRoot = [string]$env:SystemRoot
-if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+$systemDirectory = [string][System.Environment]::SystemDirectory
+if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
     throw 'The Windows system directory could not be resolved. No application files were copied.'
 }
 $appDataRoot = [string]$env:APPDATA
@@ -16,7 +16,7 @@ if ([string]::IsNullOrWhiteSpace($localAppDataRoot) -or -not [IO.Path]::IsPathRo
 }
 $installDir = Join-Path $localAppDataRoot 'Programs\MultiInstanceGuard'
 $startMenu = Join-Path $appDataRoot 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
-$powerShellExe = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$powerShellExe = Join-Path $systemDirectory 'WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path -LiteralPath $powerShellExe -PathType Leaf)) {
     throw 'Windows PowerShell 5.1 could not be found. No application files were copied.'
 }

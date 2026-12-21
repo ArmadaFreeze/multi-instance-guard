@@ -90,7 +90,7 @@ Scénarios typiques :
 | EF-26 | Installer l'application dans le profil utilisateur et créer un raccourci du menu Démarrer. | Moyenne | Implémenté |
 | EF-27 | Désinstaller l'application sans supprimer les données utilisateur. | Moyenne | Implémenté |
 | EF-28 | Fournir un script facultatif de génération EXE via PS2EXE. | Basse | Implémenté ; build à valider sur Windows |
-| EF-29 | Permettre de configurer séparément la restauration de la fenêtre au clic gauche et au double-clic de l'icône, avec persistance et restauration des deux préférences. | Moyenne | Implémenté en 2.0.4 ; validation Windows à compléter |
+| EF-29 | Permettre de configurer séparément la restauration de la fenêtre au clic gauche simple et au double-clic gauche de l'icône, avec persistance des deux préférences ; différer le clic simple pendant le délai système pour reconnaître un double-clic et ignorer la restauration sur clic droit. | Moyenne | Implémenté en 2.0.4 ; validation Windows à compléter |
 
 ## 6. Règles de gestion
 
@@ -207,7 +207,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-04 | Lancer deux copies d'un EXE de test en mode aperçu. | Une détection apparaît ; aucun processus n'est fermé. | À exécuter sur Windows |
 | T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
 | T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
-| T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
+| T-07 | Réduire puis utiliser l'icône avec un clic gauche simple, un double-clic gauche et un clic droit. | Le clic simple attend le délai système ; un double-clic reconnu annule l'action simple en attente et applique uniquement sa préférence ; le clic droit affiche le menu sans restaurer. | Décision pure et routage statique couverts ; validation NotifyIcon réelle à exécuter sur Windows |
 | T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
 | T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé ; demander aussi une analyse manuelle pendant la pause depuis l'interface et le menu de notification. | Le résultat automatique antérieur est invalidé ; un scan manuel reste autorisé sans lever la pause ni réactiver les scans périodiques. | Tests de décision et garde statique ajoutés ; scénario WPF réel à exécuter sur Windows |
 | T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |

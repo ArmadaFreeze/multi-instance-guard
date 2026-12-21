@@ -528,6 +528,24 @@ function Add-Log {
             }
         } catch { }
     }
+    try { Update-ActivityEmptyState } catch { }
+}
+
+function Update-ActivityEmptyState {
+    if ($null -eq $script:LogBox -or $null -eq $script:Window) { return }
+    $emptyState = $script:Window.FindName('ActivityEmptyState')
+    if ($null -eq $emptyState) { return }
+
+    if ($script:LogBox.Items.Count -eq 0) {
+        if ($script:LogEntries.Count -eq 0) {
+            $emptyState.Text = 'Aucun événement pour le moment.'
+        } else {
+            $emptyState.Text = 'Aucun événement ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
 }
 
 function Save-Configuration {
@@ -1283,6 +1301,17 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'RulesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:Rules.Count -eq 0) {
+            $emptyState.Text = 'Aucune règle configurée. Ajoutez un exécutable pour commencer.'
+        } else {
+            $emptyState.Text = 'Aucun programme ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-SelectionActions
 }
 
@@ -1290,6 +1319,12 @@ function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    $emptyState = Get-Control 'ExclusionsEmptyState'
+    if ($script:ExcludedPaths.Count -eq 0) {
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-SelectionActions
 }
 
@@ -1339,6 +1374,17 @@ function Refresh-ProcessGrid {
         if ($null -ne $selectedRow) {
             $script:ProcessGrid.SelectedItem = $selectedRow
         }
+    }
+    $emptyState = Get-Control 'ProcessesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:ProcessSnapshot.Count -eq 0) {
+            $emptyState.Text = 'Aucun processus accessible pour le moment. Lancez une actualisation.'
+        } else {
+            $emptyState.Text = 'Aucun processus ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
     }
     Update-SelectionActions
 }

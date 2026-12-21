@@ -597,7 +597,7 @@ function Refresh-ProcessGrid {
 }
 
 # Process inspection runs in an isolated PowerShell runspace. It returns only
-# immutable metadata; live Process handles never cross back onto the UI thread.
+# process metadata snapshots; live Process handles never cross back onto the UI thread.
 $script:ProcessEnumerationScript = @'
 param([int]$CurrentProcessId)
 

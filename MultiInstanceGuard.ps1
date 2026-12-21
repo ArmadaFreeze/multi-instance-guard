@@ -1132,6 +1132,15 @@ $null = $trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)
 $menuExit = $trayMenu.Items.Add('Quitter')
 $script:NotifyIcon.ContextMenuStrip = $script:TrayMenu
 
+# A single left click restores the main window. Keep the native
+# notification callback short and marshal all WPF work through the dispatcher.
+$script:NotifyIcon.Add_MouseClick({
+    param($sender,$eventArgs)
+    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        Queue-UiAction { Show-MainWindow }
+    }
+})
+
 # A persisted destructive setting is re-confirmed at startup unless the user
 # explicitly disabled this safeguard in Settings.
 if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {

@@ -103,13 +103,15 @@ $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
 $pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
 $startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$unknownStartGuardIndex = $stopBody.IndexOf('$expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
     ($pathCheckIndex -gt $lookupIndex) -and
     ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($unknownStartGuardIndex -gt $startTimeCheckIndex) -and
+    ($killIndex -gt $unknownStartGuardIndex)
+) 'Identité du processus revalidée et fermeture refusée si l’heure de démarrage est inconnue'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

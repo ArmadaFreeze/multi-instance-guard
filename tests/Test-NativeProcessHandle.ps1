@@ -30,6 +30,20 @@ if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
     Add-Type -TypeDefinition $nativeSourceMatch.Groups['source'].Value -ErrorAction Stop | Out-Null
 }
 
+# Compile the production BeginStop callback as well. This CLR delegate must be
+# valid without relying on a PowerShell scriptblock/default runspace.
+$stopCallbackSourceMatch = [regex]::Match(
+    $applicationContent,
+    '\\$scanStopCallbackSource\\s*=\\s*@''\\r?\\n(?<source>.*?)\\r?\\n''@',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+)
+if (-not $stopCallbackSourceMatch.Success) {
+    throw 'The embedded ScanStopCallback C# source was not found.'
+}
+if (-not ('MultiInstanceGuard.ScanStopCallback' -as [type])) {
+    Add-Type -TypeDefinition $stopCallbackSourceMatch.Groups['source'].Value -ErrorAction Stop | Out-Null
+}
+
 function Assert-NativeProcessHandleCase {
     param([bool]$Condition,[string]$Description)
     if (-not $Condition) {
@@ -40,6 +54,11 @@ function Assert-NativeProcessHandleCase {
 }
 
 $script:NativeProcessHandleTestCount = 0
+Assert-NativeProcessHandleCase (
+    $null -ne ('MultiInstanceGuard.ScanStopCallback' -as [type]) -and
+    ([MultiInstanceGuard.ScanStopCallback]::Handler -is [System.AsyncCallback])
+) 'The compiled BeginStop callback exposes a CLR AsyncCallback delegate'
+
 $currentProcess = [System.Diagnostics.Process]::GetCurrentProcess()
 $targetHandle = [IntPtr]::Zero
 $verificationHandle = [IntPtr]::Zero
@@ -189,7 +208,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 14) {
-    throw ("Expected 14 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 15) {
+    throw ("Expected 15 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 14 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 15 native process handle integration tests passed.' -ForegroundColor Green

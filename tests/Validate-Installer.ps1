@@ -28,7 +28,9 @@ Assert-Contract ($installer.Contains('Uninstall-MultiInstanceGuard.ps1') -and $i
 Assert-Contract ($installerBatch.Contains('Install-MultiInstanceGuard.ps1')) 'The installer batch file invokes the PowerShell installer'
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
-Assert-Contract ($uninstaller.Contains('[switch]$Elevated') -and $uninstaller.Contains('-Verb RunAs -Wait')) 'Uninstaller requests UAC elevation before modifying protected startup tasks'
+Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'
+Assert-Contract ($uninstaller.Contains('$startMenu = Join-Path $env:APPDATA') -and $uninstaller.Contains('$installDir = Join-Path $env:LOCALAPPDATA')) 'Profile-specific paths are resolved in the original user session'
+Assert-Contract ($uninstaller.Contains('Administrator permission was not granted') -and $uninstaller.Contains('application and user files were left in place')) 'Cancelling task-removal UAC leaves application files intact'
 Assert-Contract ($uninstaller.Contains("Read-Host 'Type OUI to continue'")) 'Uninstallation requires explicit confirmation'
 Assert-Contract ($uninstaller.Contains('schtasks.exe /Query') -and $uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is checked and removed'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'

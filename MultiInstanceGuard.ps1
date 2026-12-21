@@ -469,9 +469,9 @@ function Set-StartupTask {
         Add-Log 'Démarrage automatique configuré.' 'SUCCESS'
     } else {
         if ($taskExists) {
-            & schtasks.exe /Delete /TN $script:StartupTaskName /F 2>$null | Out-Null
-            $deleteExitCode = $LASTEXITCODE
-            if ($deleteExitCode -ne 0) { throw "Échec de suppression de la tâche planifiée (code $deleteExitCode)." }
+            # Use the verified ScheduledTasks cmdlets; absence is idempotent,
+            # while access and scheduler failures propagate to the caller.
+            Remove-StartupTask
             if (Test-StartupTaskExists) { throw 'La tâche de démarrage est toujours présente après sa suppression.' }
         }
         # The task is either confirmed absent already or confirmed deleted.

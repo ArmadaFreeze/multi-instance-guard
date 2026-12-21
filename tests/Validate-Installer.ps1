@@ -45,6 +45,8 @@ $rollbackStart = $installer.IndexOf('$installFailure = $_',[System.StringCompari
 $rollbackStartMenu = $installer.IndexOf('if ($hadExistingStartMenu)', $rollbackStart,[System.StringComparison]::Ordinal)
 $rollbackInstallDir = $installer.IndexOf('if ($hadExistingInstallDir)', $rollbackStartMenu,[System.StringComparison]::Ordinal)
 $backupRetained = $installer.IndexOf('The backup was retained at:',[System.StringComparison]::Ordinal)
+$wshNullAssignment = $installer.IndexOf('$wsh = $null',[System.StringComparison]::Ordinal)
+$installerTryStart = $installer.IndexOf('try {',$wshNullAssignment,[System.StringComparison]::Ordinal)
 $mutexCreation = $installer.IndexOf('[System.Threading.Mutex]::new($false, $installerMutexName)',[System.StringComparison]::Ordinal)
 $mutexAcquire = $installer.IndexOf('$installerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
 $mutexBusyFailure = $installer.IndexOf('Another MultiInstance Guard installation or upgrade is already running.',[System.StringComparison]::Ordinal)
@@ -105,7 +107,9 @@ Assert-Contract (
     $installer.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
     $installer.Contains('Global\MultiInstanceGuardInstaller-') -and
     $installer.Contains('catch [System.Threading.AbandonedMutexException]') -and
-    $mutexCreation -ge 0 -and
+    $wshNullAssignment -ge 0 -and
+    $installerTryStart -gt $wshNullAssignment -and
+    $mutexCreation -gt $installerTryStart -and
     $mutexAcquire -gt $mutexCreation -and
     $mutexBusyFailure -gt $mutexAcquire -and
     $installerAbandonedCatch -gt $mutexAcquire -and

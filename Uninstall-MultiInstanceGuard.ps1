@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 [CmdletBinding()]
 param([switch]$Elevated)
 
@@ -13,7 +13,10 @@ if (-not $Elevated) {
     $powerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Elevated'
     try {
-        Start-Process -FilePath $powerShellExe -ArgumentList $arguments -Verb RunAs -Wait
+        $elevatedProcess = Start-Process -FilePath $powerShellExe -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+        if ($elevatedProcess.ExitCode -ne 0) {
+            throw ("Elevated uninstaller failed with exit code {0}." -f $elevatedProcess.ExitCode)
+        }
     } catch {
         Write-Warning 'Administrator permission was not granted. No files were removed.'
         exit 1

@@ -219,6 +219,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente, ainsi que la limite du préfixe du dossier Windows. | La vérification refuse l'identité ; `Windows.old` n'est pas assimilé à `Windows`. | 28 cas unitaires (9 identité, 19 politique) ajoutés ; CI Windows à confirmer sur cette PR |
 | T-15 | Vérifier les barrières de fermeture sur processus critiques, chemins sous Windows, PID et EXE de l'application. | La décision de sécurité refuse toutes les cibles protégées. | Cas unitaires ajoutés ; essais réels contrôlés à exécuter sur Windows |
 | T-17 | Simuler un build EXE lorsque le chemin de l'image applicative ne peut pas être lu. | Toute fermeture automatique est refusée ; le mode aperçu reste sans effet destructif. | Décision pure testée ; scénario PS2EXE réel à exécuter sur Windows |
+| T-18 | Vérifier la sélection et la persistance du keeper entre deux scans et entre les parcours global et individuel. | Le keeper reste reconnu uniquement si son PID et son heure de démarrage concordent ; les PID réutilisés, identités incomplètes et entrées legacy PID-seul sont écartés ; les deux parcours partagent le même keeper lorsqu'ils couvrent le même exécutable. | 7 cas unitaires synthétiques ajoutés ; validation CI Windows à confirmer sur le HEAD de la PR |
 
 ### Contrôles statiques déjà réalisés
 

@@ -176,6 +176,9 @@ Assert-Check (
     $mainContent.Contains('PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE') -and
     $mainContent.Contains('QueryFullProcessImageNameW') -and
     $mainContent.Contains('GetProcessTimes') -and
+    $mainContent.Contains('DateTime.FromFileTime(fileTime)') -and
+    -not $mainContent.Contains('DateTime.FromFileTimeUtc(fileTime)') -and
+    $mainContent.Contains('error = 13; // ERROR_INVALID_DATA') -and
     $mainContent.Contains('OpenProcessForTermination') -and
     $mainContent.Contains('TryGetProcessIdentity') -and
     $mainContent.Contains('TerminateProcessOnHandle') -and

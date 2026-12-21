@@ -43,7 +43,7 @@ Fermez d'abord MultiInstance Guard depuis le menu **Quitter** de l'icône de not
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-MultiInstanceGuard.ps1
 
-Le désinstalleur demande de saisir OUI avant de continuer. Il retire :
+Le désinstalleur demande l'élévation UAC, puis la saisie de OUI avant de continuer. Il retire :
 - la tâche planifiée MultiInstanceGuard, lorsqu'elle existe ;
 - le groupe de raccourcis du menu Démarrer ;
 - le dossier du programme sous %LOCALAPPDATA%\Programs.

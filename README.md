@@ -149,7 +149,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération des processus et une partie du traitement sont synchrones sur le thread de l'interface. Sur un système chargé, avec de nombreux processus ou des accès bloqués, l'interface peut connaître des ralentissements ponctuels.
+- L'énumération des processus et la lecture de leurs métadonnées s'exécutent dans un runspace séparé ; seuls des instantanés (PID, nom, chemin et heure de démarrage) sont transmis à l'interface. Le regroupement, l'application des règles et les mises à jour WPF restent sur le dispatcher. En mode fermeture automatique, la revalidation du processus ciblé et sa fermeture restent synchrones : un accès Windows bloqué à ce stade peut encore provoquer un ralentissement ponctuel.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.

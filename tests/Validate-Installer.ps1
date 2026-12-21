@@ -145,6 +145,7 @@ Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional lo
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
 $taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
+$taskQueryInvocation = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
 $uninstallerMutexCreation = $uninstaller.IndexOf('[System.Threading.Mutex]::new($false, $uninstallerMutexName)',[System.StringComparison]::Ordinal)
 $uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
 $uninstallerMutexBusyFailure = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
@@ -158,7 +159,7 @@ Assert-Contract (
     $uninstallerMutexCreation -ge 0 -and
     $uninstallerMutexAcquire -gt $uninstallerMutexCreation -and
     $uninstallerMutexBusyFailure -gt $uninstallerMutexAcquire -and
-    $taskInventoryStart -gt $uninstallerMutexBusyFailure -and
+    $taskQueryInvocation -gt $uninstallerMutexBusyFailure -and
     $taskDeleteStart -gt $taskInventoryStart -and
     $uninstallerMutexRelease -gt $installFolderRemoval -and
     $uninstallerMutexDispose -gt $uninstallerMutexRelease -and

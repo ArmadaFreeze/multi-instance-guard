@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.4] - 2026-12-21
+
+### Interface et configuration
+- Ajout d'un réglage visible et indépendant pour restaurer la fenêtre au double-clic sur l'icône de notification.
+- Les préférences clic gauche et double-clic sont chargées, enregistrées et restaurées avec la configuration JSON.
+
+### Validation
+- Extension du validateur statique pour vérifier le contrôle WPF, le branchement de l'événement double-clic et la synchronisation avec les paramètres enregistrés.
+- Les essais interactifs WPF/NotifyIcon restent à exécuter sur Windows ; aucun résultat runtime n'est présumé.
+
+
 ## [2.0.3] - 2026-12-21
 
 ### Sécurité

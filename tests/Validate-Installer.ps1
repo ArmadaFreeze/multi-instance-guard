@@ -29,6 +29,16 @@ Assert-Contract ($installerBatch.Contains('Install-MultiInstanceGuard.ps1')) 'Th
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'
+$elevationStart = $uninstaller.IndexOf('Start-Process -FilePath $taskExe',[System.StringComparison]::Ordinal)
+$uacFailureExit = $uninstaller.IndexOf('exit 1',$elevationStart,[System.StringComparison]::Ordinal)
+$startMenuRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $startMenu',[System.StringComparison]::Ordinal)
+$installFolderRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $installDir',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $elevationStart -ge 0 -and
+    $uacFailureExit -gt $elevationStart -and
+    $startMenuRemoval -gt $uacFailureExit -and
+    $installFolderRemoval -gt $startMenuRemoval
+) 'UAC cancellation exits before either profile-specific folder is deleted'
 Assert-Contract ($uninstaller.Contains('$startMenu = Join-Path $env:APPDATA') -and $uninstaller.Contains('$installDir = Join-Path $env:LOCALAPPDATA')) 'Profile-specific paths are resolved in the original user session'
 Assert-Contract ($uninstaller.Contains('Administrator permission was not granted') -and $uninstaller.Contains('application and user files were left in place')) 'Cancelling task-removal UAC leaves application files intact'
 Assert-Contract ($uninstaller.Contains("Read-Host 'Type OUI to continue'")) 'Uninstallation requires explicit confirmation'

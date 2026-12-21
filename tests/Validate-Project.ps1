@@ -62,6 +62,34 @@ $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 
+# Keep the application label and generated EXE metadata aligned with the
+# single application-version constant so release updates cannot drift silently.
+$appVersionMatches = [regex]::Matches(
+    $mainContent,
+    '(?m)^\$script:AppVersion\s*=\s*''(?<version>\d+\.\d+\.\d+)'''
+)
+Assert-Check ($appVersionMatches.Count -eq 1) 'Une seule constante AppVersion existe'
+$appVersion = $appVersionMatches[0].Groups['version'].Value
+$displayVersionMatch = [regex]::Match(
+    $xamlMatch.Groups['xml'].Value,
+    'Text="VERSION (?<version>[^"]+)"'
+)
+Assert-Check (
+    $displayVersionMatch.Success -and
+    $displayVersionMatch.Groups['version'].Value -eq $appVersion
+) 'Version affichée dans le bandeau WPF cohérente avec AppVersion'
+$buildScriptPath = Join-Path $repositoryRoot 'Build-EXE.ps1'
+$buildContent = [System.IO.File]::ReadAllText($buildScriptPath)
+$exeVersionMatches = [regex]::Matches(
+    $buildContent,
+    '-version\s+''(?<version>\d+\.\d+\.\d+\.\d+)'''
+)
+Assert-Check (
+    $exeVersionMatches.Count -eq 2 -and
+    $exeVersionMatches[0].Groups['version'].Value -eq ($appVersion + '.0') -and
+    $exeVersionMatches[1].Groups['version'].Value -eq ($appVersion + '.0')
+) 'Métadonnées des deux variantes PS2EXE cohérentes avec AppVersion'
+
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)
 $namespaceManager.AddNamespace('x', $xamlNamespace)

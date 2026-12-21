@@ -174,14 +174,16 @@ Assert-Contract (
     $uninstaller.Contains('[StringComparison]::OrdinalIgnoreCase')
 ) 'Scheduled task inventory uses the Task Scheduler COM API'
 Assert-Contract (
-    $uninstaller.Contains("Join-Path $systemRoot 'System32\schtasks.exe'") -and
+    $uninstaller.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $uninstaller.Contains("Join-Path $systemDirectory 'schtasks.exe'") -and
     $uninstaller.Contains('& $taskExe /Delete') -and
+    -not $uninstaller.Contains('$env:SystemRoot') -and
     -not $uninstaller.Contains('& schtasks.exe')
-) 'The unelevated and elevated task deletion attempts use the validated Windows system executable'
+) 'Both task deletion attempts use the OS-provided system directory, independent of the inherited SystemRoot and PATH'
 
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
-$taskExeAssignment = $uninstaller.IndexOf('$taskExe = Join-Path $systemRoot', [System.StringComparison]::Ordinal)
+$taskExeAssignment = $uninstaller.IndexOf('$taskExe = Join-Path $systemDirectory', [System.StringComparison]::Ordinal)
 $taskExeValidation = $uninstaller.IndexOf('Test-Path -LiteralPath $taskExe -PathType Leaf', $taskExeAssignment, [System.StringComparison]::Ordinal)
 $taskDeleteStart = $uninstaller.IndexOf('& $taskExe /Delete',[System.StringComparison]::Ordinal)
 

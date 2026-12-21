@@ -41,6 +41,7 @@ function Assert-NativeProcessHandleCase {
 $script:NativeProcessHandleTestCount = 0
 $currentProcess = [System.Diagnostics.Process]::GetCurrentProcess()
 $targetHandle = [IntPtr]::Zero
+$verificationHandle = [IntPtr]::Zero
 
 try {
     $expectedId = [int]$PID
@@ -84,8 +85,31 @@ try {
         [ref]$isCritical
     )
     Assert-NativeProcessHandleCase $criticalQuerySucceeded 'IsProcessCritical succeeds with the minimal-rights handle'
+
+    $verificationError = 0
+    $verificationHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForVerification(
+        $expectedId,
+        [ref]$verificationError
+    )
+    Assert-NativeProcessHandleCase (
+        ($verificationHandle -ne [IntPtr]::Zero) -and ($verificationError -eq 0)
+    ) 'A separate keeper-verification handle opens with query and synchronize rights'
+
+    $isRunning = $false
+    $waitError = 0
+    $waitSucceeded = [MultiInstanceGuard.NativeProcessSafety]::TryIsProcessRunning(
+        $verificationHandle,
+        [ref]$isRunning,
+        [ref]$waitError
+    )
+    Assert-NativeProcessHandleCase (
+        $waitSucceeded -and $isRunning -and ($waitError -eq 0)
+    ) 'The synchronized native handle reports the current test process is still running'
 }
 finally {
+    if ($verificationHandle -ne [IntPtr]::Zero) {
+        [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($verificationHandle)
+    }
     if ($targetHandle -ne [IntPtr]::Zero) {
         [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($targetHandle)
     }
@@ -94,7 +118,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 5) {
-    throw ("Expected 5 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 7) {
+    throw ("Expected 7 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 5 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 7 native process handle integration tests passed.' -ForegroundColor Green

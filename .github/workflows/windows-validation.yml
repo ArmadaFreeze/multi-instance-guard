@@ -1,0 +1,29 @@
+name: Windows PowerShell validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: PowerShell 5.1 and WPF source checks
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run static and isolated safety checks
+        shell: powershell
+        run: |
+          $version = $PSVersionTable.PSVersion
+          if ($version.Major -ne 5 -or $version.Minor -ne 1) {
+            throw "Windows PowerShell 5.1 is required; found $version."
+          }
+          .\tests\Invoke-StaticValidation.ps1

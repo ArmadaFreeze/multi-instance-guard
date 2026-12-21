@@ -22,7 +22,14 @@ Pour une Pull Request vers `main`, GitHub utilise la définition de workflow de 
 
 Ne notez pas une validation comme réussie sur la seule présence du workflow : consignez le SHA réellement testé et le statut du run. Si aucun run n'est créé, classez le contrôle comme **non exécuté** et vérifiez les permissions GitHub Actions et les paramètres du dépôt.
 
-Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-GlobalExclusions.ps1` : 12 cas non destructifs couvrent les exclusions Windows, WindowsApps, intégrées et personnalisées, la comparaison insensible à la casse et les préférences d'activation ; une assertion AST vérifie que ce filtre ne court-circuite pas les règles individuelles.Il appelle ensuite `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), `tests/Test-ExitLifecycle.ps1` (6 contrôles : 2 décisions d'admission du scan, 2 invocations d'un délégué réel créé avant la demande de fermeture puis exécuté après le changement du drapeau, et 2 assertions AST), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie statiquement les contrats d'installation/désinstallation et les empreintes des scripts concernés, puis `tests/Test-InstallerTransaction.ps1`, qui exécute quatre scénarios de déploiement sur des répertoires temporaires.
+Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécute `tests/Validate-Project.ps1`, qui vérifie le parsing PowerShell, le XAML, les références WPF et plusieurs invariants de sécurité. Le validateur appelle ensuite les suites suivantes dans le même job :
+
+- `tests/Test-GlobalExclusions.ps1` : 12 cas non destructifs sur les exclusions Windows, WindowsApps, intégrées et personnalisées, la comparaison insensible à la casse et les préférences d'activation ; une assertion AST vérifie que les exclusions globales ne court-circuitent pas les règles individuelles.
+- `tests/Test-ProcessIdentity.ps1` : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 vérifications du keeper avant fermeture et 7 sélections du keeper).
+- `tests/Test-ExitLifecycle.ps1` : 6 contrôles du cycle d'arrêt (admission/refus d'un nouveau scan, exécution ou rejet d'un délégué différé selon l'état de sortie, et assertions AST reliant ces décisions aux fonctions de production).
+- `tests/Test-StartupTask.ps1` : 8 cas de transitions simulées de la tâche de démarrage, avec mocks du Planificateur et de `schtasks.exe`.
+- `tests/Validate-Installer.ps1` : vérification statique des contrats d'installation/désinstallation et des empreintes des scripts concernés.
+- `tests/Test-InstallerTransaction.ps1` : quatre scénarios de déploiement sur des répertoires temporaires.
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
 - cohérence de la constante `AppVersion` avec le bandeau WPF et les deux métadonnées de version PS2EXE ;
@@ -86,6 +93,19 @@ Pour chaque essai, consigner séparément :
 - **Bloqué par l'environnement** : une dépendance ou une permission a empêché son exécution.
 
 Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WPF, de Windows Forms, du shell, de l'UAC ou de la génération EXE.
+
+## Tests du cycle d'arrêt et des callbacks différés
+
+`tests/Test-ExitLifecycle.ps1` extrait `Test-ScanAdmission` et `New-QueuedUiCallback` depuis l'AST du script principal. Il ne démarre pas WPF, ne crée aucun runspace et n'interagit pas avec un véritable Dispatcher.
+
+Les six contrôles couvrent :
+
+- le refus d'une nouvelle analyse après le passage de `ExitRequested` à `$true`, et son acceptation avant la fermeture ;
+- un callback construit avant la demande de fermeture, mais invoqué après le changement du drapeau : il doit être ignoré ;
+- un callback invoqué pendant le fonctionnement normal : il doit s'exécuter ;
+- deux assertions structurelles confirmant que la garde de `Invoke-GuardScan` précède la création du runspace et que `Queue-UiAction` enveloppe le délégué avant `Dispatcher.BeginInvoke`.
+
+Cette suite verrouille les décisions pures et les points d'intégration dans le code. Elle ne démontre pas à elle seule le comportement réel de `BeginStop`/`EndStop`, la fermeture du Dispatcher, la destruction des objets WinForms/WPF ou l'arrêt de l'interface pendant un scan ; ces scénarios restent des essais Windows interactifs.
 
 ## Tests d'identité et de décision de fermeture
 

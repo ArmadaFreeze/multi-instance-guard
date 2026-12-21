@@ -290,6 +290,18 @@ $pauseSetterConnected = (
 Assert-Check (
     $scanVersionCaptured -and $resultVersionValidated -and $pauseSetterConnected
 ) 'Pause/reprise invalide tout ancien résultat automatique, même après reprise'
+
+$trayScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', [System.StringComparison]::Ordinal)
+$trayPauseStart = $mainContent.IndexOf('$menuPause.Add_Click({', $trayScanStart, [System.StringComparison]::Ordinal)
+$trayScanBody = $mainContent.Substring($trayScanStart, $trayPauseStart - $trayScanStart)
+Assert-Check (
+    ($trayScanStart -ge 0) -and
+    ($trayPauseStart -gt $trayScanStart) -and
+    $trayScanBody.Contains('Invoke-GuardScan -Manual') -and
+    -not $trayScanBody.Contains('Set-MonitoringPaused -Paused $false') -and
+    -not $trayScanBody.Contains('$script:PauseCheck.IsChecked = $false') -and
+    -not $trayScanBody.Contains('$menuPause.Checked = $false')
+) 'Analyse manuelle depuis le menu de notification sans reprise implicite de la surveillance'
 $stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {', [System.StringComparison]::Ordinal)
 $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart, [System.StringComparison]::Ordinal)
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)

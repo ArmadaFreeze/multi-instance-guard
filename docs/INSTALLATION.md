@@ -2,10 +2,12 @@
 
 MultiInstance Guard cible Windows 10 et Windows 11 et utilise **Windows PowerShell 5.1**, WPF et Windows Forms. Le lanceur et les raccourcis utilisent Windows PowerShell en mode STA. L'application demande les droits administrateur au démarrage pour accéder aux métadonnées et aux processus qui nécessitent une élévation.
 
+> **Sécurité des lanceurs BAT :** les trois fichiers `.bat` appellent initialement `powershell.exe` par recherche de commande. Lancez-les uniquement depuis une session utilisateur non élevée ; ne choisissez jamais **Exécuter en tant qu'administrateur** et ne les appelez pas depuis un terminal déjà élevé. L'application et les scripts PowerShell déclenchent eux-mêmes les demandes UAC nécessaires après le démarrage de PowerShell. Le raccourci du menu Démarrer créé par l'installateur pointe vers l'interpréteur absolu issu de `[System.Environment]::SystemDirectory`.
+
 ## Démarrage portable
 
 1. Extrayez le paquet complet dans un dossier permanent.
-2. Exécutez Launch-MultiInstanceGuard.bat.
+2. Depuis une session non élevée, exécutez Launch-MultiInstanceGuard.bat.
 3. Acceptez la demande UAC si vous souhaitez démarrer l'application.
 4. L'application apparaît dans la zone de notification Windows. Utilisez son menu **Quitter** pour la fermer proprement.
 
@@ -13,7 +15,7 @@ Le lanceur appelle powershell.exe avec NoProfile, STA, WindowStyle Hidden et Exe
 
 ## Installation pour l'utilisateur courant
 
-Depuis le dossier du paquet, exécutez Install-MultiInstanceGuard.bat ou :
+Depuis une session non élevée, exécutez Install-MultiInstanceGuard.bat ou :
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-MultiInstanceGuard.ps1
 
@@ -25,7 +27,7 @@ Elle crée le groupe **MultiInstance Guard** dans le menu Démarrer avec deux ra
 - **MultiInstance Guard** : démarre l'application en mode STA ;
 - **Désinstaller MultiInstance Guard** : lance le désinstalleur installé.
 
-L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie que SystemRoot, APPDATA, LOCALAPPDATA et Windows PowerShell 5.1 sont présents et accessibles, puis initialise Windows Script Host. Avant de modifier une installation existante, il copie le contenu du dossier du programme et du groupe de raccourcis dans un dossier de sauvegarde temporaire. Si une sauvegarde échoue, l'installation s'arrête avant de modifier les destinations. Après ces sauvegardes, il prépare les deux destinations et copie les fichiers du paquet. Un verrou global associé au SID du compte Windows est partagé par l'installateur et le désinstalleur ; il sérialise les installations, mises à niveau et désinstallations de ce même utilisateur, même si plusieurs sessions sont ouvertes. Une seconde opération s'arrête avant toute modification des fichiers si le verrou est déjà détenu.
+L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie le répertoire système obtenu via `[System.Environment]::SystemDirectory`, `APPDATA`, `LOCALAPPDATA` et Windows PowerShell 5.1, puis initialise Windows Script Host. Avant de modifier une installation existante, il copie le contenu du dossier du programme et du groupe de raccourcis dans un dossier de sauvegarde temporaire. Si une sauvegarde échoue, l'installation s'arrête avant de modifier les destinations. Après ces sauvegardes, il prépare les deux destinations et copie les fichiers du paquet. Un verrou global associé au SID du compte Windows est partagé par l'installateur et le désinstalleur ; il sérialise les installations, mises à niveau et désinstallations de ce même utilisateur, même si plusieurs sessions sont ouvertes. Une seconde opération s'arrête avant toute modification des fichiers si le verrou est déjà détenu.
 
 En cas d'échec pendant le déploiement, l'installateur tente de restaurer les dossiers et raccourcis préexistants à partir de ces sauvegardes ; pour une première installation, il retire uniquement les dossiers créés par cette exécution. Si la restauration elle-même échoue, l'erreur indique que le rollback est incomplet et conserve la sauvegarde temporaire pour récupération manuelle. Si l'installation réussit mais que la suppression des sauvegardes temporaires échoue, un avertissement affiche leur emplacement. Ce mécanisme réduit le risque d'une mise à niveau partielle, sans garantir une restauration si Windows bloque aussi les opérations de rollback. Fermez l'application avant l'installation ou la mise à niveau afin d'éviter les fichiers verrouillés. L'installation ne modifie pas les paramètres utilisateur dans `%APPDATA%\MultiInstanceGuard`. L'installation et la désinstallation utilisent le même verrou nommé par SID Windows : une opération concurrente est refusée avant toute modification. Si un processus précédent s'est terminé brutalement et a laissé le verrou abandonné, l'opération courante s'arrête sans poursuivre ; vérifiez les sauvegardes `%TEMP%\MultiInstanceGuard-Install-*` avant une nouvelle tentative.
 
@@ -45,7 +47,7 @@ L'option **Démarrer avec Windows** de l'application gère une tâche planifiée
 
 ## Désinstallation
 
-Fermez d'abord MultiInstance Guard depuis le menu **Quitter** de l'icône de notification. Puis lancez le raccourci **Désinstaller MultiInstance Guard** du menu Démarrer, ou depuis le paquet :
+Fermez d'abord MultiInstance Guard depuis le menu **Quitter** de l'icône de notification. Puis lancez le raccourci **Désinstaller MultiInstance Guard** du menu Démarrer, ou, depuis une session non élevée, depuis le paquet :
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-MultiInstanceGuard.ps1
 

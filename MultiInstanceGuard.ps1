@@ -45,8 +45,12 @@ function Get-ApplicationFilePath {
 
 # In a compiled build, protect every instance of this exact application image,
 # not only the current PID. The path is passed explicitly into the scan runspace.
+$script:ApplicationExecutableIdentityRequired = -not (
+    $script:ApplicationScriptPath -and
+    (Test-Path -LiteralPath $script:ApplicationScriptPath)
+)
 $script:ProtectedApplicationImagePath = $null
-if (-not $script:ApplicationScriptPath) {
+if ($script:ApplicationExecutableIdentityRequired) {
     $script:ProtectedApplicationImagePath = Get-ApplicationFilePath
 }
 
@@ -505,7 +509,8 @@ function Get-GuardTerminationBlockReason {
         [datetime]$ActualStartTime = [datetime]::MaxValue,
         [int]$ApplicationId,
         [AllowNull()][string]$WindowsRoot,
-        [AllowNull()][string]$ApplicationImagePath
+        [AllowNull()][string]$ApplicationImagePath,
+        [bool]$RequireApplicationImagePath
     )
 
     # These are hard safety boundaries, not user-configurable preferences.
@@ -516,6 +521,9 @@ function Get-GuardTerminationBlockReason {
     }
     if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
         return 'le chemin exécutable n’est pas vérifiable'
+    }
+    if ($RequireApplicationImagePath -and [string]::IsNullOrWhiteSpace($ApplicationImagePath)) {
+        return 'le chemin de l’EXE applicatif compilé n’est pas vérifiable'
     }
     if ($criticalNames -contains [IO.Path]::GetFileNameWithoutExtension($ExpectedPath).ToLowerInvariant()) {
         return 'le nom correspond à un processus Windows critique'
@@ -569,7 +577,7 @@ function Stop-GuardDuplicate {
         $freshPath = Get-ProcessPath $fresh
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired
         if ($blockReason) {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return

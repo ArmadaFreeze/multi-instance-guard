@@ -27,6 +27,8 @@ Elle crée le groupe **MultiInstance Guard** dans le menu Démarrer avec deux ra
 
 L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie que SystemRoot, APPDATA, LOCALAPPDATA et Windows PowerShell 5.1 sont présents et accessibles, puis initialise Windows Script Host et prépare les deux dossiers cibles. En cas d'échec pendant une première installation, les dossiers créés par cette exécution sont retirés ; une installation ou un groupe de raccourcis préexistants ne sont pas supprimés par ce rollback. Elle ne modifie pas les paramètres utilisateur existants dans %APPDATA%\MultiInstanceGuard. Relancez l'installateur pour remplacer les fichiers lors d'une mise à jour ; fermez d'abord l'application pour éviter de remplacer des fichiers utilisés.
 
+**Limite des mises à niveau :** le rollback décrit ci-dessus couvre une première installation lorsque les dossiers cibles viennent d'être créés par l'appel courant. Lors d'une mise à niveau, les fichiers de programme existants sont remplacés un par un avec `Copy-Item -Force` ; cette opération n'est pas transactionnelle. Si une copie échoue en cours de mise à niveau, certains fichiers peuvent déjà avoir été remplacés et ne sont pas automatiquement restaurés. Fermez l'application, conservez le paquet complet, puis relancez l'installateur. Si l'installation reste incohérente, désinstallez puis réinstallez le programme ; les données dans `%APPDATA%\MultiInstanceGuard` sont conservées. La restauration automatique des fichiers d'une mise à niveau reste une amélioration à réaliser.
+
 ## Données et démarrage avec Windows
 
 Les paramètres et le journal sont stockés séparément des fichiers du programme :

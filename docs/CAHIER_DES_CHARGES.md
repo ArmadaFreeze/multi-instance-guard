@@ -101,8 +101,6 @@ Scénarios typiques :
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
 7. Avant de fermer un processus, l'application vérifie le PID, le chemin complet et l'heure de démarrage capturée par l'inventaire. Toute donnée absente, modifiée ou inaccessible entraîne un refus.
 8. Les noms de processus Windows critiques, le PID de MultiInstance Guard, son EXE compilé et tous les exécutables situés sous le dossier Windows sont protégés indépendamment de la configuration utilisateur. Si le binaire de l'application ne peut pas être identifié en mode compilé, aucune fermeture automatique n'est autorisée.
-9. Aucun exécutable situé sous le dossier Windows ne peut être fermé, même si les exclusions de surveillance sont désactivées.
-10. Le PID de MultiInstance Guard et toute instance portant le même chemin d'EXE compilé sont protégés.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 

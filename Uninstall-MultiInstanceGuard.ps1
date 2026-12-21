@@ -95,10 +95,15 @@ try {
     $task = 'MultiInstanceGuard'
     $taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
-    & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
+    # Use the validated Windows system directory for both attempts. Do not let
+    # PATH resolution select a different executable while uninstalling.
+    $taskExe = Join-Path $systemRoot 'System32\schtasks.exe'
+    if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
+        throw ("schtasks.exe could not be found at the validated system path. No application files were removed: {0}" -f $taskExe)
+    }
+    & $taskExe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Administrator permission is required only to remove the scheduled startup task.' -ForegroundColor Yellow
-        $taskExe = Join-Path $env:SystemRoot 'System32\schtasks.exe'
         try {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {

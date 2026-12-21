@@ -715,8 +715,9 @@ Assert-Check (
     $installerTransactionTestContent.Contains('ExistingUpgradeRollback') -and
     $installerTransactionTestContent.Contains('FreshInstallRollback') -and
     $installerTransactionTestContent.Contains('SuccessfulUpgrade') -and
-    $installerTransactionTestContent.Contains('ConcurrentInstallBlocked')
-) 'La suite transactionnelle couvre rollback de mise à niveau, première installation, réussite et exclusion concurrente'
+    $installerTransactionTestContent.Contains('ConcurrentInstallAndUninstallBlocked') -and
+    $installerTransactionTestContent.Contains('InstallerTransactionUninstallerPath')
+) 'La suite transactionnelle couvre rollback de mise à niveau, première installation, réussite et verrou partagé installateur/désinstalleur'
 & $installerTransactionTestPath
 
 foreach ($check in $script:PassedChecks) {

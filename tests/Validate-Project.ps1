@@ -364,6 +364,12 @@ Assert-Check (
 
 $scanBody = $mainContent.Substring($scanStart, $completionStart - $scanStart)
 $completionBody = $mainContent.Substring($completionStart, $queueStart - $completionStart)
+$scanExitGuardIndex = $scanBody.IndexOf('if ($script:ExitRequested) { return $false }', [System.StringComparison]::Ordinal)
+$scanBusyGuardIndex = $scanBody.IndexOf('if ($script:Busy)', [System.StringComparison]::Ordinal)
+Assert-Check (
+    ($scanExitGuardIndex -ge 0) -and
+    ($scanBusyGuardIndex -gt $scanExitGuardIndex)
+) 'Aucune nouvelle analyse ne démarre après la demande de fermeture'
 Assert-Check (
     $scanBody.Contains('RunspaceFactory]::CreateRunspace()') -and
     $scanBody.Contains('$powerShell.BeginInvoke()')

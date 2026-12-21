@@ -508,7 +508,10 @@ function Refresh-RuleList {
     $rows = @(
         foreach ($rule in $script:Rules) {
             $program = [IO.Path]::GetFileName($rule.Path)
-            if (-not $filter -or $program -like "*$filter*" -or $rule.Path -like "*$filter*") {
+            $matchesFilter = (-not $filter) -or
+                ($program.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase) -ge 0) -or
+                ($rule.Path.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase) -ge 0)
+            if ($matchesFilter) {
                 [pscustomobject]@{
                     State = if ($rule.Enabled) { 'ACTIF' } else { 'INACTIF' }
                     Program = $program
@@ -520,6 +523,13 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'RulesEmptyState'
+    if ($rows.Count -eq 0) {
+        $emptyState.Text = if ($filter) { 'Aucun programme ne correspond à cette recherche.' } else { 'Aucune règle définie. Ajoutez un fichier EXE pour commencer.' }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-ActionAvailability
 }
 
@@ -527,6 +537,8 @@ function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    $emptyState = Get-Control 'ExclusionsEmptyState'
+    $emptyState.Visibility = if ($script:ExcludedPaths.Count -eq 0) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
     Update-ActionAvailability
 }
 
@@ -545,13 +557,25 @@ function Refresh-ProcessGrid {
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     $rows = @(
         foreach ($proc in $script:ProcessSnapshot) {
-            if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
+            $pidText = [string]$proc.Id
+            $matchesFilter = (-not $filter) -or
+                ($proc.Name.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase) -ge 0) -or
+                ($proc.Path.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase) -ge 0) -or
+                ($pidText.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase) -ge 0)
+            if ($matchesFilter) {
                 [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
             }
         }
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'ProcessesEmptyState'
+    if ($rows.Count -eq 0) {
+        $emptyState.Text = if ($filter) { 'Aucun processus ne correspond à cette recherche.' } else { 'Aucun processus accessible pour le moment. Lancez une analyse manuelle.' }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
 
     if ($null -ne $selectedProcessId -and $selectedProcessPath) {
         $selectedRow = $rows | Where-Object {
@@ -1015,10 +1039,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Programmes protégés" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Une règle par chemin exact de fichier EXE." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" />
-                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2">
+                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" AutomationProperties.Name="Recherche dans les programmes protégés"/>
+                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des règles de protection">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
+                <TextBlock x:Name="RulesEmptyState" Grid.Row="2" Text="Aucune règle définie. Ajoutez un fichier EXE pour commencer." Foreground="#8397B1" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" IsHitTestVisible="False"/>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
                   <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état." ToolTipService.ShowOnDisabled="True"/>
@@ -1029,7 +1054,8 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
-                <ListBox x:Name="ExcludeList" Grid.Row="1"/>
+                <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Liste des exclusions personnalisées"/>
+                <TextBlock x:Name="ExclusionsEmptyState" Grid.Row="1" Text="Aucune exclusion personnalisée définie." Foreground="#8397B1" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" IsHitTestVisible="False"/>
                 <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer." ToolTipService.ShowOnDisabled="True"/></WrapPanel>
               </Grid>
             </Border>
@@ -1037,10 +1063,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <DockPanel><StackPanel><TextBlock Text="Explorateur de processus" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ajoutez directement un exécutable actuellement lancé à vos règles." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><Button x:Name="RefreshProcessesButton" DockPanel.Dock="Right" Content="Actualiser" Margin="10,0,0,0"/></DockPanel>
-              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin"/>
-              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
+              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin" AutomationProperties.Name="Recherche dans les processus"/>
+              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des processus Windows accessibles">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
+              <TextBlock x:Name="ProcessesEmptyState" Grid.Row="2" Text="Aucun processus accessible pour le moment. Lancez une analyse manuelle." Foreground="#8397B1" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" IsHitTestVisible="False"/>
               <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/></WrapPanel>
             </Grid>
           </Border>
@@ -1049,7 +1076,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <!-- ACTIVITY -->
       <TabItem Header="Journal dʼactivité">
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal"/></DockPanel>
+          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal" AutomationProperties.Name="Recherche dans le journal d’activité"/></DockPanel>
           <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
@@ -1116,11 +1143,22 @@ function Update-ActionAvailability {
     $hasRuleSelection = $null -ne $script:RulesGrid.SelectedItem
     $hasExclusionSelection = $null -ne $script:ExcludeList.SelectedItem
     $hasProcessSelection = $null -ne $script:ProcessGrid.SelectedItem
+    $alreadyProtected = $false
+    if ($hasProcessSelection) {
+        foreach ($rule in $script:Rules) {
+            if ([string]::Equals([string]$rule.Path,[string]$script:ProcessGrid.SelectedItem.Path,[StringComparison]::OrdinalIgnoreCase)) {
+                $alreadyProtected = $true
+                break
+            }
+        }
+    }
 
     (Get-Control 'ToggleRuleButton').IsEnabled = $hasRuleSelection
     (Get-Control 'RemoveRuleButton').IsEnabled = $hasRuleSelection
     (Get-Control 'RemoveExcludeButton').IsEnabled = $hasExclusionSelection
-    (Get-Control 'ProtectSelectedProcessButton').IsEnabled = $hasProcessSelection
+    $protectButton = Get-Control 'ProtectSelectedProcessButton'
+    $protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)
+    $protectButton.Content = if ($alreadyProtected) { 'Déjà dans les règles' } else { 'Protéger le processus sélectionné' }
     (Get-Control 'OpenSelectedProcessButton').IsEnabled = $hasProcessSelection
     (Get-Control 'CopySelectedProcessButton').IsEnabled = $hasProcessSelection
 }

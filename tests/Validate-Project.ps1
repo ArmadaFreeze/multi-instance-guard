@@ -61,6 +61,9 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
+$requiredUiNames = @('RulesEmptyState','ExclusionsEmptyState','ProcessesEmptyState')
+$missingUiNames = @($requiredUiNames | Where-Object { $controlNames -cnotcontains $_ })
+Assert-Check ($missingUiNames.Count -eq 0) 'États vides présents dans les trois listes principales'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)
@@ -146,6 +149,20 @@ Assert-Check (
     $mainContent.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)') -and
     $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
 ) 'Sélection de processus conservée pendant le rafraîchissement si le processus existe toujours'
+Assert-Check (
+    $mainContent.Contains('Aucun programme ne correspond à cette recherche.') -and
+    $mainContent.Contains('Aucun processus ne correspond à cette recherche.') -and
+    $mainContent.Contains('Déjà dans les règles')
+) 'États vides différenciés et retour visuel lorsqu’un processus est déjà protégé'
+Assert-Check (
+    $mainContent.Contains('$program.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('$proc.Path.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase)')
+) 'Recherche textuelle littérale insensible à la casse dans les règles et les processus'
+Assert-Check (
+    $mainContent.Contains('AutomationProperties.Name="Recherche dans les programmes protégés"') -and
+    $mainContent.Contains('AutomationProperties.Name="Recherche dans les processus"') -and
+    $mainContent.Contains('AutomationProperties.Name="Recherche dans le journal d’activité"')
+) 'Champs de recherche nommés pour les technologies d’assistance'
 
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job

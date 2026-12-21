@@ -80,7 +80,8 @@ try {
         # WaitOne grants ownership before reporting that the previous installer
         # terminated without releasing the mutex.
         $ownsInstallerMutex = $true
-        Write-Warning 'A previous installation ended unexpectedly; continuing while holding the installer lock.'
+        Write-Warning 'A previous installation ended unexpectedly. No new installation changes will be made.'
+        throw 'Installation aborted because the previous installer left an abandoned lock. Inspect %TEMP%\MultiInstanceGuard-Install-* for a recovery backup before retrying.'
     }
     if (-not $ownsInstallerMutex) {
         throw 'Another MultiInstance Guard installation or upgrade is already running. No files were changed.'

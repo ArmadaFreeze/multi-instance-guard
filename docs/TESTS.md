@@ -26,7 +26,7 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 
 - `tests/Test-GlobalExclusions.ps1` : 12 cas non destructifs sur les exclusions Windows, WindowsApps, intégrées et personnalisées, la comparaison insensible à la casse et les préférences d'activation ; une assertion AST vérifie que les exclusions globales ne court-circuitent pas les règles individuelles.
 - `tests/Test-ProcessIdentity.ps1` : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 vérifications du keeper avant fermeture et 7 sélections du keeper).
-- `tests/Test-ExitLifecycle.ps1` : 6 contrôles du cycle d'arrêt (admission/refus d'un nouveau scan, exécution ou rejet d'un délégué différé selon l'état de sortie, et assertions AST reliant ces décisions aux fonctions de production).
+- `tests/Test-ExitLifecycle.ps1` : 8 contrôles du cycle d'arrêt (admission/refus d'un nouveau scan, exécution ou rejet d'un délégué différé selon l'état de sortie, et vérification que le gestionnaire WPF `Closing` marque la sortie avant l'arrêt des timers lorsqu'une vraie fermeture est demandée).
 - `tests/Test-StartupTask.ps1` : 8 cas de transitions simulées de la tâche de démarrage, avec mocks du Planificateur et de `schtasks.exe`.
 - `tests/Validate-Installer.ps1` : vérification statique des contrats d'installation/désinstallation et des empreintes des scripts concernés.
 - `tests/Test-InstallerTransaction.ps1` : quatre scénarios de déploiement sur des répertoires temporaires.
@@ -71,7 +71,7 @@ Le test remplace uniquement l'activation COM de `WScript.Shell` par un objet fac
 | Domaine | Vérification |
 |---|---|
 | Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC ; activation/désactivation de la tâche planifiée et remontée d'un échec de suppression. |
-| Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
+| Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées ; fermeture par le bouton X avec « Réduire dans la zone de notification » activé puis désactivé. |
 | Zone de notification | Clic gauche (restauration si activée), clic droit (menu contextuel sans restauration), Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Asynchronisme | Vérifier que l'inventaire s'exécute hors du dispatcher, que plusieurs demandes ne créent pas de scans concurrents et que le menu de notification reste réactif pendant un inventaire. |
@@ -98,12 +98,13 @@ Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WP
 
 `tests/Test-ExitLifecycle.ps1` extrait `Test-ScanAdmission` et `New-QueuedUiCallback` depuis l'AST du script principal. Il ne démarre pas WPF, ne crée aucun runspace et n'interagit pas avec un véritable Dispatcher.
 
-Les six contrôles couvrent :
+Les huit contrôles couvrent :
 
 - le refus d'une nouvelle analyse après le passage de `ExitRequested` à `$true`, et son acceptation avant la fermeture ;
 - un callback construit avant la demande de fermeture, mais invoqué après le changement du drapeau : il doit être ignoré ;
 - un callback invoqué pendant le fonctionnement normal : il doit s'exécuter ;
-- deux assertions structurelles confirmant que la garde de `Invoke-GuardScan` précède la création du runspace et que `Queue-UiAction` enveloppe le délégué avant `Dispatcher.BeginInvoke`.
+- deux assertions structurelles confirmant que la garde de `Invoke-GuardScan` précède la création du runspace et que `Queue-UiAction` enveloppe le délégué avant `Dispatcher.BeginInvoke` ;
+- deux assertions sur le gestionnaire WPF `Closing` : la branche qui masque la fenêtre dans la zone de notification retourne sans demander la sortie, tandis qu'une vraie fermeture définit `ExitRequested` avant l'arrêt des timers.
 
 Cette suite verrouille les décisions pures et les points d'intégration dans le code. Elle ne démontre pas à elle seule le comportement réel de `BeginStop`/`EndStop`, la fermeture du Dispatcher, la destruction des objets WinForms/WPF ou l'arrêt de l'interface pendant un scan ; ces scénarios restent des essais Windows interactifs.
 

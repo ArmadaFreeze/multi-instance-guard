@@ -892,8 +892,11 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $nativeSourceMatch.Groups') -and
     $nativeProcessHandleTestContent.Contains('$scanStopCallbackSource') -and
     $nativeProcessHandleTestContent.Contains("'\`$scanStopCallbackSource\s*=") -and
-    $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackSourceMatch.Groups') -and
-    $nativeProcessHandleTestContent.Contains('ScanStopCallback]::Handler') -and
+    $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackCompilationSource') -and
+    $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Handler') -and
+    $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Wait(15000)') -and
+    $nativeProcessHandleTestContent.Contains('finally { Completed.Set(); }') -and
+    $nativeProcessHandleTestContent.Contains('$callbackCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace') -and
     $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and
     $nativeProcessHandleTestContent.Contains('TryGetProcessIdentity(') -and
     $nativeProcessHandleTestContent.Contains('IsProcessCritical(') -and
@@ -908,7 +911,7 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains("InvocationStateInfo.State.ToString() -eq 'Stopped'") -and
     $nativeProcessHandleTestContent.Contains('StateInfo.State.ToString() -ne ''Closed''') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile les deux helpers C# de production, vérifie le callback réel sur un pipeline isolé et verrouille seize assertions sans terminer de processus'
+) 'La suite native compile les deux helpers C# de production, attend le retour complet du callback BeginStop et verrouille seize assertions sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

@@ -569,22 +569,44 @@ function Refresh-ProcessGrid {
             }
         }
     )
-    # Keep a user's selection stable across the automatic refresh that runs every scan.
-    $selectedProcessId = $null
-    $selectedProcessPath = $null
-    if ($null -ne $script:ProcessGrid.SelectedItem) {
-        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
-        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+    # Avoid rebinding the grid when the process list has not changed. This keeps
+    # the current scroll position and selection stable during periodic scans.
+    $existingRows = @($script:ProcessGrid.ItemsSource)
+    $rowsChanged = ($existingRows.Count -ne $rows.Count)
+    if (-not $rowsChanged) {
+        for ($index = 0; $index -lt $rows.Count; $index++) {
+            $oldRow = $existingRows[$index]
+            $newRow = $rows[$index]
+            if (
+                ([int]$oldRow.PID -ne [int]$newRow.PID) -or
+                ($oldRow.Name -ne $newRow.Name) -or
+                ([int]$oldRow.Instances -ne [int]$newRow.Instances) -or
+                -not [string]::Equals([string]$oldRow.Path,[string]$newRow.Path,[StringComparison]::OrdinalIgnoreCase)
+            ) {
+                $rowsChanged = $true
+                break
+            }
+        }
     }
-    $script:ProcessGrid.ItemsSource = $null
-    $script:ProcessGrid.ItemsSource = $rows
-    if ($null -ne $selectedProcessId) {
-        $selectedRow = $rows | Where-Object {
-            ([int]$_.PID -eq $selectedProcessId) -and
-            [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
-        } | Select-Object -First 1
-        if ($null -ne $selectedRow) {
-            $script:ProcessGrid.SelectedItem = $selectedRow
+
+    if ($rowsChanged) {
+        # Keep a user's selected process stable when a real list update is needed.
+        $selectedProcessId = $null
+        $selectedProcessPath = $null
+        if ($null -ne $script:ProcessGrid.SelectedItem) {
+            $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+            $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+        }
+        $script:ProcessGrid.ItemsSource = $null
+        $script:ProcessGrid.ItemsSource = $rows
+        if ($null -ne $selectedProcessId) {
+            $selectedRow = $rows | Where-Object {
+                ([int]$_.PID -eq $selectedProcessId) -and
+                [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+            } | Select-Object -First 1
+            if ($null -ne $selectedRow) {
+                $script:ProcessGrid.SelectedItem = $selectedRow
+            }
         }
     }
     $emptyState = Get-Control 'ProcessesEmptyState'

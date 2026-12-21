@@ -134,9 +134,7 @@ try {
     # through command search and could execute a lookalike from the current
     # directory. The transaction backups above allow these removals to roll back.
     $obsoleteBatchLaunchers = @(
-        'Launch-MultiInstanceGuard.bat',
-        'Uninstall-MultiInstanceGuard.bat'
-    )
+            )
     foreach ($obsoleteBatchLauncher in $obsoleteBatchLaunchers) {
         $obsoleteBatchPath = Join-Path $installDir $obsoleteBatchLauncher
         if (Test-Path -LiteralPath $obsoleteBatchPath -PathType Leaf) {

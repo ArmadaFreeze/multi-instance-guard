@@ -61,6 +61,23 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
+Assert-Check (
+    $mainContent.Contains('IsKeyboardFocused') -and
+    $mainContent.Contains('StaticResource Focus')
+) 'États de focus clavier visibles dans les styles WPF'
+Assert-Check (
+    $mainContent.Contains('VirtualizingPanel.IsVirtualizing') -and
+    $mainContent.Contains('VirtualizingPanel.VirtualizationMode')
+) 'Virtualisation et recyclage des listes WPF activés'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActionStates') -and
+    $mainContent.Contains('Add_SelectionChanged({ Update-SelectionActionStates })')
+) 'Actions contextuelles activées selon la sélection'
+Assert-Check (
+    $mainContent.Contains('AutomationProperties.Name="Liste des programmes protégés"') -and
+    $mainContent.Contains('AutomationProperties.Name="Explorateur des processus Windows"') -and
+    $mainContent.Contains('AutomationProperties.Name="Journal des événements"')
+) 'Noms accessibles définis pour les listes et tableaux principaux'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)

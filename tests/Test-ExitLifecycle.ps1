@@ -101,4 +101,25 @@ Assert-ExitLifecycleCase (
     $beginInvokeIndex -gt $queuedGuardIndex
 ) 'Queue-UiAction wraps the deferred delegate with an execution-time shutdown check'
 
+# A real window close (when minimize-to-tray is disabled) must also mark
+# shutdown before stopping timers. The hide-to-tray branch must still return
+# without setting ExitRequested.
+$applicationContent = [System.IO.File]::ReadAllText($applicationPath)
+$closingStart = $applicationContent.IndexOf('$script:Window.Add_Closing({',[StringComparison]::Ordinal)
+$closedStart = $applicationContent.IndexOf('$script:Window.Add_Closed({',$closingStart,[StringComparison]::Ordinal)
+Assert-ExitLifecycleCase (
+    $closingStart -ge 0 -and $closedStart -gt $closingStart
+) 'The WPF Closing handler is present and can be inspected'
+$closingBody = $applicationContent.Substring($closingStart,$closedStart - $closingStart)
+$cancelReturnIndex = $closingBody.IndexOf('return',[StringComparison]::Ordinal)
+$closeExitFlagIndex = $closingBody.IndexOf('$script:ExitRequested = $true',[StringComparison]::Ordinal)
+$closeTimerStopIndex = $closingBody.IndexOf('$script:Timer.Stop()',[StringComparison]::Ordinal)
+$closePollStopIndex = $closingBody.IndexOf('$script:ScanPollTimer.Stop()',[StringComparison]::Ordinal)
+Assert-ExitLifecycleCase (
+    $cancelReturnIndex -ge 0 -and
+    $closeExitFlagIndex -gt $cancelReturnIndex -and
+    $closeTimerStopIndex -gt $closeExitFlagIndex -and
+    $closePollStopIndex -gt $closeExitFlagIndex
+) 'A direct window close marks shutdown after the minimize-to-tray return and before stopping timers'
+
 Write-Host 'All exit lifecycle regression tests passed.' -ForegroundColor Green

@@ -12,9 +12,45 @@ if (-not [string]::Equals([string]$confirmation, 'OUI', [StringComparison]::Ordi
 # Keep profile-specific file deletion in the original user's session. Only the
 # scheduled-task operation is elevated, so UAC credentials for another admin
 # account cannot redirect APPDATA or LOCALAPPDATA to a different profile.
+#
+# Enumerate the Task Scheduler root folder instead of interpreting every
+# non-zero schtasks /Query exit code as "not found". Access/service errors must
+# stop the uninstaller before it removes the app while leaving an orphan task.
 $task = 'MultiInstanceGuard'
-& schtasks.exe /Query /TN $task 2>$null | Out-Null
-$taskExists = ($LASTEXITCODE -eq 0)
+$taskExists = $false
+$taskService = $null
+$taskFolder = $null
+$taskCollection = $null
+$taskItem = $null
+try {
+    $taskService = New-Object -ComObject 'Schedule.Service'
+    $taskService.Connect()
+    $taskFolder = $taskService.GetFolder('\\')
+    $taskCollection = $taskFolder.GetTasks(1)
+    for ($index = 1; $index -le [int]$taskCollection.Count; $index++) {
+        $taskItem = $taskCollection.Item($index)
+        try {
+            if ([string]::Equals([string]$taskItem.Name,$task,[StringComparison]::OrdinalIgnoreCase)) {
+                $taskExists = $true
+                break
+            }
+        } finally {
+            if ($null -ne $taskItem) {
+                try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($taskItem) } catch { }
+                $taskItem = $null
+            }
+        }
+    }
+} catch {
+    throw ("Could not inspect scheduled task '{0}' safely: {1}. No application files were removed." -f $task,$_.Exception.Message)
+} finally {
+    foreach ($comObject in @($taskItem,$taskCollection,$taskFolder,$taskService)) {
+        if ($null -ne $comObject) {
+            try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($comObject) } catch { }
+        }
+    }
+}
+
 if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {

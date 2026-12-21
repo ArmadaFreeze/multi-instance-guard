@@ -160,7 +160,7 @@ if ($missingControls.Count -gt 0) {
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
 
-# Process explorer refreshes must preserve only the same PID + executable path.
+# Process explorer refreshes must preserve only the same full process identity.
 $processGridStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',[System.StringComparison]::Ordinal)
 $processGridEnd = $mainContent.IndexOf('function Invoke-GuardScan {',$processGridStart,[System.StringComparison]::Ordinal)
 Assert-Check (($processGridStart -ge 0) -and ($processGridEnd -gt $processGridStart)) 'Rafraîchissement de la grille des processus trouvé'
@@ -172,8 +172,72 @@ Assert-Check (
     $selectionCapture -ge 0 -and
     $itemsSourceReset -gt $selectionCapture -and
     $selectionRestore -gt $itemsSourceReset -and
-    $processGridBody.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)')
-) 'La sélection du processus est conservée uniquement si PID et chemin correspondent encore'
+    $processGridBody.Contains('$selectedProcessStartTime') -and
+    $processGridBody.Contains('StartTime = $proc.StartTime') -and
+    $processGridBody.Contains('[datetime]$_.StartTime -eq $selectedProcessStartTime') -and
+    $processGridBody.Contains('$selectedProcessStartTime -ne [datetime]::MaxValue') -and
+    $processGridBody.Contains('[datetime]$_.StartTime -ne [datetime]::MaxValue') -and
+    $processGridBody.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('StartTime = $item.StartTime')
+) 'La sélection exige PID, chemin et heure de démarrage vérifiables ; un PID réutilisé ou une heure inconnue ne restaure pas la ligne'
+
+# Keyboard accessibility, actionable selection states and list scalability.
+$selectionActionNames = @(
+    'ToggleRuleButton','RemoveRuleButton','RemoveExcludeButton',
+    'ProtectSelectedProcessButton','OpenSelectedProcessButton','CopySelectedProcessButton'
+)
+$disabledSelectionActions = @(
+    foreach ($actionName in $selectionActionNames) {
+        $buttonPattern = '<Button(?=[^>]*x:Name="' + [regex]::Escape($actionName) + '")(?=[^>]*IsEnabled="False")[^>]*/>'
+        if ([regex]::IsMatch($mainContent,$buttonPattern)) { $actionName }
+    }
+)
+Assert-Check ($disabledSelectionActions.Count -eq $selectionActionNames.Count) 'Les six actions contextuelles sont désactivées tant qu’aucune sélection valide n’existe'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActions') -and
+    $mainContent.Contains('$script:RulesGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ExcludeList.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ProcessGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)') -and
+    $mainContent.Contains("'Déjà dans les règles'")
+) 'Disponibilité des actions synchronisée avec la sélection et les règles existantes'
+Assert-Check (
+    $mainContent.Contains('EnableRowVirtualization') -and
+    $mainContent.Contains('EnableColumnVirtualization') -and
+    $mainContent.Contains('VirtualizingPanel.IsVirtualizing" Value="True"') -and
+    $mainContent.Contains('VirtualizingPanel.VirtualizationMode" Value="Recycling"') -and
+    $mainContent.Contains('ScrollViewer.CanContentScroll" Value="True"')
+) 'Tableaux et listes virtualisés avec recyclage des conteneurs'
+Assert-Check (
+    $mainContent.Contains('Property="IsKeyboardFocused"') -and
+    $mainContent.Contains('Property="IsKeyboardFocusWithin"') -and
+    $mainContent.Contains('x:Key="Focus"')
+) 'États de focus clavier visibles sur boutons, champs, lignes et listes'
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans les programmes protégés"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des règles de protection"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des exclusions du mode global"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans les processus"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des processus en cours"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans le journal d’activité"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Journal d’activité"')
+) 'Noms accessibles présents sur les principaux champs et vues de listes'
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="VersionText"') -and
+    $mainContent.Contains("$versionText.Text = 'VERSION ' + $script:AppVersion")
+) 'Badge de version lié à la constante applicative'
+
+# Empty-state text must track each filtered list rather than showing a blank panel.
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="RulesEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ExclusionsEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ProcessesEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ActivityEmptyState"') -and
+    $mainContent.Contains("'Aucun programme ne correspond à cette recherche.'") -and
+    $mainContent.Contains("'Aucun processus ne correspond à cette recherche.'") -and
+    $mainContent.Contains('function Update-ActivityEmptyState') -and
+    $mainContent.Contains("'Aucun événement ne correspond à cette recherche.'")
+) 'États vides explicites pour règles, exclusions, processus et journal'
 
 # The user must receive a visible, accessible progress cue while the existing
 # background inventory is active, and that cue must clear on every completion.

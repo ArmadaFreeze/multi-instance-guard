@@ -337,6 +337,23 @@ Assert-Check (
     $mainContent.Contains('x:Name="RestoreOnTrayClickCheck"')
 ) 'Clic gauche configurable restauré via Dispatcher ; clic droit non intercepté'
 
+$trayDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', [System.StringComparison]::Ordinal)
+$trayMenuScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', $trayDoubleClickStart, [System.StringComparison]::Ordinal)
+$trayDoubleClickBody = if ($trayDoubleClickStart -ge 0 -and $trayMenuScanStart -gt $trayDoubleClickStart) {
+    $mainContent.Substring($trayDoubleClickStart,$trayMenuScanStart - $trayDoubleClickStart)
+} else { '' }
+$doubleClickControlBinding = '(Get-Control ''RestoreOnTrayDoubleClickCheck'').IsChecked = $script:Options.RestoreOnTrayDoubleClick'
+Assert-Check (
+    $trayDoubleClickStart -ge 0 -and
+    $trayMenuScanStart -gt $trayDoubleClickStart -and
+    $trayDoubleClickBody.Contains('if ($script:Options.RestoreOnTrayDoubleClick)') -and
+    $trayDoubleClickBody.Contains('Queue-UiAction {') -and
+    $trayDoubleClickBody.Contains('Show-MainWindow') -and
+    $mainContent.Contains('x:Name="RestoreOnTrayDoubleClickCheck"') -and
+    ([regex]::Matches($mainContent,[regex]::Escape($doubleClickControlBinding))).Count -eq 2
+) 'Double-clic configurable, restauré via Dispatcher et synchronisé au chargement/restauration'
+
+
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (
     $mainContent.Contains('function Queue-UiAction') -and
@@ -635,6 +652,7 @@ $saveSettingsBody = $mainContent.Substring($saveSettingsStart, $saveSettingsEnd 
 Assert-Check (
     $saveSettingsBody.Contains('$previousStartWithWindows = [bool]$script:StartWithWindows') -and
     $saveSettingsBody.Contains('$requestedStartWithWindows = [bool](Get-Control ''StartupCheck'').IsChecked') -and
+    $saveSettingsBody.Contains('$script:Options.RestoreOnTrayDoubleClick = [bool](Get-Control ''RestoreOnTrayDoubleClickCheck'').IsChecked') -and
     $saveSettingsBody.Contains('Set-StartupTask -Enable $requestedStartWithWindows') -and
     $saveSettingsBody.Contains('$script:StartWithWindows = [bool](Test-StartupTaskExists)') -and
     $saveSettingsBody.Contains('(Get-Control ''StartupCheck'').IsChecked = [bool]$script:StartWithWindows')
@@ -647,6 +665,7 @@ Assert-Check (($restoreStart -ge 0) -and ($restoreEnd -gt $restoreStart)) 'Gesti
 $restoreBody = $mainContent.Substring($restoreStart, $restoreEnd - $restoreStart)
 Assert-Check (
     $restoreBody.Contains('Import-ConfigurationObject $data') -and
+    $restoreBody.Contains('(Get-Control ''RestoreOnTrayDoubleClickCheck'').IsChecked = $script:Options.RestoreOnTrayDoubleClick') -and
     $restoreBody.Contains('$script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)') -and
     $restoreBody.Contains('$menuPause.Checked = $script:MonitoringPaused') -and
     $restoreBody.Contains('$menuGlobal.Checked = $script:GlobalEnabled') -and

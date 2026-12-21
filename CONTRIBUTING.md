@@ -59,7 +59,7 @@ Sur Windows, depuis la racine du dépôt, utiliser Windows PowerShell 5.1 :
 
 ```powershell
 $PSVersionTable.PSVersion
-.\\tests\\Validate-Project.ps1
+.\tests\Validate-Project.ps1
 ```
 
 Le validateur vérifie le parsing des scripts, le XAML intégré, les noms/références de contrôles WPF et des invariants de fonctionnement et de sécurité. Il appelle aussi les contrôles de contrat de l'installateur présents dans `tests/Validate-Installer.ps1`.

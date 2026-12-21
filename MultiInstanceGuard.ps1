@@ -780,11 +780,9 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
   <Window.Resources>
     <SolidColorBrush x:Key="Surface" Color="#111B2D"/>
     <SolidColorBrush x:Key="SurfaceAlt" Color="#17243A"/>
-    <SolidColorBrush x:Key="SurfaceRaised" Color="#1C2B43"/>
     <SolidColorBrush x:Key="Stroke" Color="#2B3E5A"/>
     <SolidColorBrush x:Key="Muted" Color="#91A2BA"/>
     <SolidColorBrush x:Key="Accent" Color="#4D8DFF"/>
-    <SolidColorBrush x:Key="AccentHover" Color="#5C9AFF"/>
     <SolidColorBrush x:Key="Focus" Color="#A8C9FF"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#F7FAFF"/><Setter Property="Background" Value="#22334F"/>
@@ -819,7 +817,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="Padding" Value="10,7"/><Setter Property="MinHeight" Value="34"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
-      <Setter Property="SelectionBrush" Value="#345F9C"/><Setter Property="SelectionTextBrush" Value="#FFFFFF"/>
+      <Setter Property="SelectionBrush" Value="#345F9C"/>
       <Style.Triggers>
         <Trigger Property="IsKeyboardFocused" Value="True">
           <Setter Property="BorderBrush" Value="{StaticResource Focus}"/>

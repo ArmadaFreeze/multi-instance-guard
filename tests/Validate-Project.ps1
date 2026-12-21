@@ -65,6 +65,7 @@ Assert-Check (
     $mainContent.Contains('IsKeyboardFocused') -and
     $mainContent.Contains('StaticResource Focus')
 ) 'États de focus clavier visibles dans les styles WPF'
+Assert-Check (-not $mainContent.Contains('SelectionTextBrush')) 'Aucune dépendance WPF .NET 4.8 non déclarée introduite'
 Assert-Check (
     $mainContent.Contains('VirtualizingPanel.IsVirtualizing') -and
     $mainContent.Contains('VirtualizingPanel.VirtualizationMode')

@@ -4,7 +4,7 @@
 
 Le workflow **Windows static validation** (fichier `.github/workflows/windows-static-validation.yml`) s'exécute à chaque push sur `main`, `feature/**`, `fix/**` ou `ci/**`, à chaque Pull Request visant `main` et sur déclenchement manuel.
 
-Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie les contrats d'installation/désinstallation et les empreintes des scripts concernés.
+Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie statiquement les contrats d'installation/désinstallation et les empreintes des scripts concernés, puis `tests/Test-InstallerTransaction.ps1`, qui exécute quatre scénarios de déploiement sur des répertoires temporaires.
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
 - cohérence de la constante `AppVersion` avec le bandeau WPF et les deux métadonnées de version PS2EXE ;
@@ -19,12 +19,24 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation des prérequis `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;
 - vérification statique que l'installateur et le désinstalleur partagent le même mutex global par SID, que les opérations concurrentes s'arrêtent avant les modifications et que le verrou est libéré après le traitement ;
-- vérification statique du contrat de rollback transactionnel : les deux dossiers existants sont sauvegardés avant toute mutation, une erreur doit déclencher leur restauration et une restauration incomplète doit conserver et signaler la sauvegarde ; cette vérification n'exécute pas de copie ni de mise à niveau réelle ;
+- vérification statique du contrat de rollback transactionnel : les deux dossiers existants sont sauvegardés avant toute mutation, une erreur doit déclencher leur restauration et une restauration incomplète doit conserver et signaler la sauvegarde ;
+- vérification par exécution du système de fichiers du rollback et du succès d'une mise à niveau, du nettoyage d'une première installation échouée et du rejet d'une seconde installation concurrente ;
 - tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
 
-Le script `tests/Test-ProcessIdentity.ps1` extrait uniquement les fonctions de décision pures depuis l'AST PowerShell. Le script `tests/Test-StartupTask.ps1` extrait `Set-StartupTask` et remplace les appels au Planificateur et à `schtasks.exe` par des mocks. Les deux suites n'ouvrent aucune fenêtre, ne créent/suppriment aucune tâche réelle et n'appellent jamais `Kill()` sur un processus réel. `tests/Validate-Installer.ps1` analyse les scripts et vérifie leur contrat statique ; il n'exécute pas l'installation ou la désinstallation.
+Le script `tests/Test-ProcessIdentity.ps1` extrait uniquement les fonctions de décision pures depuis l'AST PowerShell. Le script `tests/Test-StartupTask.ps1` extrait `Set-StartupTask` et remplace les appels au Planificateur et à `schtasks.exe` par des mocks. Les deux suites n'ouvrent aucune fenêtre, ne créent/suppriment aucune tâche réelle et n'appellent jamais `Kill()` sur un processus réel. `tests/Validate-Installer.ps1` analyse les scripts et vérifie leur contrat statique ; il n'exécute pas l'installation ou la désinstallation. `tests/Test-InstallerTransaction.ps1` lance l'installateur réel du dépôt avec `SystemRoot`, `APPDATA` et `LOCALAPPDATA` redirigés vers des dossiers temporaires, et remplace seulement l'objet COM `WScript.Shell` par un faux objet qui écrit des fichiers de raccourcis factices.
 
-Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
+Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification, exercer le vrai COM Windows Script Host / Task Scheduler / UAC ou tester une fermeture de processus réelle.
+
+## Tests d'installation transactionnelle
+
+`tests/Test-InstallerTransaction.ps1` est appelé par `tests/Validate-Project.ps1` dans le même job Windows PowerShell 5.1 que les autres contrôles. Il exécute quatre scénarios avec de vrais fichiers et dossiers temporaires, mais sans écrire dans le profil Windows de l'utilisateur :
+
+- **Mise à niveau interrompue :** provoque une erreur à la première sauvegarde de raccourci, après la copie des fichiers du paquet, puis vérifie la restauration de l'ancien script, du README, d'un fichier non géré et du groupe du menu Démarrer.
+- **Première installation interrompue :** provoque la même erreur après création des destinations et vérifie que seuls les dossiers créés par l'appel sont retirés.
+- **Mise à niveau réussie :** vérifie que le script applicatif du paquet a été copié, que les fichiers non gérés sont conservés et que les deux raccourcis factices ont été écrits.
+- **Installation concurrente :** détient le mutex global du SID de test et vérifie qu'une seconde exécution s'arrête avant toute création de dossier ou de raccourci.
+
+Le test remplace uniquement l'activation COM de `WScript.Shell` par un objet factice ; les chemins Windows et profils sont redirigés vers l'arborescence temporaire du test. Aucun raccourci réel, objet COM Windows, tâche planifiée, élévation UAC ou installation sous le vrai `%LOCALAPPDATA%` n'est utilisé. Le cas de rollback lui-même incomplet reste contrôlé statiquement par `tests/Validate-Installer.ps1`, qui vérifie que la sauvegarde n'est pas effacée lorsque la restauration échoue.
 
 ## Essais fonctionnels Windows requis
 

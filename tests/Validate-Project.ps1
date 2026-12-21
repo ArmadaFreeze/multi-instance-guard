@@ -166,6 +166,19 @@ Assert-Check (
     $refreshBody.Contains('Update-SelectionActions')
 ) 'Sélection du processus conservée lorsque PID, chemin et heure de démarrage restent identiques'
 
+# Manual refresh feedback must distinguish a newly started worker from a rejected request.
+$refreshButtonStart = $mainContent.IndexOf("(Get-Control 'RefreshProcessesButton').Add_Click({",[System.StringComparison]::Ordinal)
+$refreshButtonEnd = $mainContent.IndexOf("(Get-Control 'ProtectSelectedProcessButton').Add_Click({",$refreshButtonStart,[System.StringComparison]::Ordinal)
+if (($refreshButtonStart -lt 0) -or ($refreshButtonEnd -le $refreshButtonStart)) {
+    throw 'The process refresh button handler could not be located.'
+}
+$refreshButtonBody = $mainContent.Substring($refreshButtonStart,$refreshButtonEnd-$refreshButtonStart)
+Assert-Check (
+    $refreshButtonBody.Contains('$previousTask = $script:ScanTask') -and
+    $refreshButtonBody.Contains('$null -eq $previousTask -and $null -ne $script:ScanTask') -and
+    $refreshButtonBody.Contains('aucune seconde actualisation n’a été lancée')
+) 'Retour de l’actualisation cohérent avec le démarrage effectif du worker'
+
 # UI feedback and accessibility regression guards.
 Assert-Check (
     $mainContent.Contains('x:Name="VersionText"') -and
@@ -215,6 +228,11 @@ Assert-Check (
     $mainContent.Contains('if ($script:DiscardScanResult) { return }') -and
     $mainContent.Contains('$script:ScanCancellation.Dispose()')
 ) 'Annulation et rejet des snapshots lors de la pause ou de l’arrêt'
+Assert-Check (
+    $mainContent.Contains('function Test-GuardProcessIdentity') -and
+    $mainContent.Contains('if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue)') -and
+    $mainContent.Contains('if (-not (Test-GuardProcessIdentity -Snapshot $Process -CurrentProcess $fresh -ExpectedPath $Path))')
+) 'Toute fermeture exige une identité complète et des horodatages lisibles'
 $pauseButtonStart = $mainContent.IndexOf("(Get-Control 'PauseResumeButton').Add_Click({",[System.StringComparison]::Ordinal)
 $pauseButtonEnd = $mainContent.IndexOf("(Get-Control 'OpenProtectionButton').Add_Click({",$pauseButtonStart,[System.StringComparison]::Ordinal)
 $pauseCheckStart = $mainContent.IndexOf('$script:PauseCheck.Add_Click({',[System.StringComparison]::Ordinal)
@@ -250,8 +268,25 @@ $startTimeFunctionAst = $functionAst.Find({
     ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
     ($node.Name -eq 'Get-ProcessStartTime')
 }, $false)
-Assert-Check (($null -ne $keeperFunctionAst) -and ($null -ne $startTimeFunctionAst)) 'Fonctions de sélection et d’horodatage extraites pour test unitaire'
+$processPathFunctionAst = $functionAst.Find({
+    param($node)
+    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+    ($node.Name -eq 'Get-ProcessPath')
+}, $false)
+$identityFunctionAst = $functionAst.Find({
+    param($node)
+    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+    ($node.Name -eq 'Test-GuardProcessIdentity')
+}, $false)
+Assert-Check (
+    ($null -ne $keeperFunctionAst) -and
+    ($null -ne $startTimeFunctionAst) -and
+    ($null -ne $processPathFunctionAst) -and
+    ($null -ne $identityFunctionAst)
+) 'Fonctions de keeper et de validation d’identité extraites pour tests unitaires'
+Invoke-Expression $processPathFunctionAst.Extent.Text
 Invoke-Expression $startTimeFunctionAst.Extent.Text
+Invoke-Expression $identityFunctionAst.Extent.Text
 Invoke-Expression $keeperFunctionAst.Extent.Text
 
 $sampleProcesses = @(
@@ -279,6 +314,78 @@ $lowestPid = Select-Keeper -Processes $sampleProcesses -KeeperTable @{} -Key 'lo
 Assert-Check ($lowestPid.Id -eq 7) 'Sélection linéaire du PID le plus faible lorsque l’option ancienneté est désactivée'
 $emptyKeeper = Select-Keeper -Processes @() -KeeperTable @{} -Key 'empty'
 Assert-Check ($null -eq $emptyKeeper) 'Absence de keeper pour un groupe vide'
+
+# Strict identity checks are exercised with detached objects only; these tests
+# never open, inspect or terminate a real operating-system process.
+$identityPath = 'C:\Apps\sample.exe'
+$identityStart = [datetime]'2026-03-10T12:30:00'
+$identitySnapshot = [pscustomobject]@{
+    Id = 42
+    Path = $identityPath
+    StartTime = $identityStart
+}
+$matchingCurrentProcess = [pscustomobject]@{
+    Id = 42
+    StartTime = $identityStart
+    MainModule = [pscustomobject]@{ FileName = $identityPath }
+}
+Assert-Check (
+    (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $matchingCurrentProcess -ExpectedPath $identityPath) -eq $true
+) 'Identité acceptée lorsque PID, chemin et heure concordent'
+
+$wrongPidProcess = [pscustomobject]@{
+    Id = 43
+    StartTime = $identityStart
+    MainModule = [pscustomobject]@{ FileName = $identityPath }
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongPidProcess -ExpectedPath $identityPath)
+) 'Identité refusée lorsque le PID diffère'
+
+$wrongPathProcess = [pscustomobject]@{
+    Id = 42
+    StartTime = $identityStart
+    MainModule = [pscustomobject]@{ FileName = 'C:\Apps\other.exe' }
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongPathProcess -ExpectedPath $identityPath)
+) 'Identité refusée lorsque le chemin diffère'
+
+$wrongStartProcess = [pscustomobject]@{
+    Id = 42
+    StartTime = $identityStart.AddSeconds(1)
+    MainModule = [pscustomobject]@{ FileName = $identityPath }
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongStartProcess -ExpectedPath $identityPath)
+) 'Identité refusée lorsque l’heure de démarrage diffère'
+
+$unknownSnapshot = [pscustomobject]@{
+    Id = 42
+    Path = $identityPath
+    StartTime = [datetime]::MaxValue
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $unknownSnapshot -CurrentProcess $matchingCurrentProcess -ExpectedPath $identityPath)
+) 'Fermeture refusée lorsque l’heure du snapshot est inconnue'
+
+$unknownCurrentProcess = [pscustomobject]@{
+    Id = 42
+    StartTime = [datetime]::MaxValue
+    MainModule = [pscustomobject]@{ FileName = $identityPath }
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $unknownCurrentProcess -ExpectedPath $identityPath)
+) 'Fermeture refusée lorsque l’heure actuelle est inconnue'
+
+$unreadablePathProcess = [pscustomobject]@{
+    Id = 42
+    StartTime = $identityStart
+    MainModule = [pscustomobject]@{ FileName = $null }
+}
+Assert-Check (
+    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $unreadablePathProcess -ExpectedPath $identityPath)
+) 'Fermeture refusée lorsque le chemin actuel est illisible'
 
 # Compile the embedded C# process reader with the .NET compiler available to
 # Windows PowerShell 5.1. This validates the actual worker source without
@@ -313,15 +420,14 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$identityCheckIndex = $stopBody.IndexOf('Test-GuardProcessIdentity', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($pathCheckIndex -gt $lookupIndex) -and
-    ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($identityCheckIndex -gt $lookupIndex) -and
+    ($killIndex -gt $identityCheckIndex) -and
+    $stopBody.Contains('if (-not (Test-GuardProcessIdentity')
+) 'Identité complète du processus requise avant Kill()'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

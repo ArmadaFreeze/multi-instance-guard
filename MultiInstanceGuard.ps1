@@ -566,6 +566,30 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
+function Test-GuardProcessIdentity {
+    param($Snapshot,$CurrentProcess,[string]$ExpectedPath)
+
+    if ($null -eq $Snapshot -or $null -eq $CurrentProcess) { return $false }
+    if ([int]$Snapshot.Id -ne [int]$CurrentProcess.Id) { return $false }
+
+    $snapshotPath = [string]$Snapshot.Path
+    $currentPath = Get-ProcessPath $CurrentProcess
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or
+        -not [string]::Equals($snapshotPath,$ExpectedPath,[StringComparison]::OrdinalIgnoreCase) -or
+        -not $currentPath -or
+        -not [string]::Equals($currentPath,$ExpectedPath,[StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    # Destructive actions fail closed: both timestamps must be readable and equal.
+    $expectedStart = Get-ProcessStartTime $Snapshot
+    $actualStart = Get-ProcessStartTime $CurrentProcess
+    if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+        return $false
+    }
+    return ($expectedStart -eq $actualStart)
+}
+
 function Stop-GuardDuplicate {
     param($Process,[string]$Path,[string]$Mode)
     $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
@@ -590,15 +614,8 @@ function Stop-GuardDuplicate {
     $fresh = $null
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
-        $freshPath = Get-ProcessPath $fresh
-        if (-not $freshPath -or -not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé." 'WARN'
-            return
-        }
-        $expectedStart = Get-ProcessStartTime $Process
-        $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+        if (-not (Test-GuardProcessIdentity -Snapshot $Process -CurrentProcess $fresh -ExpectedPath $Path)) {
+            Add-Log "Sécurité : PID $($Process.Id) ignoré car son identité complète n'a pas pu être confirmée." 'WARN'
             return
         }
         $fresh.Kill()
@@ -1491,7 +1508,15 @@ Update-SelectionActions
     Refresh-ExclusionList; Save-Configuration; Add-Log "Exclusion retirée : $([IO.Path]::GetFileName($path))"
 })
 (Get-Control 'RefreshProcessesButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Liste des processus actualisée.' } catch { Add-Log $_.Exception.Message 'ERROR' }
+    try {
+        $previousTask = $script:ScanTask
+        Invoke-GuardScan -Manual
+        if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+            Add-Log 'Actualisation de la liste des processus démarrée en arrière-plan.'
+        } else {
+            Add-Log 'Une analyse est déjà en cours ; aucune seconde actualisation n’a été lancée.' 'WARN'
+        }
+    } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ProtectSelectedProcessButton').Add_Click({
     if ($null -eq $script:ProcessGrid.SelectedItem) { return }

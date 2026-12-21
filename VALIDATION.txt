@@ -8,6 +8,8 @@ Optimisation du rendu et de l’explorateur :
 Optimisation du cycle d’analyse :
 - L’énumération, le regroupement des processus par chemin, le calcul du nombre d’instances et le tri des lignes sont réalisés dans une tâche .NET dédiée avec un thread long-running.
 - Le worker retourne uniquement des métadonnées détachées (PID, nom, chemin, heure de démarrage) et libère chaque handle Process avant de terminer.
+- Avant toute fermeture, le PID, le chemin complet et l'heure de démarrage doivent être accessibles et identiques ; toute identité incomplète ou divergente bloque l'action.
+- Des tests unitaires isolés couvrent les identités concordantes, les PID/chemins/horodatages divergents et les heures de démarrage inconnues.
 - L’application des règles, les confirmations, la journalisation et toute fermeture éventuelle restent sur le Dispatcher WPF ; le callback consomme les groupes déjà calculés.
 - Un DispatcherTimer séparé récupère les snapshots terminés sans bloquer la boucle d’interface ; le timer d’analyse conserve l’intervalle configuré.
 - En cas d’échec ou d’annulation du worker, l’état Busy et la référence de tâche sont réinitialisés.

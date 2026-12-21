@@ -159,7 +159,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- L'énumération des processus et la lecture des métadonnées sont exécutées sur une tâche .NET dédiée. Le regroupement, l'application des règles, les décisions de fermeture et les mises à jour WPF restent sur le Dispatcher afin de préserver la sérialisation des actions sensibles ; l'application d'un snapshot volumineux peut encore entraîner un travail UI ponctuel.
+- L'énumération des processus et la lecture des métadonnées sont exécutées sur une tâche .NET dédiée et annulable ; une mise en pause ou une fermeture rejette tout résultat en vol avant l'application des règles. Le regroupement, l'application des règles, les décisions de fermeture et les mises à jour WPF restent sur le Dispatcher afin de préserver la sérialisation des actions sensibles ; l'application d'un snapshot volumineux peut encore entraîner un travail UI ponctuel.
 
 ## 9. Données locales et fichiers
 
@@ -206,7 +206,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
 | T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
 | T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
-| T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
+| T-08 | Mettre en pause puis reprendre pendant et entre deux analyses. | Aucune nouvelle analyse périodique durant la pause ; tout snapshot déjà lancé est annulé ou rejeté avant toute décision de détection/fermeture ; reprise normale ensuite. | À exécuter sur Windows |
 | T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |
 | T-10 | Sauvegarder puis restaurer la configuration. | Les règles et paramètres sont restaurés après confirmation. | À exécuter sur Windows |
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |

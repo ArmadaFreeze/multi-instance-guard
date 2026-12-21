@@ -98,23 +98,25 @@ namespace MultiInstanceGuard.Threading
 
     public static class ProcessSnapshotReader
     {
-        public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId)
+        public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId, CancellationToken cancellationToken)
         {
             return Task.Factory.StartNew<ProcessSnapshotEntry[]>(
-                delegate { return Read(excludedProcessId); },
-                CancellationToken.None,
+                delegate { return Read(excludedProcessId, cancellationToken); },
+                cancellationToken,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
         }
 
-        private static ProcessSnapshotEntry[] Read(int excludedProcessId)
+        private static ProcessSnapshotEntry[] Read(int excludedProcessId, CancellationToken cancellationToken)
         {
             var entries = new List<ProcessSnapshotEntry>();
+            cancellationToken.ThrowIfCancellationRequested();
             Process[] processes = Process.GetProcesses();
             try
             {
                 foreach (Process process in processes)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
                         if (process.Id == excludedProcessId)
@@ -183,6 +185,8 @@ $script:NotificationsEnabled = $true
 $script:SoundEnabled = $true
 $script:Busy = $false
 $script:ScanTask = $null
+$script:ScanCancellation = $null
+$script:DiscardScanResult = $false
 $script:ScanManual = $false
 $script:ScanCompletionTimer = $null
 $script:ExitRequested = $false
@@ -657,11 +661,25 @@ function Refresh-ProcessGrid {
     Update-SelectionActions
 }
 
+function Cancel-GuardScan {
+    param([string]$Reason = 'Surveillance mise en pause.')
+
+    if ($null -eq $script:ScanTask) { return }
+    $script:DiscardScanResult = $true
+    if ($null -ne $script:ScanCancellation) {
+        try { $script:ScanCancellation.Cancel() } catch { }
+    }
+    if ($null -ne $script:FooterStatus) { $script:FooterStatus.Text = $Reason }
+}
+
 function Complete-GuardScan {
     $scanTask = $script:ScanTask
     if ($null -eq $scanTask -or -not $scanTask.IsCompleted) { return }
 
     try {
+        # A pause or shutdown discards even a task that finished just before
+        # cancellation; stale results must never trigger automatic enforcement.
+        if ($script:DiscardScanResult) { return }
         if ($scanTask.IsCanceled) { throw 'L’analyse des processus a été annulée.' }
         if ($scanTask.IsFaulted) { throw $scanTask.Exception.GetBaseException() }
 
@@ -743,6 +761,11 @@ function Complete-GuardScan {
         if ($script:ScanManual) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
     } finally {
         $script:ScanTask = $null
+        if ($null -ne $script:ScanCancellation) {
+            try { $script:ScanCancellation.Dispose() } catch { }
+            $script:ScanCancellation = $null
+        }
+        $script:DiscardScanResult = $false
         $script:ScanManual = $false
         $script:Busy = $false
     }
@@ -754,8 +777,11 @@ function Invoke-GuardScan {
 
     $script:Busy = $true
     $script:ScanManual = [bool]$Manual
+    $script:DiscardScanResult = $false
+    $cancellation = New-Object System.Threading.CancellationTokenSource
+    $script:ScanCancellation = $cancellation
     try {
-        $script:ScanTask = [MultiInstanceGuard.Threading.ProcessSnapshotReader]::Start([int]$PID)
+        $script:ScanTask = [MultiInstanceGuard.Threading.ProcessSnapshotReader]::Start([int]$PID,$cancellation.Token)
         if ($null -ne $script:FooterStatus) {
             if ($Manual) { $script:FooterStatus.Text = 'Analyse manuelle en arrière-plan…' }
             else { $script:FooterStatus.Text = 'Analyse des processus en arrière-plan…' }
@@ -764,6 +790,8 @@ function Invoke-GuardScan {
         $script:Busy = $false
         $script:ScanManual = $false
         $script:ScanTask = $null
+        $script:ScanCancellation = $null
+        try { $cancellation.Dispose() } catch { }
         throw
     }
 }
@@ -795,6 +823,7 @@ function Show-MainWindow {
 
 function Exit-Guard {
     $script:ExitRequested = $true
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
     if ($null -ne $script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($null -ne $script:NotifyIcon) {
@@ -1435,7 +1464,12 @@ Update-SelectionActions
     $script:PauseCheck.IsChecked = $script:MonitoringPaused
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
-    if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
+    if ($script:MonitoringPaused) {
+        Cancel-GuardScan
+        $statusMessage = 'Surveillance mise en pause.'
+    } else {
+        $statusMessage = 'Surveillance reprise.'
+    }
     Add-Log $statusMessage
 })
 (Get-Control 'OpenProtectionButton').Add_Click({ (Get-Control 'MainTabs').SelectedIndex = 1 })
@@ -1485,7 +1519,12 @@ $script:PauseCheck.Add_Click({
     $script:MonitoringPaused = [bool]$script:PauseCheck.IsChecked
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
-    if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
+    if ($script:MonitoringPaused) {
+        Cancel-GuardScan
+        $statusMessage = 'Surveillance mise en pause.'
+    } else {
+        $statusMessage = 'Surveillance reprise.'
+    }
     Add-Log $statusMessage
 })
 
@@ -1521,6 +1560,7 @@ $menuPause.Add_Click({
         Save-Configuration
         Refresh-Dashboard
         if ($script:MonitoringPaused) {
+            Cancel-GuardScan
             $statusMessage = 'Surveillance mise en pause depuis la zone de notification.'
         } else {
             $statusMessage = 'Surveillance reprise depuis la zone de notification.'
@@ -1661,6 +1701,8 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
         $script:EnforceCheck.IsChecked = $script:EnforcementEnabled
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
+        $menuPause.Checked = $script:MonitoringPaused
+        if ($script:MonitoringPaused) { Cancel-GuardScan }
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
@@ -1748,11 +1790,13 @@ $script:Window.Add_Closing({
         }
         try { Save-Configuration } catch { }
     }
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($script:Timer) { $script:Timer.Stop() }
     if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
 })
 $script:Window.Add_Closed({
     param($sender,$eventArgs)
+    Cancel-GuardScan -Reason 'Arrêt de l’application…'
     if ($script:Timer) { $script:Timer.Stop() }
     if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($script:NotifyIcon) {

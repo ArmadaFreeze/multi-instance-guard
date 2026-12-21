@@ -27,7 +27,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Mode global facultatif pour détecter les instances multiples d'un même chemin EXE.
 - Comparaison des chemins sans distinction de casse.
 - Conservation de préférence de l'instance la plus ancienne.
-- Pause, reprise et analyse manuelle.
+- Pause, reprise et analyse manuelle ; une mise en pause annule également tout snapshot en cours afin qu’il ne déclenche pas de détection ou de fermeture après la demande de pause.
 - Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
 
 ### Explorateur de processus

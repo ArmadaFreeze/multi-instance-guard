@@ -93,10 +93,11 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 
 # Asynchronous process-enumeration regression guards.
 Assert-Check (
-    $mainContent.Contains('public static Task<ProcessSnapshotEntry[]> Start') -and
+    $mainContent.Contains('public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId, CancellationToken cancellationToken)') -and
     $mainContent.Contains('TaskCreationOptions.LongRunning') -and
+    $mainContent.Contains('cancellationToken.ThrowIfCancellationRequested()') -and
     $mainContent.Contains('Process.GetProcesses()')
-) 'Énumération des processus effectuée par une tâche .NET dédiée'
+) 'Énumération des processus effectuée par une tâche .NET dédiée et annulable'
 Assert-Check (
     $mainContent.Contains('function Complete-GuardScan') -and
     $mainContent.Contains('$scanTask.Result') -and
@@ -168,6 +169,33 @@ Assert-Check (
     $trayScanBody.Contains('$previousTask = $script:ScanTask') -and
     $trayScanBody.Contains('$null -eq $previousTask -and $null -ne $script:ScanTask')
 ) 'Retour du menu de notification cohérent avec le démarrage effectif du scan'
+
+# A pause or shutdown must cancel a running worker and reject its snapshot before
+# any detection or enforcement can be applied.
+Assert-Check (
+    $mainContent.Contains('function Cancel-GuardScan') -and
+    $mainContent.Contains('$script:ScanCancellation.Cancel()') -and
+    $mainContent.Contains('if ($script:DiscardScanResult) { return }') -and
+    $mainContent.Contains('$script:ScanCancellation.Dispose()')
+) 'Annulation et rejet des snapshots lors de la pause ou de l’arrêt'
+$pauseButtonStart = $mainContent.IndexOf("(Get-Control 'PauseResumeButton').Add_Click({",[System.StringComparison]::Ordinal)
+$pauseButtonEnd = $mainContent.IndexOf("(Get-Control 'OpenProtectionButton').Add_Click({",$pauseButtonStart,[System.StringComparison]::Ordinal)
+$pauseCheckStart = $mainContent.IndexOf('$script:PauseCheck.Add_Click({',[System.StringComparison]::Ordinal)
+$pauseCheckEnd = $mainContent.IndexOf('# Tray menu mirrors',$pauseCheckStart,[System.StringComparison]::Ordinal)
+$trayPauseStart = $mainContent.IndexOf('$menuPause.Add_Click({',$pauseCheckEnd,[System.StringComparison]::Ordinal)
+$trayPauseEnd = $mainContent.IndexOf('$menuGlobal.Add_Click({',$trayPauseStart,[System.StringComparison]::Ordinal)
+Assert-Check (
+    $pauseButtonStart -ge 0 -and $pauseButtonEnd -gt $pauseButtonStart -and
+    $pauseCheckStart -ge 0 -and $pauseCheckEnd -gt $pauseCheckStart -and
+    $trayPauseStart -ge 0 -and $trayPauseEnd -gt $trayPauseStart -and
+    $mainContent.Substring($pauseButtonStart,$pauseButtonEnd-$pauseButtonStart).Contains('Cancel-GuardScan') -and
+    $mainContent.Substring($pauseCheckStart,$pauseCheckEnd-$pauseCheckStart).Contains('Cancel-GuardScan') -and
+    $mainContent.Substring($trayPauseStart,$trayPauseEnd-$trayPauseStart).Contains('Cancel-GuardScan')
+) 'Les trois commandes pause annulent le scan en cours'
+Assert-Check (
+    $mainContent.Contains('$menuPause.Checked = $script:MonitoringPaused') -and
+    $mainContent.Contains('if ($script:MonitoringPaused) { Cancel-GuardScan }')
+) 'Restauration de configuration synchronise le menu et annule une analyse si nécessaire'
 
 # Compile the embedded C# process reader with the .NET compiler available to
 # Windows PowerShell 5.1. This validates the actual worker source without

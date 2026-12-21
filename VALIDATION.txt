@@ -11,6 +11,8 @@ Optimisation du cycle d’analyse :
 - Le regroupement, l’application des règles, les confirmations, la journalisation et toute fermeture éventuelle restent sur le Dispatcher WPF.
 - Un DispatcherTimer séparé récupère les snapshots terminés sans bloquer la boucle d’interface ; le timer d’analyse conserve l’intervalle configuré.
 - En cas d’échec ou d’annulation du worker, l’état Busy et la référence de tâche sont réinitialisés.
+- Une mise en pause ou une fermeture annule le token du worker et rejette le snapshot même si la tâche s'est terminée juste avant l'annulation ; aucun résultat obsolète ne peut déclencher une fermeture après la pause.
+- Les commandes pause de la barre d’action, de la case à cocher et du menu de notification appliquent toutes cette règle ; la restauration de configuration resynchronise également l’état du menu.
 
 Améliorations UI/UX et accessibilité :
 - Le badge de version est relié à la constante applicative et affiche la version complète.

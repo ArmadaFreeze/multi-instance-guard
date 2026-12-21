@@ -29,11 +29,11 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 - `tests/Test-NativeProcessHandle.ps1` : 15 assertions d'intégration Windows. Le test extrait et compile les deux helpers C# de production (`NativeProcessSafety` et `ScanStopCallback`), vérifie que le callback `BeginStop` expose un délégué CLR `AsyncCallback`, puis contrôle les droits minimaux et l'identité PID/chemin/heure des handles cible et keeper. Un processus PowerShell enfant contrôlé sort naturellement ; le même handle keeper doit passer de l'état actif à l'état signalé. Aucun `TerminateProcess` n'est appelé ; tous les handles sont libérés dans `finally`.
 - `tests/Test-ExitLifecycle.ps1` : 8 contrôles du cycle d'arrêt (admission/refus d'un nouveau scan, exécution ou rejet d'un délégué différé selon l'état de sortie, et vérification que le gestionnaire WPF `Closing` marque la sortie avant l'arrêt des timers lorsqu'une vraie fermeture est demandée).
 - `tests/Test-TrayGesture.ps1` : 8 cas non destructifs pour l'indépendance du clic gauche simple et du double-clic ; les clics droits ne déclenchent jamais la restauration.
-- `tests/Test-StartupTask.ps1` : 8 cas de transitions simulées de la tâche de démarrage ; le wrapper `Invoke-Schtasks` est remplacé par un faux résultat et aucune tâche réelle n'est manipulée.
+- `tests/Test-StartupTask.ps1` : 9 cas de transitions simulées de la tâche de démarrage ; le wrapper `Invoke-Schtasks` est remplacé par un faux résultat, et un test dédié remplace `SystemRoot` par un faux répertoire contenant un faux `schtasks.exe` pour vérifier que le chemin obtenu reste celui de l'API système. Aucune tâche réelle n'est manipulée.
 - `tests/Validate-Installer.ps1` : vérification statique des contrats d'installation/désinstallation et des empreintes des scripts concernés.
 - `tests/Test-InstallerTransaction.ps1` : quatre scénarios de déploiement sur des répertoires temporaires.
 
-Les **76 cas unitaires simulés** ci-dessus restent distincts des **15 assertions d'intégration natives** : ces dernières compilent les deux helpers C# et appellent les API Windows sur le processus PowerShell de test et sur un processus enfant contrôlé qui sort naturellement ; aucun processus n'est terminé par l'API native. Elles sont exécutées par `Validate-Project.ps1` sur le runner Windows 2022.
+Les **77 cas unitaires simulés** ci-dessus restent distincts des **15 assertions d'intégration natives** : ces dernières compilent les deux helpers C# et appellent les API Windows sur le processus PowerShell de test et sur un processus enfant contrôlé qui sort naturellement ; aucun processus n'est terminé par l'API native. Elles sont exécutées par `Validate-Project.ps1` sur le runner Windows 2022.
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
 - cohérence de la constante `AppVersion` avec le bandeau WPF et les deux métadonnées de version PS2EXE ;
@@ -46,6 +46,7 @@ Les **76 cas unitaires simulés** ci-dessus restent distincts des **15 assertion
 - vérification des deux préférences indépendantes et de leur synchronisation au chargement, à l'enregistrement et après restauration JSON ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources ;
 - vérification de l'état réel de la tâche de démarrage, de la remontée des erreurs de suppression et de la restauration de la case UI en cas d'échec ;
+- vérification que les chemins de `schtasks.exe` et du PowerShell ciblé par le raccourci installateur proviennent de `[System.Environment]::SystemDirectory`, indépendamment de `SystemRoot` hérité et de `PATH` ;
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que le handle cible demande PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE, que le PID, le chemin, l'heure locale et IsProcessCritical sont lus sur ce handle et que TerminateProcess réutilise le même handle ;

@@ -649,25 +649,30 @@ Assert-Check (
 # Verify the scan-time identity is carried into both enforcement paths.
 $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')
 $stopIdentityRead = $stopBody.Contains('$expectedStart = Get-ProcessStartTime $Process')
-$globalStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''GLOBAL'' -KeeperProcess $keeperProcess')
-$ruleStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''RÈGLE'' -KeeperProcess $keeperProcess')
-$keeperNullGuardIndex = $stopBody.IndexOf('if ($null -eq $KeeperProcess)', [System.StringComparison]::Ordinal)
-$keeperFirstExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', [System.StringComparison]::Ordinal)
-$keeperSecondExitCheck = -1
-if ($keeperFirstExitCheck -ge 0) {
-    $keeperSecondExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', $keeperFirstExitCheck + 1, [System.StringComparison]::Ordinal)
-}
-$keeperTerminateIndex = $stopBody.IndexOf('TerminateProcessOnHandle', [System.StringComparison]::Ordinal)
+$globalStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''GLOBAL'' -KeeperHandle $keeperHandle')
+$ruleStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''RÈGLE'' -KeeperHandle $keeperHandle')
+$keeperNullGuardIndex = $stopBody.IndexOf('if ($KeeperHandle -eq [IntPtr]::Zero)', [System.StringComparison]::Ordinal)
+$keeperFirstRunningCheck = $stopBody.IndexOf('Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle', [System.StringComparison]::Ordinal)
+$targetOpenIndex = $stopBody.IndexOf('OpenProcessForTermination', [System.StringComparison]::Ordinal)
+$targetIdentityIndex = $stopBody.IndexOf('TryGetProcessIdentity', [System.StringComparison]::Ordinal)
+$targetCriticalIndex = $stopBody.IndexOf('Test-WindowsCriticalProcess -ProcessHandle $targetHandle', [System.StringComparison]::Ordinal)
+$keeperSecondRunningCheck = $stopBody.IndexOf('Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle', $keeperFirstRunningCheck + 1, [System.StringComparison]::Ordinal)
+$targetTerminateIndex = $stopBody.IndexOf('TerminateProcessOnHandle', [System.StringComparison]::Ordinal)
+$targetCloseIndex = $stopBody.IndexOf('CloseProcessHandle($targetHandle)', [System.StringComparison]::Ordinal)
 $keeperHandleValidated = (
-    $stopBody.Contains('[System.Diagnostics.Process]$KeeperProcess') -and
+    $stopBody.Contains('[IntPtr]$KeeperHandle') -and
     ($keeperNullGuardIndex -ge 0) -and
-    ($keeperFirstExitCheck -gt $keeperNullGuardIndex) -and
-    ($keeperSecondExitCheck -gt $keeperFirstExitCheck) -and
-    ($keeperTerminateIndex -gt $keeperSecondExitCheck)
+    ($keeperFirstRunningCheck -gt $keeperNullGuardIndex) -and
+    ($targetOpenIndex -gt $keeperFirstRunningCheck) -and
+    ($targetIdentityIndex -gt $targetOpenIndex) -and
+    ($targetCriticalIndex -gt $targetIdentityIndex) -and
+    ($keeperSecondRunningCheck -gt $targetCriticalIndex) -and
+    ($targetTerminateIndex -gt $keeperSecondRunningCheck) -and
+    ($targetCloseIndex -gt $targetTerminateIndex)
 )
 $keeperVerificationFailedSkips = ([regex]::Matches($completionBody,[regex]::Escape('-not $keeperVerificationFailed'))).Count
-$keeperHandleDisposals = ([regex]::Matches($completionBody,[regex]::Escape('try { $keeperProcess.Dispose() } catch { }'))).Count
-$verifiedKeeperStart = $mainContent.IndexOf('function Get-VerifiedKeeperProcess {', [System.StringComparison]::Ordinal)
+$keeperHandleDisposals = ([regex]::Matches($completionBody,[regex]::Escape('CloseProcessHandle($keeperHandle)'))).Count
+$verifiedKeeperStart = $mainContent.IndexOf('function Get-VerifiedKeeperHandle {', [System.StringComparison]::Ordinal)
 $verifiedKeeperEnd = -1
 $verifiedKeeperBody = ''
 if ($verifiedKeeperStart -ge 0) {
@@ -676,7 +681,7 @@ if ($verifiedKeeperStart -ge 0) {
         $verifiedKeeperBody = $mainContent.Substring($verifiedKeeperStart,$verifiedKeeperEnd-$verifiedKeeperStart)
     }
 }
-$verifiedKeeperCalls = ([regex]::Matches($completionBody,[regex]::Escape('Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path'))).Count
+$verifiedKeeperCalls = ([regex]::Matches($completionBody,[regex]::Escape('Get-VerifiedKeeperHandle -Keeper $keeper -ExpectedPath $path'))).Count
 Assert-Check (
     $scanIdentityCaptured -and
     $stopIdentityRead -and
@@ -684,15 +689,15 @@ Assert-Check (
     $ruleStopCall -and
     $keeperHandleValidated -and
     $verifiedKeeperCalls -eq 2 -and
-    $verifiedKeeperBody.Contains('GetProcessById([int]$Keeper.Id)') -and
+    $verifiedKeeperBody.Contains('OpenProcessForVerification') -and
+    $verifiedKeeperBody.Contains('TryGetProcessIdentity') -and
     $verifiedKeeperBody.Contains('Test-KeeperProcessIdentity') -and
-    $verifiedKeeperBody.Contains('Get-ProcessPath $keeperProcess') -and
-    $verifiedKeeperBody.Contains('Get-ProcessStartTime $keeperProcess') -and
-    $verifiedKeeperBody.Contains('$keeperProcess.HasExited') -and
+    $verifiedKeeperBody.Contains('Test-NativeProcessHandleRunning') -and
+    $verifiedKeeperBody.Contains('CloseProcessHandle($keeperHandle)') -and
+    $verifiedKeeperBody.Contains('$verifiedHandle = $keeperHandle') -and
     $keeperVerificationFailedSkips -eq 2 -and
     $keeperHandleDisposals -eq 2
-) 'Heure de démarrage capturée au scan et keeper vivant revalidé avant les deux chemins de fermeture'
-
+) 'Identité vérifiée sur le handle natif, keeper épinglé et revérifié avant les deux chemins de terminaison'
 
 $keeperStart = $mainContent.IndexOf('function Select-Keeper {', [System.StringComparison]::Ordinal)
 $keeperEnd = $mainContent.IndexOf('function Refresh-Dashboard {', $keeperStart, [System.StringComparison]::Ordinal)
@@ -865,9 +870,9 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
     $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
     $nativeProcessHandleTestContent.Contains('$verificationHandle -ne [IntPtr]::Zero') -and
-    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 7') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 9') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille sept assertions sans terminer de processus'
+) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille neuf assertions sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

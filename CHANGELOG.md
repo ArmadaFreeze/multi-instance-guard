@@ -20,8 +20,9 @@
 - Un compteur d'état invalide tout résultat de scan automatique si une pause puis une reprise survient avant sa finalisation ; les scans manuels restent explicitement séparés.
 - Une analyse manuelle depuis le menu de notification ne lève pas la pause de la surveillance automatique.
 - La restauration d'une configuration synchronise l'intervalle réel du timer, les états du menu de notification et la tâche planifiée de démarrage Windows.
-- L'état de la tâche de démarrage est inspecté via l'API du Planificateur ; la suppression contrôle son code retour et confirme l'absence de la tâche avant d'enregistrer « désactivé ».
+- L'état de la tâche de démarrage est inspecté via l'API du Planificateur ; la suppression par `Unregister-ScheduledTask` propage les erreurs et confirme l'absence avant d'enregistrer « désactivé ».
 - En cas d'échec d'application, les paramètres et la case UI sont réconciliés avec l'état réel vérifié de la tâche, ou conservent la dernière valeur connue si l'inspection échoue.
+- Le désinstallateur retire et vérifie la tâche planifiée avant d'effacer les fichiers ; un échec d'inspection ou de suppression interrompt la désinstallation pour éviter une tâche orpheline.
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation

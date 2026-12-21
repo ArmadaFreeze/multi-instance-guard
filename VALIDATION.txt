@@ -44,6 +44,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - le maintien de la pause automatique lors d'une demande de scan manuel depuis la zone de notification ;
 - la synchronisation du timer et du menu de notification lors de la restauration de configuration ;
 - l'inspection de la tâche de démarrage via l'API Task Scheduler, la suppression par Unregister-ScheduledTask avec propagation des erreurs et la vérification d'absence avant d'enregistrer l'état désactivé ;
+- le désinstallateur retire et confirme l'absence de la tâche planifiée avant l'effacement du menu Démarrer et du dossier installé ;
 - la réconciliation de l'état de démarrage et de la case UI après échec d'application, avec conservation de la dernière valeur connue si l'inspection elle-même échoue ;
 - la désactivation du démarrage n'ignore pas un échec du planificateur : une tâche absente est un succès idempotent, mais un refus d'accès ou une erreur du service est propagé ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.

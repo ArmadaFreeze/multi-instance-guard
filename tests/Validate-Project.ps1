@@ -265,6 +265,31 @@ Assert-Check (
     $mainContent.Contains('function Get-ApplicationFilePath')
 ) 'Chemin de l’EXE applicatif protégé dans l’inventaire et avant fermeture'
 
+# The uninstaller must remove and verify the startup task before deleting installed files.
+$uninstallerPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.ps1'
+Assert-Check (Test-Path -LiteralPath $uninstallerPath -PathType Leaf) 'Désinstallateur présent'
+$uninstallerContent = [System.IO.File]::ReadAllText($uninstallerPath)
+$uninstallQueryStart = $uninstallerContent.IndexOf('function Test-StartupTaskExists {', [System.StringComparison]::Ordinal)
+$uninstallTaskRead = $uninstallerContent.IndexOf('$taskExists = Test-StartupTaskExists', [System.StringComparison]::Ordinal)
+$uninstallTaskGuard = $uninstallerContent.IndexOf('if ($taskExists)', [System.StringComparison]::Ordinal)
+$uninstallCmdlet = $uninstallerContent.IndexOf('Unregister-ScheduledTask -TaskName $task -TaskPath', [System.StringComparison]::Ordinal)
+$uninstallPostCheck = $uninstallerContent.IndexOf('if (Test-StartupTaskExists)', $uninstallCmdlet, [System.StringComparison]::Ordinal)
+$uninstallStartMenuDelete = $uninstallerContent.IndexOf('Remove-Item -LiteralPath $startMenu', [System.StringComparison]::Ordinal)
+$uninstallFilesDelete = $uninstallerContent.IndexOf('Remove-Item -LiteralPath $installDir', [System.StringComparison]::Ordinal)
+Assert-Check (
+    ($uninstallQueryStart -ge 0) -and
+    ($uninstallTaskRead -gt $uninstallQueryStart) -and
+    ($uninstallTaskGuard -gt $uninstallTaskRead) -and
+    ($uninstallCmdlet -gt $uninstallTaskGuard) -and
+    ($uninstallPostCheck -gt $uninstallCmdlet) -and
+    ($uninstallStartMenuDelete -gt $uninstallPostCheck) -and
+    ($uninstallFilesDelete -gt $uninstallStartMenuDelete) -and
+    $uninstallerContent.Contains("New-Object -ComObject 'Schedule.Service'") -and
+    $uninstallerContent.Contains('Import-Module ScheduledTasks -ErrorAction Stop') -and
+    $uninstallerContent.Contains('-Confirm:$false -ErrorAction Stop') -and
+    -not $uninstallerContent.Contains('schtasks.exe /Delete')
+) 'Désinstallation bloquée si la tâche ne peut pas être supprimée et vérifiée absente'
+
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (
     $mainContent.Contains('function Queue-UiAction') -and

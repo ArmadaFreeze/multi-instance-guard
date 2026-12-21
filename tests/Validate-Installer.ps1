@@ -45,6 +45,14 @@ $rollbackStart = $installer.IndexOf('$installFailure = $_',[System.StringCompari
 $rollbackStartMenu = $installer.IndexOf('if ($hadExistingStartMenu)', $rollbackStart,[System.StringComparison]::Ordinal)
 $rollbackInstallDir = $installer.IndexOf('if ($hadExistingInstallDir)', $rollbackStartMenu,[System.StringComparison]::Ordinal)
 $backupRetained = $installer.IndexOf('The backup was retained at:',[System.StringComparison]::Ordinal)
+$mutexCreation = $installer.IndexOf('[System.Threading.Mutex]::new($false, $installerMutexName)',[System.StringComparison]::Ordinal)
+$mutexAcquire = $installer.IndexOf('$installerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
+$mutexBusyFailure = $installer.IndexOf('Another MultiInstance Guard installation or upgrade is already running.',[System.StringComparison]::Ordinal)
+$existingInstallCheck = $installer.IndexOf('$hadExistingInstallDir = Test-Path',[System.StringComparison]::Ordinal)
+$mutexRelease = $installer.IndexOf('$installerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
+$mutexDispose = $installer.IndexOf('$installerMutex.Dispose()',[System.StringComparison]::Ordinal)
+$installerAbandonedCatch = $installer.IndexOf('catch [System.Threading.AbandonedMutexException]',[System.StringComparison]::Ordinal)
+$installerAbandonedAbort = $installer.IndexOf('Installation aborted because the previous installer left an abandoned lock.',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -92,20 +100,37 @@ Assert-Contract (
     $installer.Contains('The backup was retained at: {2}') -and
     $installer.Contains('Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop')
 ) 'Installer validates prerequisites, backs up existing folders, restores them on upgrade failure, and cleans up first-install folders'
+
+Assert-Contract (
+    $installer.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
+    $installer.Contains('Global\MultiInstanceGuardInstaller-') -and
+    $installer.Contains('catch [System.Threading.AbandonedMutexException]') -and
+    $mutexCreation -ge 0 -and
+    $mutexAcquire -gt $mutexCreation -and
+    $mutexBusyFailure -gt $mutexAcquire -and
+    $installerAbandonedCatch -gt $mutexAcquire -and
+    $installerAbandonedAbort -gt $installerAbandonedCatch -and
+    $installerAbandonedAbort -lt $existingInstallCheck -and
+    $existingInstallCheck -gt $mutexBusyFailure -and
+    $mutexRelease -gt $rollbackStart -and
+    $mutexDispose -gt $mutexRelease
+) 'Concurrent installation attempts for one Windows user are serialized before destination checks and the mutex is released'
+
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'
 $elevationStart = $uninstaller.IndexOf('Start-Process -FilePath $taskExe',[System.StringComparison]::Ordinal)
-$uacFailureExit = $uninstaller.IndexOf('exit 1',$elevationStart,[System.StringComparison]::Ordinal)
+$uacFailureThrow = $uninstaller.IndexOf("throw 'Uninstallation cancelled because scheduled-task removal was not authorized.'",$elevationStart,[System.StringComparison]::Ordinal)
 $startMenuRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $startMenu',[System.StringComparison]::Ordinal)
 $installFolderRemoval = $uninstaller.IndexOf('Remove-Item -LiteralPath $installDir',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $elevationStart -ge 0 -and
-    $uacFailureExit -gt $elevationStart -and
-    $startMenuRemoval -gt $uacFailureExit -and
+    $uacFailureThrow -gt $elevationStart -and
+    $startMenuRemoval -gt $uacFailureThrow -and
     $installFolderRemoval -gt $startMenuRemoval
 ) 'UAC cancellation exits before either profile-specific folder is deleted'
 Assert-Contract (
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
     $uninstaller.Contains('$appDataRoot = [string]$env:APPDATA') -and
     $uninstaller.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
     $uninstaller.Contains('$startMenu = Join-Path $appDataRoot') -and
@@ -178,11 +203,35 @@ Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\Mu
 Assert-Contract ($uninstaller.Contains('Programs\MultiInstanceGuard') -and $uninstaller.Contains('Remove-Item -LiteralPath $installDir')) 'The current-user application folder is removed'
 $moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
 Assert-Contract (
-    $leaveInstallDir -gt $uacFailureExit -and
+    $leaveInstallDir -gt $uacFailureThrow -and
     $moveProcessWorkingDirectory -gt $leaveInstallDir -and
     $startMenuRemoval -gt $moveProcessWorkingDirectory -and
     $installFolderRemoval -gt $moveProcessWorkingDirectory
 ) 'The uninstaller leaves its installed working directory before removing profile folders'
+
+
+$uninstallerMutexCreation = $uninstaller.IndexOf('[System.Threading.Mutex]::new($false, $uninstallerMutexName)',[System.StringComparison]::Ordinal)
+$uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
+$uninstallerMutexBusy = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
+$uninstallerAbandoned = $uninstaller.IndexOf('catch [System.Threading.AbandonedMutexException]',[System.StringComparison]::Ordinal)
+$uninstallerAbandonedAbort = $uninstaller.IndexOf('Uninstallation aborted because the previous operation left an abandoned lock.',[System.StringComparison]::Ordinal)
+$uninstallerTaskCheck = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists',[System.StringComparison]::Ordinal)
+$uninstallerMutexRelease = $uninstaller.IndexOf('$uninstallerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
+$uninstallerMutexDispose = $uninstaller.IndexOf('$uninstallerMutex.Dispose()',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $uninstaller.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
+    $uninstaller.Contains('Global\MultiInstanceGuardInstaller-') -and
+    $uninstallerMutexCreation -ge 0 -and
+    $uninstallerMutexAcquire -gt $uninstallerMutexCreation -and
+    $uninstallerMutexBusy -gt $uninstallerMutexAcquire -and
+    $uninstallerAbandoned -gt $uninstallerMutexAcquire -and
+    $uninstallerAbandonedAbort -gt $uninstallerAbandoned -and
+    $uninstallerAbandonedAbort -lt $uninstallerTaskCheck -and
+    $uninstallerTaskCheck -gt $uninstallerMutexBusy -and
+    $uninstallerMutexRelease -gt $installFolderRemoval -and
+    $uninstallerMutexDispose -gt $uninstallerMutexRelease -and
+    -not $uninstaller.Contains('exit 1')
+) 'Installer and uninstaller share a per-user mutex; abandoned locks fail closed and the uninstaller releases its mutex after file removal'
 
 Assert-Contract ($uninstaller.Contains('%APPDATA%\MultiInstanceGuard') -and $uninstaller -notmatch 'Remove-Item\s+.*\$env:APPDATA') 'User settings and activity logs are preserved'
 

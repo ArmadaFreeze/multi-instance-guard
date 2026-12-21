@@ -833,6 +833,23 @@ Assert-Check (
 ) 'La suite verrouille les 40 cas attendus selon la répartition 9/20/4/7'
 & $processIdentityTestPath
 
+# Compile the production C# helper and exercise native queries against this
+# test process only. The smoke test never calls TerminateProcess.
+$nativeProcessHandleTestPath = Join-Path $PSScriptRoot 'Test-NativeProcessHandle.ps1'
+if (-not (Test-Path -LiteralPath $nativeProcessHandleTestPath -PathType Leaf)) {
+    throw 'tests/Test-NativeProcessHandle.ps1 was not found.'
+}
+$nativeProcessHandleTestContent = [System.IO.File]::ReadAllText($nativeProcessHandleTestPath)
+Assert-Check (
+    $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $nativeSourceMatch.Groups') -and
+    $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and
+    $nativeProcessHandleTestContent.Contains('TryGetProcessIdentity(') -and
+    $nativeProcessHandleTestContent.Contains('IsProcessCritical(') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 5') -and
+    -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
+) 'La suite native compile le C# de production et verrouille cinq assertions non destructives sans terminer de processus'
+& $nativeProcessHandleTestPath
+
 # Verify that global exclusions do not suppress individually configured rules.
 $globalExclusionTestPath = Join-Path $PSScriptRoot 'Test-GlobalExclusions.ps1'
 if (-not (Test-Path -LiteralPath $globalExclusionTestPath -PathType Leaf)) {

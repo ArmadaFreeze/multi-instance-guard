@@ -40,7 +40,7 @@ Les **76 cas unitaires simulés** ci-dessus restent distincts des **14 assertion
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée sur le handle natif à droits minimaux avant TerminateProcess(), keeper vivant revalidé avant les deux parcours de fermeture ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée sur le handle cible à droits minimaux avant TerminateProcess(), et keeper épinglé par un handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE dont l'état est relu avant chaque fermeture ;
 - vérification que `MouseClick` démarre un délai égal à `SystemInformation.DoubleClickTime` au lieu de restaurer immédiatement ;
 - vérification que `MouseDoubleClick` annule le clic simple en attente, ne restaure qu'à gauche et passe par le Dispatcher WPF ;
 - vérification des deux préférences indépendantes et de leur synchronisation au chargement, à l'enregistrement et après restauration JSON ;
@@ -49,6 +49,7 @@ Les **76 cas unitaires simulés** ci-dessus restent distincts des **14 assertion
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que le handle cible demande PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE, que le PID, le chemin, l'heure locale et IsProcessCritical sont lus sur ce handle et que TerminateProcess réutilise le même handle ;
+- vérification que le keeper est épinglé sur un autre handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, que PID/chemin/heure sont lus sur ce handle et que WaitForSingleObject vérifie le même objet noyau avant chaque TerminateProcess ;
 - vérification que FILETIME est converti en heure locale pour correspondre à Process.StartTime ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation des prérequis `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;

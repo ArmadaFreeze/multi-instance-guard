@@ -855,8 +855,9 @@ Assert-Check (
 ) 'La suite verrouille les 40 cas attendus selon la répartition 9/20/4/7'
 & $processIdentityTestPath
 
-# Compile the production C# helper and exercise native queries against this
-# test process only. The smoke test never calls TerminateProcess.
+# Compile the production C# helper and exercise native queries against
+# this test process and a controlled child that exits naturally. The test never
+# invokes the native termination method.
 $nativeProcessHandleTestPath = Join-Path $PSScriptRoot 'Test-NativeProcessHandle.ps1'
 if (-not (Test-Path -LiteralPath $nativeProcessHandleTestPath -PathType Leaf)) {
     throw 'tests/Test-NativeProcessHandle.ps1 was not found.'
@@ -870,8 +871,6 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
     $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
     $nativeProcessHandleTestContent.Contains('$verificationHandle -ne [IntPtr]::Zero') -and
-    $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
-    $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
     $nativeProcessHandleTestContent.Contains('WaitForExit(15000)') -and
     $nativeProcessHandleTestContent.Contains('$childVerificationHandle') -and
     $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and

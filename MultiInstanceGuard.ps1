@@ -948,6 +948,21 @@ function Test-ProcessIdentity {
     return ($ExpectedStartTime -eq $ActualStartTime)
 }
 
+# Selection is stricter than a display row: PID, full image path and a known
+# process start time must all identify the exact same instance.
+function Test-ProcessSelectionIdentity {
+    param(
+        [int]$ExpectedId,
+        [AllowNull()][string]$ExpectedPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [int]$ActualId,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ($ExpectedId -le 0 -or $ExpectedId -ne $ActualId) { return $false }
+    return (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)
+}
+
 # Keeper identity is checked independently from duplicate identity. A remembered
 # PID is not sufficient: the exact image and process start time must still match.
 function Test-KeeperProcessIdentity {
@@ -1366,10 +1381,7 @@ function Refresh-ProcessGrid {
         $selectedProcessPath -and
         $selectedProcessStartTime -ne [datetime]::MaxValue) {
         $selectedRow = $rows | Where-Object {
-            $_.PID -eq $selectedProcessId -and
-            [datetime]$_.StartTime -ne [datetime]::MaxValue -and
-            [datetime]$_.StartTime -eq $selectedProcessStartTime -and
-            [string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+            Test-ProcessSelectionIdentity -ExpectedId $selectedProcessId -ExpectedPath $selectedProcessPath -ExpectedStartTime $selectedProcessStartTime -ActualId ([int]$_.PID) -ActualPath ([string]$_.Path) -ActualStartTime ([datetime]$_.StartTime)
         } | Select-Object -First 1
         if ($null -ne $selectedRow) {
             $script:ProcessGrid.SelectedItem = $selectedRow

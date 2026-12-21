@@ -84,6 +84,7 @@ Assert-Check (
     $mainContent.Contains('x:Name="RulesEmptyState"') -and
     $mainContent.Contains('x:Name="ExclusionsEmptyState"') -and
     $mainContent.Contains('x:Name="ProcessesEmptyState"') -and
+    $mainContent.Contains('x:Name="ActivityEmptyState"') -and
     $mainContent.Contains('Visibility]::Visible') -and
     $mainContent.Contains('Visibility]::Collapsed')
 ) 'États vides explicites présents et gérés par l’interface'

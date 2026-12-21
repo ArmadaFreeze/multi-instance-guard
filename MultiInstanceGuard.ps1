@@ -209,6 +209,17 @@ function Add-Log {
                     $script:LogBox.ScrollIntoView($script:LogBox.Items[$script:LogBox.Items.Count - 1])
                 }
             }
+            $activityEmptyState = $script:Window.FindName('ActivityEmptyState')
+            if ($script:LogBox.Items.Count -eq 0) {
+                if ($script:LogEntries.Count -eq 0) {
+                    $activityEmptyState.Text = 'Aucun événement pour le moment.'
+                } else {
+                    $activityEmptyState.Text = 'Aucun événement ne correspond à votre recherche.'
+                }
+                $activityEmptyState.Visibility = [System.Windows.Visibility]::Visible
+            } else {
+                $activityEmptyState.Visibility = [System.Windows.Visibility]::Collapsed
+            }
         } catch { }
     }
 }
@@ -1111,6 +1122,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal" AutomationProperties.Name="Filtrer les événements du journal"/></DockPanel>
           <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5" AutomationProperties.Name="Journal des événements"/>
+          <TextBlock x:Name="ActivityEmptyState" Grid.Row="1" Margin="22" HorizontalAlignment="Center"
+                     VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                     Foreground="{StaticResource Muted}" FontSize="11.5" IsHitTestVisible="False"
+                     Text="Aucun événement pour le moment." Visibility="Collapsed"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
       </TabItem>
@@ -1627,6 +1642,17 @@ $script:ActivitySearch.Add_TextChanged({
     foreach ($entry in $script:LogEntries) {
         $line = '{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message
         if (-not $query -or $line -match [regex]::Escape($query)) { [void]$script:LogBox.Items.Add($line) }
+    }
+    $activityEmptyState = Get-Control 'ActivityEmptyState'
+    if ($script:LogBox.Items.Count -eq 0) {
+        if ($script:LogEntries.Count -eq 0) {
+            $activityEmptyState.Text = 'Aucun événement pour le moment.'
+        } else {
+            $activityEmptyState.Text = 'Aucun événement ne correspond à votre recherche.'
+        }
+        $activityEmptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $activityEmptyState.Visibility = [System.Windows.Visibility]::Collapsed
     }
 })
 (Get-Control 'AutoScrollCheck').Add_Click({

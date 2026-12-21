@@ -11,6 +11,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - vérification des états de focus clavier et des noms accessibles des principaux contrôles ;
 - vérification de la virtualisation/recyclage des tableaux et listes ;
 - vérification du comportement des actions dépendantes d'une sélection (règles, exclusions, processus) ;
+- présence et mise à jour des états vides des listes, tableaux et du journal filtré ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;

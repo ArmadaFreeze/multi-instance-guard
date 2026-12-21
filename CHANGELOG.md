@@ -8,7 +8,7 @@
 - La cible est ouverte avec les seuls droits PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et criticité sont vérifiés sur ce même handle, utilisé ensuite par TerminateProcess.
 - L'heure FILETIME native est convertie en heure locale pour correspondre à Process.StartTime, quel que soit le fuseau horaire Windows.
 - Le keeper est épinglé par un handle natif PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; WaitForSingleObject vérifie ce même processus avant chaque fermeture, neutralisant le risque de réutilisation de PID.
-- La création et la suppression de la tâche de démarrage utilisent `SystemRoot\System32\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
+- La création et la suppression de la tâche de démarrage résolvent `schtasks.exe` depuis `[System.Environment]::SystemDirectory`, sans dépendre de `SystemRoot` hérité ni de `PATH`, y compris lors de l'appel UAC du désinstalleur. L'installateur résout aussi le `powershell.exe` de ses raccourcis depuis ce répertoire système.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité

@@ -56,9 +56,8 @@ function Copy-DirectoryContents {
 
 # Serialize installation and upgrade attempts for this Windows user. The SID-based
 # global mutex also covers multiple interactive sessions for the same profile.
-$installerUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$installerMutexName = 'Global\MultiInstanceGuardInstaller-' + $installerUserSid
-$installerMutex = [System.Threading.Mutex]::new($false, $installerMutexName)
+$installerMutex = $null
+$installerMutexName = $null
 $ownsInstallerMutex = $false
 $hadExistingInstallDir = $false
 $hadExistingStartMenu = $false
@@ -72,6 +71,9 @@ $installBackup = Join-Path $backupRoot 'Install'
 $startMenuBackup = Join-Path $backupRoot 'StartMenu'
 $wsh = $null
 try {
+    $installerUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $installerMutexName = 'Global\MultiInstanceGuardInstaller-' + $installerUserSid
+    $installerMutex = [System.Threading.Mutex]::new($false, $installerMutexName)
     try {
         $ownsInstallerMutex = $installerMutex.WaitOne(0)
     } catch [System.Threading.AbandonedMutexException] {

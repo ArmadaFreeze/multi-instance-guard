@@ -30,7 +30,8 @@
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
 - Ajout des contrats statiques d'installation/désinstallation : chemins de profil validés avant copie, raccourci de désinstallation, UAC limité au retrait de la tâche et préservation des données utilisateur.
-- L'installateur prévalide les chemins et PowerShell 5.1 avant toute copie ; en cas d'échec lors d'une première installation, il retire uniquement les dossiers qu'il a lui-même créés et conserve les installations préexistantes.
+- L'installateur sauvegarde les dossiers de programme et de raccourcis préexistants avant la copie ; en cas d'échec, il tente un rollback des deux destinations, conserve la sauvegarde si la restauration échoue et ne retire que les dossiers nouvellement créés lors d'une première installation.
+- Le validateur d'installation vérifie statiquement l'ordre sauvegarde → mutation → restauration et le signalement du chemin de sauvegarde en cas de rollback incomplet.
 - Ajout de 8 cas non destructifs simulant l'activation/désactivation de la tâche planifiée, les erreurs de lecture/suppression et la vérification d'état après création.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.
 

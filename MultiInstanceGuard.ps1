@@ -1264,6 +1264,12 @@ $script:PauseCheck.Add_Click({
 # WPF dispatcher instead of running inside the shell/WinForms callback. This
 # avoids re-entrancy and deadlocks while the main window is minimized to tray.
 $menuShow.Add_Click({ Queue-UiAction { Show-MainWindow } })
+$script:NotifyIcon.Add_MouseClick({
+    param($sender,$eventArgs)
+    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        Queue-UiAction { Show-MainWindow }
+    }
+})
 $script:NotifyIcon.Add_DoubleClick({
     Queue-UiAction {
         if ($script:Options.RestoreOnTrayDoubleClick) { Show-MainWindow }

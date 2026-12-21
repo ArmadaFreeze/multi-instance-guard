@@ -45,12 +45,14 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la synchronisation du timer et du menu de notification lors de la restauration de configuration ;
 - l'inspection de la tâche de démarrage via l'API Task Scheduler, la suppression par Unregister-ScheduledTask avec propagation des erreurs et la vérification d'absence avant d'enregistrer l'état désactivé ;
 - le désinstallateur demande une confirmation, valide SystemRoot/APPDATA/LOCALAPPDATA, limite l'UAC à la suppression de la tâche, confirme son absence et quitte le dossier installé avant l'effacement ;
+- l'installateur valide SystemRoot/APPDATA/LOCALAPPDATA et Windows PowerShell 5.1 avant tout effet de bord, installe les deux scripts de désinstallation et crée le raccourci du menu Démarrer ;
 - la réconciliation de l'état de démarrage et de la case UI après échec d'application, avec conservation de la dernière valeur connue si l'inspection elle-même échoue ;
 - la désactivation du démarrage n'ignore pas un échec du planificateur : une tâche absente est un succès idempotent, mais un refus d'accès ou une erreur du service est propagé ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
 Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
 Il exécute aussi tests/Test-StartupTask.ps1 : 8 cas non destructifs de transitions de la tâche planifiée. Les commandes Task Scheduler et schtasks.exe sont remplacées par des mocks ; aucune tâche réelle n'est manipulée.
+Enfin, tests/Validate-Installer.ps1 vérifie les contrats des scripts d'installation et de désinstallation, les raccourcis, les chemins de profil, l'élévation UAC limitée à la tâche et les empreintes des scripts. Ces vérifications restent statiques et ne lancent pas l'installateur.
 
 Le script tests/Test-ProcessIdentity.ps1 contient 39 cas non destructifs :
 9 comparaisons d'identité, 19 décisions de politique de fermeture, 4 validations

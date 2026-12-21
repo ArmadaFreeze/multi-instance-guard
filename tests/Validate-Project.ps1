@@ -248,6 +248,24 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+$keeperStart = $mainContent.IndexOf('function Select-Keeper {', [System.StringComparison]::Ordinal)
+$keeperEnd = $mainContent.IndexOf('function Refresh-Dashboard {', $keeperStart, [System.StringComparison]::Ordinal)
+$keeperBody = ''
+if ($keeperStart -ge 0 -and $keeperEnd -gt $keeperStart) {
+    $keeperBody = $mainContent.Substring($keeperStart, $keeperEnd - $keeperStart)
+}
+Assert-Check (
+    $mainContent.Contains('function Set-KeeperIdentity') -and
+    $keeperBody.Contains('$storedIdentity.Id') -and
+    $keeperBody.Contains('$storedIdentity.Path') -and
+    $keeperBody.Contains('$storedIdentity.StartTime') -and
+    $keeperBody.Contains('([datetime]$_.StartTime -eq $storedStartTime)') -and
+    $keeperBody.Contains('[string]::Equals([string]$_.Path,[string]$storedIdentity.Path') -and
+    -not $keeperBody.Contains('$keeperId = $KeeperTable[$Key]') -and
+    $mainContent.Contains('Set-KeeperIdentity -KeeperTable $script:GlobalKeepers') -and
+    $mainContent.Contains('Set-KeeperIdentity -KeeperTable $script:Keepers')
+) 'Identité keeper vérifiée par PID, chemin et heure de démarrage ; PID seul jamais réutilisé'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'

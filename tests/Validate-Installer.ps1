@@ -54,6 +54,34 @@ Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional lo
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
 $taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
+
+$systemRootValidation = $uninstaller.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
+$appDataValidation = $uninstaller.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
+$localAppDataValidation = $uninstaller.IndexOf('The current user LOCALAPPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
+$startMenuPathAssignment = $uninstaller.IndexOf('$startMenu = Join-Path $appDataRoot',[System.StringComparison]::Ordinal)
+$installPathAssignment = $uninstaller.IndexOf('$installDir = Join-Path $localAppDataRoot',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $systemRootValidation -ge 0 -and
+    $appDataValidation -gt $systemRootValidation -and
+    $localAppDataValidation -gt $appDataValidation -and
+    $startMenuPathAssignment -gt $localAppDataValidation -and
+    $installPathAssignment -gt $startMenuPathAssignment -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
+    $taskInventoryStart -gt $installPathAssignment -and
+    $taskDeleteStart -gt $taskInventoryStart -and
+    $startMenuRemoval -gt $taskDeleteStart -and
+    $installFolderRemoval -gt $startMenuRemoval
+) 'Windows and both profile removal targets are validated before task or file removal'
+
+$taskExitCodeCheck = $uninstaller.IndexOf('$taskProcess.ExitCode -ne 0',[System.StringComparison]::Ordinal)
+$taskExitFailure = $uninstaller.IndexOf('Could not remove the MultiInstanceGuard scheduled task',$taskExitCodeCheck,[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $taskExitCodeCheck -gt $taskDeleteStart -and
+    $taskExitFailure -gt $taskExitCodeCheck -and
+    $startMenuRemoval -gt $taskExitFailure -and
+    $installFolderRemoval -gt $taskExitFailure
+) 'A non-zero elevated task-removal exit code aborts before profile folder deletion'
 Assert-Contract (
     $taskInventoryStart -ge 0 -and
     $taskInventoryFailure -gt $taskInventoryStart -and

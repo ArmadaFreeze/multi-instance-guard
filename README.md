@@ -2,7 +2,7 @@
 
 > Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
 
-**Version documentée :** `2.0.2`  
+**Version documentée :** `2.0.3`  
 **Plateforme :** Windows 10 / Windows 11  
 **Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
 
@@ -44,7 +44,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage capturée pendant le scan. Si le chemin ou l'heure de démarrage n'est pas vérifiable, la fermeture est refusée (échec fermé).
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
@@ -166,6 +166,12 @@ La validation statique de la version 2.0.2 a relevé :
 
 **Non validé dans l'environnement de préparation :** parsing par le moteur officiel Windows PowerShell 5.1, exécution WPF, interactions réelles avec le shell Windows, UAC, arrêt réel d'un processus de test et compilation PS2EXE. Ces essais doivent être réalisés sur une machine Windows de test, en commençant par le mode aperçu.
 
+## Validation automatisée
+
+La CI GitHub Actions s'exécute sur les Pull Requests et les mises à jour de `main` avec **Windows PowerShell 5.1**. Elle analyse syntaxiquement tous les scripts `.ps1` et exécute `tests/Test-ProcessIdentity.ps1`, qui vérifie notamment qu'une identité incomplète ou incohérente ne peut pas autoriser une fermeture.
+
+Cette CI ne lance pas l'interface WPF, ne teste pas le menu réel de la zone de notification, ne ferme aucun processus Windows et ne compile pas l'EXE. Les scénarios d'exécution restent à valider sur une machine Windows de test, conformément à `docs/TESTS.md`.
+
 ## Structure du paquet
 
 ```text
@@ -185,7 +191,7 @@ MultiInstanceGuard/
 
 ## Licence
 
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+Le dépôt fournit un fichier `LICENSE` sous licence MIT. Vérifiez que vous détenez bien les droits nécessaires sur le code et les ressources avant toute redistribution, et conservez l'avis de copyright et le texte de licence dans les copies du logiciel.
 
 ## Contributions et signalement de bugs
 

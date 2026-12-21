@@ -1,7 +1,7 @@
 # Cahier des charges — MultiInstance Guard
 
 **Version du document :** 1.0  
-**Version de l'application décrite :** 2.0.3  
+**Version de l'application décrite :** 2.0.4  
 **Date :** 21 décembre 2026  
 **Statut :** application implémentée ; validation d'exécution Windows à compléter.
 
@@ -90,6 +90,7 @@ Scénarios typiques :
 | EF-26 | Installer l'application dans le profil utilisateur et créer un raccourci du menu Démarrer. | Moyenne | Implémenté |
 | EF-27 | Désinstaller l'application sans supprimer les données utilisateur. | Moyenne | Implémenté |
 | EF-28 | Fournir un script facultatif de génération EXE via PS2EXE. | Basse | Implémenté ; build à valider sur Windows |
+| EF-29 | Permettre de configurer séparément la restauration de la fenêtre au clic gauche et au double-clic de l'icône, avec persistance et restauration des deux préférences. | Moyenne | Implémenté en 2.0.4 ; validation Windows à compléter |
 
 ## 6. Règles de gestion
 

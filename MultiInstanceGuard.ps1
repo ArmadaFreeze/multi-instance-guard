@@ -856,10 +856,21 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       </Style></Setter.Value></Setter>
       <Setter Property="CellStyle"><Setter.Value><Style TargetType="DataGridCell">
         <Setter Property="Padding" Value="9,7"/><Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Style.Triggers><Trigger Property="IsKeyboardFocused" Value="True">
-          <Setter Property="BorderBrush" Value="{StaticResource Focus}"/><Setter Property="BorderThickness" Value="1"/>
-        </Trigger></Style.Triggers>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="Background" Value="#1A2B43"/>
+          </Trigger>
+          <Trigger Property="IsSelected" Value="True">
+            <Setter Property="Background" Value="#28558A"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+          </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter Property="BorderBrush" Value="{StaticResource Focus}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+          </Trigger>
+        </Style.Triggers>
       </Style></Setter.Value></Setter>
     </Style>
     <Style TargetType="DataGridColumnHeader">

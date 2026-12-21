@@ -63,8 +63,9 @@ $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 Assert-Check (
     $mainContent.Contains('IsKeyboardFocused') -and
-    $mainContent.Contains('StaticResource Focus')
-) 'États de focus clavier visibles dans les styles WPF'
+    $mainContent.Contains('StaticResource Focus') -and
+    $mainContent.Contains('Property="IsSelected" Value="True"')
+) 'États de focus et de sélection visibles dans les styles WPF'
 Assert-Check (-not $mainContent.Contains('SelectionTextBrush')) 'Aucune dépendance WPF .NET 4.8 non déclarée introduite'
 Assert-Check (
     $mainContent.Contains('VirtualizingPanel.IsVirtualizing') -and

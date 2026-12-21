@@ -82,8 +82,7 @@ valeurs synthétiques ; ils ne démarrent pas WPF et ne ferment aucun processus 
 Le script tests/Test-StartupTask.ps1 ajoute 8 cas simulés : tâche déjà absente,
 suppression réussie, refus de suppression, tâche toujours présente, erreur de
 lecture du Planificateur, création réussie, code de création en échec et tâche
-non visible après création. Les appels au Planificateur et à schtasks.exe sont
-remplacés par des mocks ; aucune tâche réelle n'est créée, interrogée ou supprimée.
+non visible après création. Les appels au Planificateur et au wrapper Invoke-Schtasks sont simulés ; aucune tâche réelle ni aucun binaire schtasks.exe n'est lancé. En production, le wrapper appelle explicitement SystemRoot\System32\schtasks.exe et ne résout jamais la commande via PATH.
 
 État d'exécution
 ----------------

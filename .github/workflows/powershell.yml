@@ -1,0 +1,52 @@
+name: Windows PowerShell 5.1 validation
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell-51:
+    name: Parse scripts and test process identity
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Parse all PowerShell scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $scriptFiles = @(Get-ChildItem -LiteralPath . -Filter '*.ps1' -Recurse -File)
+          if ($scriptFiles.Count -eq 0) {
+            throw 'No PowerShell scripts were found.'
+          }
+
+          foreach ($scriptFile in $scriptFiles) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $scriptFile.FullName,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+
+            if ($parseErrors -and $parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object {
+                Write-Error ('{0}:{1}: {2}' -f $scriptFile.FullName,$_.Extent.StartLineNumber,$_.Message)
+              }
+              throw ("PowerShell parsing failed: {0}" -f $scriptFile.FullName)
+            }
+
+            Write-Host ("PASS: {0}" -f $scriptFile.FullName)
+          }
+
+      - name: Run process identity safety tests
+        shell: powershell
+        run: .\tests\Test-ProcessIdentity.ps1

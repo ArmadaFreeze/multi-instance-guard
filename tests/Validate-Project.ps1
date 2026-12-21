@@ -693,6 +693,14 @@ Assert-Check (
 ) 'La suite verrouille les 39 cas attendus selon la répartition 9/19/4/7'
 & $processIdentityTestPath
 
+# Verify that global exclusions do not suppress individually configured rules.
+$globalExclusionTestPath = Join-Path $PSScriptRoot 'Test-GlobalExclusions.ps1'
+if (-not (Test-Path -LiteralPath $globalExclusionTestPath -PathType Leaf)) {
+    throw 'tests/Test-GlobalExclusions.ps1 was not found.'
+}
+& $globalExclusionTestPath
+
+
 # Run mocked startup-task behavior tests. Their command shims guarantee that
 # no real Windows scheduled task is created, queried or removed by this suite.
 $startupTaskTestPath = Join-Path $PSScriptRoot 'Test-StartupTask.ps1'
@@ -741,12 +749,7 @@ Assert-Check (
 ) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 23 assertions, dont la restauration des deux raccourcis après un échec au second enregistrement'
 & $installerTransactionTestPath
 
-# Verify that global exclusions do not suppress individually configured rules.
-$globalExclusionTestPath = Join-Path $PSScriptRoot 'Test-GlobalExclusions.ps1'
-if (-not (Test-Path -LiteralPath $globalExclusionTestPath -PathType Leaf)) {
-    throw 'tests/Test-GlobalExclusions.ps1 was not found.'
-}
-& $globalExclusionTestPath
+
 
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green

@@ -61,7 +61,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Réduction dans la zone de notification.
 - Restauration de la fenêtre au clic gauche sur l'icône, configurable dans les paramètres ; le double-clic reste pris en charge.
 - Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
-- Double-clic sur l'icône pour restaurer la fenêtre (selon le réglage).
+- Le double-clic conserve son comportement dédié, piloté par l'option persistante `RestoreOnTrayDoubleClick`.
 - Notifications Windows et sons configurables.
 
 ### Journal et configuration
@@ -168,12 +168,14 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
+`tests/Test-GlobalExclusions.ps1` ajoute 12 scénarios simulés couvrant les exclusions Windows, WindowsApps, intégrées et personnalisées, les différences de casse et les préférences d'activation. Une vérification structurelle garantit que les exclusions du mode global ne court-circuitent pas les règles individuelles.
+
 Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est configuré pour lancer les contrôles sur un runner Windows 2022 avec Windows PowerShell 5.1. Il vérifie la syntaxe des scripts, le XAML embarqué, la cohérence de la version entre `AppVersion`, le bandeau WPF et les métadonnées PS2EXE, les noms et références des contrôles WPF, les garde-fous de fermeture, le cycle de vie du runspace, la synchronisation des paramètres après restauration d'une sauvegarde, l'état de la tâche planifiée et le manifeste SHA-256.
 
 Le script `tests/Test-ProcessIdentity.ps1` définit 39 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
 Le script `tests/Test-StartupTask.ps1` ajoute 8 scénarios simulés : tâche déjà absente, suppression réussie, refus de suppression, tâche toujours présente, erreur de lecture du Planificateur, création réussie, code de création en échec et tâche non visible après création. Les appels au Planificateur et à `schtasks.exe` sont remplacés par des mocks ; aucune tâche réelle n'est manipulée.
-Les deux suites couvrent **47 scénarios unitaires simulés** au total. `tests/Validate-Installer.ps1` contrôle statiquement la sauvegarde et la restauration des dossiers lors d'une mise à niveau, le rollback d'une première installation, les prérequis, les raccourcis, le périmètre UAC, la conservation des données et les empreintes des scripts. Ces contrôles ne remplacent pas un essai d'installation sur Windows.
+Les trois suites couvrent **59 scénarios unitaires simulés** au total (12 exclusions globales, 39 cas d'identité/politique de fermeture et 8 cas de tâche planifiée). `tests/Validate-Installer.ps1` contrôle statiquement la sauvegarde et la restauration des dossiers lors d'une mise à niveau, le rollback d'une première installation, les prérequis, les raccourcis, le périmètre UAC, la conservation des données et les empreintes des scripts. Ces contrôles ne remplacent pas un essai d'installation sur Windows.
 `tests/Test-InstallerTransaction.ps1` complète ces suites avec quatre scénarios et 23 assertions : rollback d'une mise à niveau interrompue au deuxième enregistrement de raccourci (après remplacement du premier), rollback d'une première installation, mise à niveau réussie, et refus des opérations d'installation/désinstallation concurrentes. Le premier scénario vérifie notamment la restauration des deux anciens raccourcis et des fichiers préexistants. Le test utilise de vrais dossiers temporaires, remplace `WScript.Shell` par un faux objet et lance les deux opérations concurrentes dans des runspaces séparés ; il ne touche pas aux dossiers réels du profil Windows.
 
 **État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.

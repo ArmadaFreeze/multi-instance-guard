@@ -56,7 +56,9 @@ $taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringC
 Assert-Contract (
     $taskInventoryStart -ge 0 -and
     $taskInventoryFailure -gt $taskInventoryStart -and
-    $taskDeleteStart -gt $taskInventoryFailure
+    $taskDeleteStart -gt $taskInventoryFailure -and
+    $startMenuRemoval -gt $taskInventoryFailure -and
+    $installFolderRemoval -gt $taskInventoryFailure
 ) 'Task Scheduler query failures abort before attempting task or file removal'
 Assert-Contract ($uninstaller.Contains('ReleaseComObject($comObject)')) 'Task Scheduler COM references are released'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'

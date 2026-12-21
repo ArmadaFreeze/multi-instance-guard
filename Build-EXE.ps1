@@ -2,7 +2,7 @@
 <#
 Builds an optional standalone Windows executable using the community PS2EXE module.
 Run this script on Windows with an internet connection. The app itself remains usable
-without building an EXE via Launch-MultiInstanceGuard.bat.
+without building an EXE by running MultiInstanceGuard.ps1 from Windows PowerShell 5.1 opened from the Start menu.
 #>
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'MultiInstanceGuard.ps1'

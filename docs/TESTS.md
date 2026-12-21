@@ -25,6 +25,9 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
+| Asynchronisme | Vérifier que l'inventaire s'exécute hors du dispatcher, que plusieurs demandes ne créent pas de scans concurrents et que le menu de notification reste réactif pendant un inventaire. |
+| Pause et arrêt | Mettre en pause pendant un scan automatique (aucune action tardive ne doit être appliquée), puis quitter pendant un scan et vérifier l'arrêt/libération du worker sans attente bloquante. |
+| Identité processus | Vérifier PID, chemin et heure de démarrage avant fermeture ; si l'heure de démarrage est inaccessible ou change, la fermeture automatique doit être refusée. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |

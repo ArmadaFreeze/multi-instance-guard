@@ -634,13 +634,13 @@ $keeperSecondExitCheck = -1
 if ($keeperFirstExitCheck -ge 0) {
     $keeperSecondExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', $keeperFirstExitCheck + 1, [System.StringComparison]::Ordinal)
 }
-$keeperKillIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
+$keeperTerminateIndex = $stopBody.IndexOf('TerminateProcessOnHandle', [System.StringComparison]::Ordinal)
 $keeperHandleValidated = (
     $stopBody.Contains('[System.Diagnostics.Process]$KeeperProcess') -and
     ($keeperNullGuardIndex -ge 0) -and
     ($keeperFirstExitCheck -gt $keeperNullGuardIndex) -and
     ($keeperSecondExitCheck -gt $keeperFirstExitCheck) -and
-    ($keeperKillIndex -gt $keeperSecondExitCheck)
+    ($keeperTerminateIndex -gt $keeperSecondExitCheck)
 )
 $keeperVerificationFailedSkips = ([regex]::Matches($completionBody,[regex]::Escape('-not $keeperVerificationFailed'))).Count
 $keeperHandleDisposals = ([regex]::Matches($completionBody,[regex]::Escape('try { $keeperProcess.Dispose() } catch { }'))).Count

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - ui/clarity-and-window-fit
   pull_request:
     branches:
       - main

@@ -27,6 +27,7 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 - `tests/Test-GlobalExclusions.ps1` : 12 cas non destructifs sur les exclusions Windows, WindowsApps, intégrées et personnalisées, la comparaison insensible à la casse et les préférences d'activation ; une assertion AST vérifie que les exclusions globales ne court-circuitent pas les règles individuelles.
 - `tests/Test-ProcessIdentity.ps1` : 40 cas non destructifs (9 comparaisons d'identité, 20 décisions de fermeture, 4 vérifications du keeper avant fermeture et 7 sélections du keeper).
 - `tests/Test-ExitLifecycle.ps1` : 8 contrôles du cycle d'arrêt (admission/refus d'un nouveau scan, exécution ou rejet d'un délégué différé selon l'état de sortie, et vérification que le gestionnaire WPF `Closing` marque la sortie avant l'arrêt des timers lorsqu'une vraie fermeture est demandée).
+- `tests/Test-TrayGesture.ps1` : 8 cas non destructifs pour l'indépendance du clic gauche simple et du double-clic ; les clics droits ne déclenchent jamais la restauration.
 - `tests/Test-StartupTask.ps1` : 8 cas de transitions simulées de la tâche de démarrage, avec mocks du Planificateur et de `schtasks.exe`.
 - `tests/Validate-Installer.ps1` : vérification statique des contrats d'installation/désinstallation et des empreintes des scripts concernés.
 - `tests/Test-InstallerTransaction.ps1` : quatre scénarios de déploiement sur des répertoires temporaires.
@@ -37,8 +38,9 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill(), keeper vivant revalidé avant les deux parcours de fermeture ;
-- vérification du gestionnaire `MouseClick` : seul le bouton gauche, lorsque l'option est active, demande la restauration via le Dispatcher WPF ;
-- vérification du gestionnaire `DoubleClick` : la restauration est indépendante et pilotée par son réglage dédié ; les deux valeurs sont synchronisées avec les contrôles de sauvegarde et de restauration ;
+- vérification que `MouseClick` démarre un délai égal à `SystemInformation.DoubleClickTime` au lieu de restaurer immédiatement ;
+- vérification que `MouseDoubleClick` annule le clic simple en attente, ne restaure qu'à gauche et passe par le Dispatcher WPF ;
+- vérification des deux préférences indépendantes et de leur synchronisation au chargement, à l'enregistrement et après restauration JSON ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources ;
 - vérification de l'état réel de la tâche de démarrage, de la remontée des erreurs de suppression et de la restauration de la case UI en cas d'échec ;
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
@@ -108,6 +110,14 @@ Les huit contrôles couvrent :
 - deux assertions sur le gestionnaire WPF `Closing` : la branche qui masque la fenêtre dans la zone de notification retourne sans demander la sortie, tandis qu'une vraie fermeture définit `ExitRequested` avant l'arrêt des timers.
 
 Cette suite verrouille les décisions pures et les points d'intégration dans le code. Elle ne démontre pas à elle seule le comportement réel de `BeginStop`/`EndStop`, la fermeture du Dispatcher, la destruction des objets WinForms/WPF ou l'arrêt de l'interface pendant un scan ; ces scénarios restent des essais Windows interactifs.
+
+## Tests des gestes de la zone de notification
+
+`tests/Test-TrayGesture.ps1` extrait `Test-TrayRestoreGesture` depuis l'AST de l'application et vérifie huit combinaisons : clic gauche simple activé/désactivé, double-clic gauche activé/désactivé, clic droit simple/double et les deux préférences désactivées. Cette suite teste la décision pure ; elle ne crée pas de véritable `NotifyIcon` ni de fenêtre WPF.
+
+Le validateur statique relie cette décision aux gestionnaires de production : le premier `MouseClick` démarre un `DispatcherTimer` réglé sur `SystemInformation.DoubleClickTime`, le gestionnaire `MouseDoubleClick` arrête ce timer et ne restaure que pour le bouton gauche. Ainsi, un double-clic gauche n'exécute pas aussi l'action de clic simple en attente, et un double-clic droit ne restaure pas la fenêtre.
+
+La reconnaissance réelle des gestes, le délai système, le menu contextuel et la restauration effective doivent toujours être essayés sur Windows 10/11.
 
 ## Tests d'identité et de décision de fermeture
 

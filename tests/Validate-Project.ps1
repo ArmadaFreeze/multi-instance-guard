@@ -20,27 +20,21 @@ function Assert-Check {
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 
-# BAT entry points resolve the first powershell.exe by command search. They are
-# therefore documented as non-elevated only; UAC is requested by PowerShell
-# after startup, and the installed Start Menu shortcut uses the OS system path.
-$batchLauncherNames = @(
+# Unsafe BAT launchers were removed because bare powershell.exe lookup can
+# select a lookalike from the current directory or PATH before application code
+# can validate the trusted system directory.
+$obsoleteBatchLauncherNames = @(
     'Launch-MultiInstanceGuard.bat',
     'Install-MultiInstanceGuard.bat',
     'Uninstall-MultiInstanceGuard.bat'
 )
-$batchLauncherWarningsValid = $true
-foreach ($batchLauncherName in $batchLauncherNames) {
-    $batchLauncherPath = Join-Path $repositoryRoot $batchLauncherName
-    if (-not (Test-Path -LiteralPath $batchLauncherPath -PathType Leaf)) {
-        $batchLauncherWarningsValid = $false
-        continue
-    }
-    $batchLauncherContent = [System.IO.File]::ReadAllText($batchLauncherPath)
-    if (-not $batchLauncherContent.Contains('rem SECURITY: run only from a non-elevated user session; never use "Run as administrator".')) {
-        $batchLauncherWarningsValid = $false
+$obsoleteBatchLaunchersAbsent = $true
+foreach ($obsoleteBatchLauncherName in $obsoleteBatchLauncherNames) {
+    if (Test-Path -LiteralPath (Join-Path $repositoryRoot $obsoleteBatchLauncherName) -PathType Leaf) {
+        $obsoleteBatchLaunchersAbsent = $false
     }
 }
-Assert-Check $batchLauncherWarningsValid 'Les trois lanceurs BAT avertissent de ne jamais être exécutés en contexte élevé'
+Assert-Check $obsoleteBatchLaunchersAbsent 'Aucun ancien lanceur BAT potentiellement détournable n’est distribué'
 
 $launcherReadmePath = Join-Path $repositoryRoot 'README.md'
 $launcherReadmeTextPath = Join-Path $repositoryRoot 'README.txt'
@@ -51,13 +45,19 @@ $launcherDocumentationValid = (
     (Test-Path -LiteralPath $launcherInstallGuidePath -PathType Leaf)
 )
 if ($launcherDocumentationValid) {
+    $launcherReadmeContent = [System.IO.File]::ReadAllText($launcherReadmePath)
+    $launcherReadmeTextContent = [System.IO.File]::ReadAllText($launcherReadmeTextPath)
+    $launcherGuideContent = [System.IO.File]::ReadAllText($launcherInstallGuidePath)
     $launcherDocumentationValid = (
-        [System.IO.File]::ReadAllText($launcherReadmePath).Contains('non élevée') -and
-        [System.IO.File]::ReadAllText($launcherReadmeTextPath).Contains('non élevée') -and
-        [System.IO.File]::ReadAllText($launcherInstallGuidePath).Contains('non élevée')
+        $launcherReadmeContent.Contains('Windows PowerShell 5.1') -and
+        $launcherReadmeContent.Contains('menu Démarrer') -and
+        $launcherReadmeTextContent.Contains('Windows PowerShell 5.1') -and
+        $launcherReadmeTextContent.Contains('menu Démarrer') -and
+        $launcherGuideContent.Contains('Windows PowerShell 5.1') -and
+        $launcherGuideContent.Contains('chemin complet')
     )
 }
-Assert-Check $launcherDocumentationValid 'Les deux README et le guide d’installation limitent explicitement les lanceurs BAT au contexte non élevé'
+Assert-Check $launcherDocumentationValid 'Les guides documentent l’exécution des scripts depuis Windows PowerShell 5.1 ouvert depuis le menu Démarrer'
 
 $hostVersion = $PSVersionTable.PSVersion
 Assert-Check (($hostVersion.Major -eq 5) -and ($hostVersion.Minor -eq 1)) 'Exécution sous Windows PowerShell 5.1'
@@ -914,11 +914,8 @@ $manifestEntries = @(
 )
 $expectedManifestNames = @(
     'MultiInstanceGuard.ps1',
-    'Launch-MultiInstanceGuard.bat',
     'Install-MultiInstanceGuard.ps1',
-    'Install-MultiInstanceGuard.bat',
     'Uninstall-MultiInstanceGuard.ps1',
-    'Uninstall-MultiInstanceGuard.bat',
     'Build-EXE.ps1',
     'MultiInstanceGuard.ico',
     'README.txt',
@@ -932,10 +929,10 @@ $duplicateManifestNames = @(
     $manifestEntries | Group-Object -Property Name | Where-Object { $_.Count -ne 1 }
 )
 Assert-Check (
-    $manifestEntries.Count -eq 10 -and
+    $manifestEntries.Count -eq 7 -and
     $manifestDifferences.Count -eq 0 -and
     $duplicateManifestNames.Count -eq 0
-) 'SHA256SUMS.txt contient exactement les dix fichiers attendus, sans doublon'
+) 'SHA256SUMS.txt contient exactement les sept fichiers attendus, sans doublon'
 $shaProvider = [System.Security.Cryptography.SHA256]::Create()
 $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
 $utf8WithBom = New-Object System.Text.UTF8Encoding($true)

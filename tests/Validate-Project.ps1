@@ -397,6 +397,20 @@ Assert-Check (
     -not $ruleSectionBody.Contains('-KeeperTable $script:Keepers')
 ) 'Mode global et règles individuelles partagent le même keeper pour un exécutable'
 
+# Restore must update both the visible controls and the live runtime state.
+$restoreStart = $mainContent.IndexOf("(Get-Control 'RestoreConfigButton').Add_Click({", [System.StringComparison]::Ordinal)
+$restoreEnd = $mainContent.IndexOf('# Live text filters.', $restoreStart, [System.StringComparison]::Ordinal)
+Assert-Check (($restoreStart -ge 0) -and ($restoreEnd -gt $restoreStart)) 'Gestionnaire de restauration de configuration trouvé'
+$restoreBody = $mainContent.Substring($restoreStart, $restoreEnd - $restoreStart)
+Assert-Check (
+    $restoreBody.Contains('Import-ConfigurationObject $data') -and
+    $restoreBody.Contains('$script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)') -and
+    $restoreBody.Contains('$menuPause.Checked = $script:MonitoringPaused') -and
+    $restoreBody.Contains('$menuGlobal.Checked = $script:GlobalEnabled') -and
+    $restoreBody.Contains('$menuEnforce.Checked = $script:EnforcementEnabled') -and
+    $restoreBody.Contains('Set-StartupTask -Enable ([bool]$script:StartWithWindows)')
+) 'Restauration synchronise timer, menu de notification et tâche de démarrage Windows'
+
 # The source checksum manifest must describe the exact checked-in application script.
 $manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {

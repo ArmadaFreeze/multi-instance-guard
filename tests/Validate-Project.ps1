@@ -112,6 +112,10 @@ Assert-Check (
     $mainContent.Contains('Stop-GuardScanWorker')
 ) 'Pause et fermeture prises en compte pendant une collecte asynchrone'
 Assert-Check (
+    $mainContent.Contains('try { [void](Invoke-GuardScan) }') -and
+    $mainContent.Contains("if (Invoke-GuardScan -Manual)")
+) 'Appels de scan asynchrone consommés sans sortie parasite et contrôlés en manuel'
+Assert-Check (
     $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
     $mainContent.Contains('$selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path') -and
     $mainContent.Contains('[string]::Equals([string]$_.Path,$selectedProcessPath') -and

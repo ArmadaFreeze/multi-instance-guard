@@ -10,6 +10,22 @@
 param([switch]$StartMinimized)
 
 $script:ApplicationScriptPath = $PSCommandPath
+$script:ApplicationExecutableIdentityRequired = [string]::IsNullOrWhiteSpace([string]$PSCommandPath)
+$script:ProtectedApplicationImagePath = $null
+$currentProcess = $null
+try {
+    $currentProcess = [Diagnostics.Process]::GetCurrentProcess()
+    $currentImage = [string]$currentProcess.MainModule.FileName
+    if ($currentImage -and [IO.Path]::GetExtension($currentImage) -ieq '.exe' -and
+        [IO.Path]::GetFileNameWithoutExtension($currentImage) -notin @('powershell','pwsh','powershell_ise')) {
+        $script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)
+    }
+} catch {
+    # A compiled build without a readable image path will be prevented from terminating
+    # any process; the current PID is also excluded explicitly during enumeration.
+} finally {
+    if ($null -ne $currentProcess) { try { $currentProcess.Dispose() } catch { } }
+}
 $ErrorActionPreference = 'Stop'
 
 if ($env:OS -ne 'Windows_NT') { throw 'MultiInstance Guard nécessite Windows.' }
@@ -424,44 +440,68 @@ function Get-ProcessStartTime {
 # Automatic closure is allowed only when both the executable path and the
 # start time captured during the scan can be matched to the live PID.
 # An unavailable identity field must fail closed, never authorize a Kill().
-function Test-ProcessIdentity {
+# Automatic termination requires an unchanged process identity and enforces
+# application/Windows safety boundaries independently of user preferences.
+function Get-GuardTerminationBlockReason {
     param(
+        [int]$ExpectedId,
+        [int]$ActualId,
         [AllowNull()][string]$ExpectedPath,
         [AllowNull()][string]$ActualPath,
         [datetime]$ExpectedStartTime = [datetime]::MaxValue,
-        [datetime]$ActualStartTime = [datetime]::MaxValue
+        [datetime]$ActualStartTime = [datetime]::MaxValue,
+        [int]$ApplicationId,
+        [AllowNull()][string]$ApplicationImagePath,
+        [bool]$RequireApplicationImagePath,
+        [AllowNull()][string]$WindowsRoot
     )
-    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
-        return $false
+
+    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
+
+    if ($ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId) {
+        return 'le PID cible appartient à MultiInstance Guard'
     }
-    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
-        return $false
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return "le chemin exécutable n'est pas vérifiable"
+    }
+    if ($RequireApplicationImagePath -and [string]::IsNullOrWhiteSpace($ApplicationImagePath)) {
+        return "le chemin de l'EXE applicatif compilé n'est pas vérifiable"
+    }
+    if ($ApplicationImagePath -and (
+        [string]::Equals($ExpectedPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::Equals($ActualPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return "le processus utilise l'EXE de MultiInstance Guard"
+    }
+    if ($criticalNames -contains [IO.Path]::GetFileNameWithoutExtension($ExpectedPath).ToLowerInvariant()) {
+        return 'le nom correspond à un processus Windows critique'
+    }
+    if ($WindowsRoot -and (
+        $ExpectedPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase) -or
+        $ActualPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return "l'exécutable se trouve dans le dossier Windows"
+    }
+    if ($ExpectedId -ne $ActualId) {
+        return 'le PID relu ne correspond plus au PID détecté'
     }
     if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
-        return $false
+        return "le chemin exécutable a changé"
     }
-    return ($ExpectedStartTime -eq $ActualStartTime)
-}
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return "l'heure de démarrage n'est pas accessible ; l'identité du processus ne peut pas être confirmée"
+    }
+    if ($ExpectedStartTime -ne $ActualStartTime) {
+        return "l'heure de démarrage a changé ; le PID a pu être réutilisé"
+    }
 
-function Test-IsProtectedProcessName {
-    param([AllowNull()][string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-    # This deny-list is a hard safety boundary and is deliberately not configurable.
-    $criticalNames = @(
-        'system','idle','smss','csrss','wininit','winlogon','services',
-        'lsass','lsaiso','svchost','registry','fontdrvhost','dwm'
-    )
-    $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
-    return ($criticalNames -contains $processName)
+    return $null
 }
 
 function Stop-GuardDuplicate {
     param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime = [datetime]::MaxValue)
-    if (Test-IsProtectedProcessName -Path $Path) {
-        $protectedName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
-        Add-Log "Protection de sécurité : fermeture refusée pour $protectedName (PID $($Process.Id))." 'WARN'
-        return
-    }
+    if ($null -eq $Process) { return }
+
     if (-not $script:EnforcementEnabled) {
         $detectionKey = '{0}|{1}|{2}' -f $Mode,$Path,$Process.Id
         $now = Get-Date
@@ -475,21 +515,18 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
+
     $fresh = $null
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
         $freshPath = Get-ProcessPath $fresh
         $actualStart = Get-ProcessStartTime $fresh
-        if (-not (Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart)) {
-            if (-not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé ou n'est plus accessible." 'WARN'
-            } elseif ($ExpectedStartTime -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car l'heure de démarrage n'a pas pu être vérifiée." 'WARN'
-            } else {
-                Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
-            }
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart -ApplicationId $PID -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -WindowsRoot $script:WindowsRoot
+        if ($blockReason) {
+            Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
             return
         }
+
         $fresh.Kill()
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
@@ -589,6 +626,8 @@ function Invoke-GuardScan {
                 if ($proc.Id -eq $PID) { continue }
                 $path = Get-ProcessPath $proc
                 if (-not $path) { continue }
+                if ($script:ProtectedApplicationImagePath -and
+                    [string]::Equals($path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) { continue }
                 $processes.Add([pscustomobject]@{
                     Process = $proc
                     Id = [int]$proc.Id

@@ -19,7 +19,7 @@ exécutés sur un environnement Windows.
   transition pause/reprise survenue pendant l'inventaire.
 - Vérification fail-closed du PID, du chemin complet et de l'heure de démarrage
   capturée au scan avant toute fermeture.
-- Avant fermeture, un handle lié au keeper est revérifié par PID, chemin et heure de démarrage ; si le keeper a quitté ou son identité est incertaine, aucune instance du groupe n'est fermée.
+- Le keeper est épinglé par un handle natif PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; PID, chemin complet et FILETIME de création sont lus sur ce même handle, puis WaitForSingleObject confirme qu'il est encore actif immédiatement avant chaque fermeture. Un PID réutilisé ne peut pas rendre vivant l'ancien handle ; toute erreur ou sortie du keeper bloque la fermeture des doublons.
 - Identité du keeper mémorisée avec PID et heure de démarrage afin d'écarter les
   PID réutilisés entre deux scans.
 - Partage du keeper entre les parcours global et individuel lorsqu'ils portent
@@ -43,7 +43,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - le XAML embarqué, l'unicité des noms x:Name et les références Get-Control ;
 - les valeurs de sécurité par défaut, l'appel natif IsProcessCritical et les barrières fail-closed avant TerminateProcess() ;
 - les droits minimaux du handle natif, la liaison identité/criticité/terminaison au même handle et sa libération ;
-- le keeper vivant et son handle lié (PID, chemin, heure de démarrage) avant les parcours global et individuel ;
+- le handle natif du keeper à droits QUERY_LIMITED_INFORMATION/SYNCHRONIZE, la lecture de son identité sur ce handle et sa revalidation par WaitForSingleObject avant chaque fermeture dans les parcours global et individuel ;
 - l'exclusion du PID applicatif et de son image compilée ;
 - le cycle de vie du runspace et l'absence de transfert d'objets Process ;
 - la transmission de l'heure de démarrage capturée aux deux parcours de règles ;

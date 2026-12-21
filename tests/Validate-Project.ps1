@@ -784,13 +784,14 @@ if (-not (Test-Path -LiteralPath $trayGestureTestPath -PathType Leaf)) {
     throw 'tests/Test-TrayGesture.ps1 was not found.'
 }
 $trayGestureTestContent = [System.IO.File]::ReadAllText($trayGestureTestPath)
-$trayGestureAssertionCount = [regex]::Matches(
+$trayGestureCaseCount = [regex]::Matches(
     $trayGestureTestContent,
-    '(?m)^\s*Assert-TrayGestureCase\s*\('
+    '(?m)^\s*Name\s*='
 ).Count
 Assert-Check (
-    $trayGestureTestContent.Contains('function Test-TrayRestoreGesture') -and
-    $trayGestureAssertionCount -eq 8
+    $trayGestureTestContent.Contains("'Test-TrayRestoreGesture'") -and
+    $trayGestureTestContent.Contains('$script:TrayGestureTestCount -ne 8') -and
+    $trayGestureCaseCount -eq 8
 ) 'La suite NotifyIcon verrouille les huit combinaisons de geste, bouton et préférence'
 & $trayGestureTestPath
 

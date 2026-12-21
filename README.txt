@@ -7,8 +7,17 @@ de processus, sauvegarde/restauration de configuration et lancement avec Windows
 
 INSTALLATION RAPIDE
 -------------------
+SÉCURITÉ DES LANCEURS BAT
+------------------------
+Les trois fichiers .bat appellent initialement powershell.exe par recherche de commande.
+Lancez-les uniquement depuis une session utilisateur non élevée : ne choisissez jamais
+« Exécuter en tant qu'administrateur » et ne les appelez pas depuis un terminal déjà élevé.
+L'application et les scripts PowerShell gèrent eux-mêmes leurs éventuelles demandes UAC.
+Le raccourci MultiInstance Guard du menu Démarrer utilise, lui, le chemin PowerShell absolu
+obtenu via System.Environment.SystemDirectory.
+
 1. Extrayez le dossier complet dans un emplacement permanent.
-2. Double-cliquez sur Launch-MultiInstanceGuard.bat.
+2. Depuis une session non élevée, double-cliquez sur Launch-MultiInstanceGuard.bat.
 3. Acceptez la demande UAC : les privilèges administrateur sont nécessaires pour inspecter
    certains processus et agir sur des applications lancées avec des droits élevés.
 4. L'application apparaît dans la zone de notification Windows. Fermez-la via le menu Quitter
@@ -17,7 +26,7 @@ INSTALLATION RAPIDE
 
 INSTALLATION DANS LE MENU DÉMARRER
 ---------------------------------
-Double-cliquez sur Install-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
+Depuis une session non élevée, double-cliquez sur Install-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-MultiInstanceGuard.ps1
 
 L'installation copie l'application dans %LOCALAPPDATA%\Programs\MultiInstanceGuard et ajoute
@@ -84,7 +93,7 @@ PRÉREQUIS
 
 DÉSINSTALLATION
 ---------------
-Double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
+Depuis une session non élevée, double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-MultiInstanceGuard.ps1
 
 Le script supprime l'application installée, son raccourci et sa tâche de démarrage, mais

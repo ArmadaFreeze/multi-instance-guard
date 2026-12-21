@@ -1,7 +1,7 @@
 # Cahier des charges — MultiInstance Guard
 
 **Version du document :** 1.0  
-**Version de l'application décrite :** 2.0.2  
+**Version de l'application décrite :** 2.0.3  
 **Date :** 21 décembre 2026  
 **Statut :** application implémentée ; validation d'exécution Windows à compléter.
 
@@ -60,7 +60,7 @@ Scénarios typiques :
 
 ## 5. Exigences fonctionnelles
 
-| ID | Exigence | Priorité | État dans la version 2.0.2 |
+| ID | Exigence | Priorité | État dans la version 2.0.3 |
 |---|---|---:|---|
 | EF-01 | Lancer l'application en STA et demander l'élévation administrateur lorsque nécessaire. | Haute | Implémenté |
 | EF-02 | Afficher un tableau de bord avec règles actives, processus, doublons détectés et nombre d'analyses. | Haute | Implémenté |
@@ -73,7 +73,7 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté ; l'heure capturée est comparée à une nouvelle lecture et toute indisponibilité annule la fermeture ; l'EXE de l'application est protégé |
-| EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
+| EF-12 | Ne jamais fermer les processus Windows critiques, indépendamment des préférences ou des anciennes configurations. | Critique | Deny-list codée en dur et non désactivable ; liste connue non exhaustive |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
@@ -99,7 +99,7 @@ Scénarios typiques :
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
 7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à l'heure de démarrage capturée pendant le scan ; si cette heure est indisponible ou différente, la fermeture est annulée. Le PID courant et le chemin de l'EXE MultiInstance Guard sont protégés.
-8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
+8. Les processus dont le nom figure dans la deny-list système codée en dur ne doivent jamais être fermés. Cette barrière ne dépend d'aucune préférence utilisateur ; une ancienne valeur `ProtectCriticalProcesses=false` est ignorée.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 
@@ -116,7 +116,7 @@ Scénarios typiques :
 | Réduction dans la zone de notification | Activée |
 | Notifications | Activées |
 | Sons | Activés |
-| Protection des processus critiques | Activée |
+| Protection des processus critiques | Toujours active et non désactivable |
 | Exclusion du dossier Windows en mode global | Activée |
 | Exclusion de WindowsApps en mode global | Activée |
 | Exclusions intégrées | Activées |
@@ -148,7 +148,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Confirmation d'activation configurable.
 - Vérification du processus juste avant fermeture ; toute identité temporelle inaccessible ou différente entraîne un refus de fermeture.
 - Protection du PID courant et du chemin de l'EXE MultiInstance Guard compilé.
-- Exclusions et protection supplémentaire de certains processus critiques.
+- Deny-list permanente et non désactivable des noms de processus Windows critiques connus ; elle ne dépend pas de la configuration importée.
 - Données conservées localement.
 
 ### Performance et robustesse
@@ -210,6 +210,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
 | T-12 | Fermer depuis le menu de notification. | Le processus applicatif et l'icône sont correctement libérés. | À exécuter sur Windows |
 | T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
+| T-14 | Importer une ancienne configuration où `ProtectCriticalProcesses=false`, puis vérifier la décision de sécurité sur des noms critiques connus. | La deny-list reste active et la décision refuse le traitement ; aucun processus système réel n'est lancé ni fermé pendant cet essai. | Test unitaire non destructif ajouté ; essai d'intégration Windows à compléter |
 
 ### Contrôles statiques déjà réalisés
 

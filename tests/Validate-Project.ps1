@@ -97,9 +97,11 @@ Assert-Check (
     $mainContent.Contains('TaskCreationOptions.LongRunning') -and
     $mainContent.Contains('cancellationToken.ThrowIfCancellationRequested()') -and
     $mainContent.Contains('Process.GetProcesses()') -and
+    $mainContent.Contains('BuildSnapshot(') -and
     $mainContent.Contains('mutableGroups') -and
     $mainContent.Contains('entries.Sort(') -and
-    $mainContent.Contains('entry.SetInstanceCount(groupEntries.Length)')
+    $mainContent.Contains('entry.SetInstanceCount(groupEntries.Length)') -and
+    $mainContent.Contains('internal void SetInstanceCount(int count)')
 ) 'Énumération, regroupement et tri effectués par la tâche .NET dédiée'
 Assert-Check (
     $mainContent.Contains('function Complete-GuardScan') -and
@@ -400,6 +402,47 @@ if ($workerSourceMatch.Success -and -not ('MultiInstanceGuard.Threading.ProcessS
     Add-Type -TypeDefinition $workerSourceMatch.Groups['source'].Value -Language CSharp -ErrorAction Stop
 }
 Assert-Check ($null -ne ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) 'Lecteur C# compilé par le compilateur .NET Windows'
+
+# Exercise the C# snapshot builder with synthetic entries. No system process
+# enumeration is started, and no real process is opened or terminated.
+$snapshotEntries = [MultiInstanceGuard.Threading.ProcessSnapshotEntry[]]@(
+    [MultiInstanceGuard.Threading.ProcessSnapshotEntry]::new(21,'zeta','C:\Apps\Tool.exe',[datetime]'2026-03-10T12:00:00')
+    [MultiInstanceGuard.Threading.ProcessSnapshotEntry]::new(8,'Alpha','c:\apps\tool.EXE',[datetime]'2026-03-10T11:00:00')
+    [MultiInstanceGuard.Threading.ProcessSnapshotEntry]::new(12,'alpha','C:\Apps\Other.exe',[datetime]'2026-03-10T10:00:00')
+)
+$snapshotCancellation = New-Object System.Threading.CancellationTokenSource
+try {
+    $syntheticSnapshot = [MultiInstanceGuard.Threading.ProcessSnapshotReader]::BuildSnapshot(
+        $snapshotEntries,$snapshotCancellation.Token
+    )
+    Assert-Check ($syntheticSnapshot.Groups.Count -eq 2) 'Regroupement du snapshot insensible à la casse sur les chemins'
+    Assert-Check ($syntheticSnapshot.Groups['C:\Apps\Tool.exe'].Length -eq 2) 'Nombre d’instances correct pour un même exécutable'
+    Assert-Check (
+        (@($syntheticSnapshot.Entries | ForEach-Object { $_.Id }) -join ',') -eq '8,12,21'
+    ) 'Tri stable du snapshot par nom puis PID'
+    Assert-Check (
+        (@($syntheticSnapshot.Entries | Where-Object { $_.Path -like '*Tool.exe' } | ForEach-Object { $_.Instances } | Sort-Object -Unique) -join ',') -eq '2'
+    ) 'Comptage d’instances propagé aux lignes du snapshot'
+} finally {
+    $snapshotCancellation.Dispose()
+}
+
+$cancelledSnapshotSource = New-Object System.Threading.CancellationTokenSource
+try {
+    $cancelledSnapshotSource.Cancel()
+    $cancelledSnapshotRejected = $false
+    try {
+        [void][MultiInstanceGuard.Threading.ProcessSnapshotReader]::BuildSnapshot(
+            $snapshotEntries,$cancelledSnapshotSource.Token
+        )
+    } catch [System.OperationCanceledException] {
+        $cancelledSnapshotRejected = $true
+    }
+    Assert-Check $cancelledSnapshotRejected 'Constructeur de snapshot annulable avant la fin du regroupement'
+} finally {
+    $cancelledSnapshotSource.Dispose()
+}
+
 
 Assert-Check (
     $mainContent.Contains('$script:ScanCompletionTimer.Stop()') -and

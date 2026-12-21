@@ -150,7 +150,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération, le regroupement par chemin, le calcul du nombre d'instances et le tri du tableau sont exécutés sur un worker .NET dédié. Le Dispatcher conserve les décisions de protection et les mises à jour WPF ; il réutilise directement les enregistrements du snapshot sans recopier ni retrier chaque ligne.
+- L'énumération des processus utilise un worker .NET dédié ; la transformation des métadonnées en snapshot groupé, compté et trié est isolée dans un constructeur C# testable sans scan système. Le Dispatcher conserve les décisions de protection et réutilise directement les enregistrements dans la grille.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.

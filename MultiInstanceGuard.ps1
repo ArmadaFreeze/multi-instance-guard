@@ -98,7 +98,7 @@ namespace MultiInstanceGuard.Threading
             Instances = 1;
         }
 
-        public void SetInstanceCount(int count)
+        internal void SetInstanceCount(int count)
         {
             Instances = count;
         }
@@ -129,10 +129,51 @@ namespace MultiInstanceGuard.Threading
                 TaskScheduler.Default);
         }
 
+        public static ProcessSnapshotResult BuildSnapshot(
+            ProcessSnapshotEntry[] sourceEntries,
+            CancellationToken cancellationToken)
+        {
+            if (sourceEntries == null)
+                throw new ArgumentNullException("sourceEntries");
+
+            var entries = new List<ProcessSnapshotEntry>(sourceEntries);
+            var mutableGroups = new Dictionary<string, List<ProcessSnapshotEntry>>(StringComparer.OrdinalIgnoreCase);
+            foreach (ProcessSnapshotEntry entry in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                List<ProcessSnapshotEntry> group;
+                if (!mutableGroups.TryGetValue(entry.Path, out group))
+                {
+                    group = new List<ProcessSnapshotEntry>();
+                    mutableGroups.Add(entry.Path, group);
+                }
+                group.Add(entry);
+            }
+
+            var groups = new Dictionary<string, ProcessSnapshotEntry[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, List<ProcessSnapshotEntry>> pair in mutableGroups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ProcessSnapshotEntry[] groupEntries = pair.Value.ToArray();
+                foreach (ProcessSnapshotEntry entry in groupEntries)
+                    entry.SetInstanceCount(groupEntries.Length);
+                groups.Add(pair.Key, groupEntries);
+            }
+
+            // Sorting is pure snapshot work: do it off the WPF dispatcher.
+            entries.Sort(delegate(ProcessSnapshotEntry left, ProcessSnapshotEntry right)
+            {
+                int nameOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+                return nameOrder != 0 ? nameOrder : left.Id.CompareTo(right.Id);
+            });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return new ProcessSnapshotResult(entries.ToArray(), groups);
+        }
+
         private static ProcessSnapshotResult Read(int excludedProcessId, CancellationToken cancellationToken)
         {
             var entries = new List<ProcessSnapshotEntry>();
-            var mutableGroups = new Dictionary<string, List<ProcessSnapshotEntry>>(StringComparer.OrdinalIgnoreCase);
             cancellationToken.ThrowIfCancellationRequested();
             Process[] processes = Process.GetProcesses();
             try
@@ -155,16 +196,7 @@ namespace MultiInstanceGuard.Threading
                         try { startTime = process.StartTime; }
                         catch { startTime = DateTime.MaxValue; }
 
-                        var entry = new ProcessSnapshotEntry(process.Id, name, path, startTime);
-                        entries.Add(entry);
-
-                        List<ProcessSnapshotEntry> group;
-                        if (!mutableGroups.TryGetValue(path, out group))
-                        {
-                            group = new List<ProcessSnapshotEntry>();
-                            mutableGroups.Add(path, group);
-                        }
-                        group.Add(entry);
+                        entries.Add(new ProcessSnapshotEntry(process.Id, name, path, startTime));
                     }
                     catch
                     {
@@ -182,25 +214,7 @@ namespace MultiInstanceGuard.Threading
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var groups = new Dictionary<string, ProcessSnapshotEntry[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (KeyValuePair<string, List<ProcessSnapshotEntry>> pair in mutableGroups)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ProcessSnapshotEntry[] groupEntries = pair.Value.ToArray();
-                foreach (ProcessSnapshotEntry entry in groupEntries)
-                    entry.SetInstanceCount(groupEntries.Length);
-                groups.Add(pair.Key, groupEntries);
-            }
-
-            // Sorting is pure snapshot work: do it off the WPF dispatcher.
-            entries.Sort(delegate(ProcessSnapshotEntry left, ProcessSnapshotEntry right)
-            {
-                int nameOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
-                return nameOrder != 0 ? nameOrder : left.Id.CompareTo(right.Id);
-            });
-
-            cancellationToken.ThrowIfCancellationRequested();
-            return new ProcessSnapshotResult(entries.ToArray(), groups);
+            return BuildSnapshot(entries.ToArray(), cancellationToken);
         }
     }
 }
@@ -727,7 +741,7 @@ function Refresh-ProcessGrid {
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     if (-not $filter) {
         # Snapshot entries already expose the DataGrid's binding properties.
-        # Reuse those immutable records instead of cloning every row per scan.
+        # Reuse the pre-populated snapshot records instead of cloning every row per scan.
         $rows = $script:ProcessSnapshot
     } else {
         $rows = @(

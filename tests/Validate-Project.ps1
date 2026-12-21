@@ -469,20 +469,21 @@ $startupTaskStart = $startupQueryEnd
 $startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)
 Assert-Check ($startupTaskEnd -gt $startupTaskStart) 'Fonction de configuration de la tâche planifiée trouvée'
 $startupTaskBody = $mainContent.Substring($startupTaskStart, $startupTaskEnd - $startupTaskStart)
-$deleteStatusCheck = $startupTaskBody.IndexOf('if ($deleteExitCode -ne 0)', [System.StringComparison]::Ordinal)
+$removeTaskCall = $startupTaskBody.IndexOf('Remove-StartupTask', [System.StringComparison]::Ordinal)
+$taskExistsGuard = $startupTaskBody.IndexOf('if ($taskExists)', [System.StringComparison]::Ordinal)
 $deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', [System.StringComparison]::Ordinal)
 $disabledStateUpdate = $startupTaskBody.IndexOf('$script:StartWithWindows = $false', [System.StringComparison]::Ordinal)
 Assert-Check (
     $startupTaskBody.Contains('$taskExists = Test-StartupTaskExists') -and
-    $startupTaskBody.Contains('if ($taskExists)') -and
     $startupTaskBody.Contains('$createExitCode = $LASTEXITCODE') -and
     $startupTaskBody.Contains('if ($createExitCode -ne 0)') -and
     $startupTaskBody.Contains('if (-not (Test-StartupTaskExists))') -and
-    $startupTaskBody.Contains('$deleteExitCode = $LASTEXITCODE') -and
-    ($deleteStatusCheck -ge 0) -and
-    ($deletePresenceCheck -gt $deleteStatusCheck) -and
-    ($disabledStateUpdate -gt $deletePresenceCheck)
-) 'Création/suppression contrôlée par code retour et vérifiée avant mise à jour de l’état'
+    ($taskExistsGuard -ge 0) -and
+    ($removeTaskCall -gt $taskExistsGuard) -and
+    ($deletePresenceCheck -gt $removeTaskCall) -and
+    ($disabledStateUpdate -gt $deletePresenceCheck) -and
+    -not $startupTaskBody.Contains('schtasks.exe /Delete')
+) 'Création et suppression vérifiées avant mise à jour de l’état'
 
 # Settings must restore the checkbox and reconcile the requested value after errors.
 $saveSettingsStart = $mainContent.IndexOf("(Get-Control 'SaveSettingsButton').Add_Click({", [System.StringComparison]::Ordinal)

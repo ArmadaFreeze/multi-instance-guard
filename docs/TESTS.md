@@ -10,7 +10,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID et de l'EXE applicatif, transmission de l'heure de démarrage capturée et refus de fermeture si cette heure est inaccessible ou modifiée ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
@@ -26,7 +26,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
-| Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
+| Sécurité | Mode aperçu, exclusions, confirmation, protection de plusieurs instances de l'EXE MultiInstance Guard, et abandon de fermeture si le PID, le chemin ou l'heure de démarrage ne peuvent pas être confirmés. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |
 | Installation | Installation propre, mise à jour, conservation des données, désinstallation et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |

@@ -1,4 +1,4 @@
-﻿MULTIINSTANCE GUARD 2.0.2
+﻿MULTIINSTANCE GUARD 2.0.3
 =======================
 
 Une application Windows pour surveiller les instances multiples d'un même fichier EXE.
@@ -77,6 +77,13 @@ Double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerSh
 
 Le script supprime l'application installée, son raccourci et sa tâche de démarrage, mais
 conserve volontairement %APPDATA%\MultiInstanceGuard pour ne pas effacer vos règles/journaux.
+
+CORRECTIF 2.0.3 — PROTECTION DE L'IDENTITÉ DES PROCESSUS
+---------------------------------------------------------
+- L'heure de démarrage est capturée pendant l'analyse et comparée avant fermeture.
+- Toute identité partielle ou incohérente entraîne un refus de fermeture.
+- Les processus critiques et le dossier Windows sont protégés en permanence.
+- Le PID et le chemin de toutes les instances de MultiInstance Guard sont exclus.
 
 CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
 -------------------------------------------------

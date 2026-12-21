@@ -33,8 +33,10 @@ $localAppDataValidation = $installer.IndexOf('The current user LOCALAPPDATA dire
 $powerShellValidation = $installer.IndexOf('Windows PowerShell 5.1 could not be found.',[System.StringComparison]::Ordinal)
 $wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAction Stop',[System.StringComparison]::Ordinal)
 $installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
-$firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
 $startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
+$firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
+$rollbackStartMenu = $installer.IndexOf('if ($createdStartMenu -and (Test-Path -LiteralPath $startMenu',[System.StringComparison]::Ordinal)
+$rollbackInstallDir = $installer.IndexOf('if ($createdInstallDir -and (Test-Path -LiteralPath $installDir',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -50,9 +52,14 @@ Assert-Contract (
     $powerShellValidation -gt $localAppDataValidation -and
     $wshCreation -gt $powerShellValidation -and
     $installFolderCreation -gt $wshCreation -and
-    $firstPackageCopy -gt $installFolderCreation -and
-    $startMenuCreation -gt $firstPackageCopy
-) 'Windows PowerShell, SystemRoot, APPDATA and LOCALAPPDATA are validated before installer side effects'
+    $startMenuCreation -gt $installFolderCreation -and
+    $firstPackageCopy -gt $startMenuCreation -and
+    $rollbackStartMenu -gt $firstPackageCopy -and
+    $rollbackInstallDir -gt $rollbackStartMenu -and
+    $installer.Contains('$createdInstallDir = $false') -and
+    $installer.Contains('$createdStartMenu = $false') -and
+    $installer.Contains('pre-existing Start Menu content are never removed.')
+) 'Installer validates prerequisites, prepares both targets before copying, and rolls back only new directories on failure'
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'

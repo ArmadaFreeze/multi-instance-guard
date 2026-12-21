@@ -10,13 +10,13 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, protection du PID et de l'EXE compilé, blocage permanent des processus critiques et des chemins Windows, transmission de l'heure capturée et refus si une donnée d'identité est inconnue ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 - exécution de `tests/Test-ProcessIdentity.ps1` pour contrôler les refus en cas d'identité de processus incohérente ou indisponible et la protection obligatoire des processus critiques.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
-Le test d'identité extrait uniquement les fonctions pures `Test-ProcessIdentity` et `Test-IsProtectedProcessName` ; il ne démarre pas WPF et ne termine aucun processus réel. Il vérifie les correspondances de chemin/démarrage, les métadonnées indisponibles et la liste de blocage critique non configurable. L'ancienne clé `ProtectCriticalProcesses` est ignorée.
+Le test d'identité extrait uniquement la fonction pure `Get-GuardTerminationBlockReason` ; il ne démarre pas WPF et ne termine aucun processus réel. Il couvre PID, chemin, heure de démarrage, EXE applicatif compilé, chemin EXE inaccessible en version compilée, noms critiques, dossier Windows et le cas voisin `Windows.old`. L'ancienne clé `ProtectCriticalProcesses` est ignorée.
 
 ## Essais fonctionnels Windows requis
 
@@ -29,7 +29,7 @@ Le test d'identité extrait uniquement les fonctions pures `Test-ProcessIdentity
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
-| Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
+| Sécurité | Tester le refus pour le PID courant, l'EXE applicatif, un nom critique, tout chemin sous Windows, un PID réutilisé et une identité inaccessible ; fermeture réelle uniquement sur processus contrôlés. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |
 | Installation | Installation propre, mise à jour, conservation des données, désinstallation et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |

@@ -69,6 +69,14 @@ Assert-Contract (
     $startMenuRemoval -gt $moveProcessWorkingDirectory -and
     $installFolderRemoval -gt $moveProcessWorkingDirectory
 ) 'The uninstaller leaves its installed working directory before removing profile folders'
+$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
+$moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $leaveInstallDir -gt $uacFailureExit -and
+    $moveProcessWorkingDirectory -gt $leaveInstallDir -and
+    $startMenuRemoval -gt $moveProcessWorkingDirectory -and
+    $installFolderRemoval -gt $moveProcessWorkingDirectory
+) 'The uninstaller leaves its installed working directory before removing profile folders'
 Assert-Contract ($uninstaller.Contains('%APPDATA%\MultiInstanceGuard') -and $uninstaller -notmatch 'Remove-Item\s+.*\$env:APPDATA') 'User settings and activity logs are preserved'
 
 

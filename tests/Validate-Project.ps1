@@ -107,7 +107,7 @@ Assert-Check (
     $mainContent.Contains('$canStart = (-not $Busy) -and (-not $script:MonitoringPaused)') -and
     $mainContent.Contains('$scanButton.IsEnabled = $canStart') -and
     $mainContent.Contains('$refreshButton.IsEnabled = $canStart')
-) 'Commandes de scan désactivées pendant une collecte et réactivées ensuite'
+) 'Commandes de scan désactivées pendant une collecte ou une pause et réactivées ensuite'
 $workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
 $workerEnd = -1
 if ($workerStart -ge 0) {
@@ -129,6 +129,20 @@ Assert-Check (
     $mainContent.Contains('$script:ScanCancelledByPause = $true') -and
     $mainContent.Contains('Stop-GuardScanWorker')
 ) 'Pause pendant une collecte invalide aussi les résultats manuels et automatiques'
+$completeStart = $mainContent.IndexOf('function Complete-GuardScan {', [System.StringComparison]::Ordinal)
+$completeEnd = $mainContent.IndexOf('function Apply-GuardScanResults {', $completeStart, [System.StringComparison]::Ordinal)
+$completeBody = ''
+if ($completeStart -ge 0 -and $completeEnd -gt $completeStart) {
+    $completeBody = $mainContent.Substring($completeStart, $completeEnd - $completeStart)
+}
+$pauseCaptureIndex = $completeBody.IndexOf('$cancelledByPause = [bool]$script:ScanCancelledByPause', [System.StringComparison]::Ordinal)
+$pauseResetIndex = $completeBody.IndexOf('$script:ScanCancelledByPause = $false', [System.StringComparison]::Ordinal)
+$pauseApplyGuardIndex = $completeBody.IndexOf('if ($cancelledByPause -or $script:MonitoringPaused)', [System.StringComparison]::Ordinal)
+Assert-Check (
+    ($pauseCaptureIndex -ge 0) -and
+    ($pauseResetIndex -gt $pauseCaptureIndex) -and
+    ($pauseApplyGuardIndex -gt $pauseResetIndex)
+) 'Annulation par pause conservée même si la surveillance reprend avant la fin du worker'
 Assert-Check (
     $mainContent.Contains('try { [void](Invoke-GuardScan) }') -and
     $mainContent.Contains("if (Invoke-GuardScan -Manual)")

@@ -13,7 +13,7 @@
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité
-- Le smoke test Windows compile `NativeProcessSafety` et `ScanStopCallback` depuis le code de production et vérifie 15 assertions d'intégration, dont le type CLR `AsyncCallback` et la persistance du signalement du handle keeper après la sortie naturelle d'un processus enfant ; aucun processus n'est terminé par ce test.
+- Le smoke test Windows compile `NativeProcessSafety` et `ScanStopCallback` depuis le code de production et vérifie 16 assertions d'intégration, dont le type CLR `AsyncCallback`, la persistance du signalement du handle keeper après la sortie naturelle d'un processus enfant et l'arrêt réel d'un pipeline suivi de la fermeture du runspace par le callback `BeginStop` ; aucun processus tiers n'est terminé par ce test.
 - `tests/Test-StartupTask.ps1` vérifie qu'un `SystemRoot` falsifié contenant un faux `schtasks.exe` n'influence pas le chemin de l'exécutable système ; la suite passe à 9 cas et le total simulé à 77.
 - Ajout d'un cas de régression pour un processus marqué critique par Windows : la suite d'identité passe à 40 cas non destructifs (9 comparaisons, 20 politiques, 4 identités keeper et 7 sélections keeper).
 - La validation statique vérifie les droits natifs minimaux, la vérification d'identité/criticité sur le même handle que TerminateProcess, la libération de ce handle et le refus lorsque Windows renvoie une erreur.
@@ -25,7 +25,7 @@
 - La fermeture effective via la croix WPF marque aussi la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 
 ### Validation
-- `tests/Test-NativeProcessHandle.ps1` comporte 15 contrôles d'intégration Windows : compilation des deux helpers C# de production (`NativeProcessSafety` et `ScanStopCallback`), vérification du délégué `AsyncCallback`, identité des handles cible/keeper et signalement du handle keeper après la sortie naturelle d'un processus enfant. Aucun `TerminateProcess` n'est appelé par cette suite.
+- `tests/Test-NativeProcessHandle.ps1` comporte 16 contrôles d'intégration Windows, dont l'exécution réelle du callback `BeginStop` sur un pipeline isolé et la fermeture du runspace correspondant. Aucun processus tiers n'est terminé par cette suite.
 - Extension du validateur statique pour vérifier les contrôles WPF, le branchement des événements clic gauche/double-clic et la synchronisation des préférences.
 - Les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
 - Le callback de `BeginStop` utilise désormais un délégué CLR statique compilé en C#, et non un scriptblock PowerShell converti en `AsyncCallback`, car le callback peut s'exécuter sur un thread sans runspace PowerShell par défaut.

@@ -364,12 +364,14 @@ Assert-Check (
 
 $scanBody = $mainContent.Substring($scanStart, $completionStart - $scanStart)
 $completionBody = $mainContent.Substring($completionStart, $queueStart - $completionStart)
-$scanExitGuardIndex = $scanBody.IndexOf('if ($script:ExitRequested) { return $false }', [System.StringComparison]::Ordinal)
+# Shutdown admission is now delegated to the pure Test-ScanAdmission
+# function and exercised with dispatcher callback tests in Test-ExitLifecycle.ps1.
+$scanExitGuardIndex = $scanBody.IndexOf('Test-ScanAdmission -ExitRequested ([bool]$script:ExitRequested)', [System.StringComparison]::Ordinal)
 $scanBusyGuardIndex = $scanBody.IndexOf('if ($script:Busy)', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($scanExitGuardIndex -ge 0) -and
     ($scanBusyGuardIndex -gt $scanExitGuardIndex)
-) 'Aucune nouvelle analyse ne démarre après la demande de fermeture'
+) 'Le contrôle d’arrêt refuse tout nouveau scan avant la vérification Busy'
 Assert-Check (
     $scanBody.Contains('RunspaceFactory]::CreateRunspace()') -and
     $scanBody.Contains('$powerShell.BeginInvoke()')

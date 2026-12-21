@@ -101,8 +101,8 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$pathCheckIndex = $stopBody.IndexOf('Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath', [System.StringComparison]::Ordinal)
+$startTimeCheckIndex = $stopBody.IndexOf('-ExpectedStartTime $ExpectedStartTime', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
@@ -110,6 +110,12 @@ Assert-Check (
     ($startTimeCheckIndex -gt $pathCheckIndex) -and
     ($killIndex -gt $startTimeCheckIndex)
 ) 'Identité du processus revalidée avant Kill()'
+
+Assert-Check (
+    $stopBody.Contains('Test-IsProtectedProcessName -Path $Path') -and
+    [regex]::IsMatch($mainContent, '(?s)function Test-IsProtectedProcessName\s*\{.*?\$criticalNames\s*=') -and
+    -not $mainContent.Contains('ProtectCriticalProcesses')
+) 'Protection des processus critiques obligatoire et non configurable'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

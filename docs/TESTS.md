@@ -12,8 +12,11 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - résolution des références littérales Get-Control ;
 - vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
+- exécution de `tests/Test-ProcessIdentity.ps1` pour contrôler les refus en cas d'identité de processus incohérente ou indisponible et la protection obligatoire des processus critiques.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
+
+Le test d'identité extrait uniquement les fonctions pures `Test-ProcessIdentity` et `Test-IsProtectedProcessName` ; il ne démarre pas WPF et ne termine aucun processus réel. Il vérifie les correspondances de chemin/démarrage, les métadonnées indisponibles et la liste de blocage critique non configurable. L'ancienne clé `ProtectCriticalProcesses` est ignorée.
 
 ## Essais fonctionnels Windows requis
 

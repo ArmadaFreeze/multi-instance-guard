@@ -1,7 +1,7 @@
 # Cahier des charges — MultiInstance Guard
 
 **Version du document :** 1.0  
-**Version de l'application décrite :** 2.0.2  
+**Version de l'application décrite :** 2.0.3  
 **Date :** 21 décembre 2026  
 **Statut :** application implémentée ; validation d'exécution Windows à compléter.
 
@@ -60,7 +60,7 @@ Scénarios typiques :
 
 ## 5. Exigences fonctionnelles
 
-| ID | Exigence | Priorité | État dans la version 2.0.2 |
+| ID | Exigence | Priorité | État dans la version 2.0.3 |
 |---|---|---:|---|
 | EF-01 | Lancer l'application en STA et demander l'élévation administrateur lorsque nécessaire. | Haute | Implémenté |
 | EF-02 | Afficher un tableau de bord avec règles actives, processus, doublons détectés et nombre d'analyses. | Haute | Implémenté |
@@ -72,8 +72,8 @@ Scénarios typiques :
 | EF-08 | Choisir l'instance conservée, par défaut la plus ancienne lorsque l'option correspondante est active. | Haute | Implémenté |
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
-| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
-| EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
+| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture ; refuser la fermeture si une donnée d'identité est inaccessible ou incohérente. | Critique | Implémenté en 2.0.3 ; tests automatisés ajoutés |
+| EF-12 | Ne jamais fermer les processus Windows critiques reconnus par la liste de sécurité intégrée. | Critique | Protection obligatoire et non configurable ; liste statique, non exhaustive |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
@@ -98,8 +98,8 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage lorsqu'elle est disponible.
-8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
+7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage capturée pendant le scan. Si le chemin ou l'heure de démarrage n'est pas accessible, la fermeture est refusée.
+8. Les noms figurant dans la liste intégrée de protection des processus critiques ne doivent jamais être fermés. Cette barrière ne peut pas être désactivée par une préférence ni par une configuration importée.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 
@@ -116,7 +116,7 @@ Scénarios typiques :
 | Réduction dans la zone de notification | Activée |
 | Notifications | Activées |
 | Sons | Activés |
-| Protection des processus critiques | Activée |
+| Protection des processus critiques | Obligatoire et non configurable |
 | Exclusion du dossier Windows en mode global | Activée |
 | Exclusion de WindowsApps en mode global | Activée |
 | Exclusions intégrées | Activées |
@@ -147,7 +147,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Fermeture automatique opt-in.
 - Confirmation d'activation configurable.
 - Vérification du processus juste avant fermeture.
-- Exclusions et protection supplémentaire de certains processus critiques.
+- Exclusions et protection obligatoire (non configurable) d'une liste intégrée de processus Windows critiques.
 - Données conservées localement.
 
 ### Performance et robustesse
@@ -222,7 +222,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 |---|---|---|
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
-| PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
+| PID réutilisé ou identité inaccessible | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage ; échec fermé si une donnée manque. |
 | Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |

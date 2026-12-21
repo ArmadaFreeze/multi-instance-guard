@@ -98,6 +98,8 @@ Le lancement normal de l'application ne requiert pas de connexion Internet. La g
 
 Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les prérequis, les chemins installés, les raccourcis du menu Démarrer et le retour arrière automatique d'une installation ou d'une mise à niveau interrompue.
 
+> **Sécurité des lanceurs BAT :** `Launch-MultiInstanceGuard.bat`, `Install-MultiInstanceGuard.bat` et `Uninstall-MultiInstanceGuard.bat` appellent initialement `powershell.exe` par recherche de commande. Lancez-les uniquement depuis une session utilisateur **non élevée** ; ne choisissez jamais **Exécuter en tant qu'administrateur** et ne les appelez pas depuis un terminal déjà élevé. L'application ou le script PowerShell gère ensuite ses éventuelles demandes UAC. Le raccourci du menu Démarrer installé est distinct : son interpréteur est fixé au chemin issu de `[System.Environment]::SystemDirectory`.
+
 
 1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
 2. Double-cliquez sur `Launch-MultiInstanceGuard.bat`.

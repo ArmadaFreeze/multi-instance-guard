@@ -44,3 +44,7 @@ Pour chaque essai, consigner séparément :
 - **Bloqué par l'environnement** : une dépendance ou une permission a empêché son exécution.
 
 Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WPF, de Windows Forms, du shell, de l'UAC ou de la génération EXE.
+
+## Tests d'identité du processus
+
+Le workflow exécute également `tests/Test-ProcessIdentity.ps1` sous Windows PowerShell 5.1. Ces tests isolés extraient uniquement la fonction pure `Test-ProcessIdentity` et couvrent neuf cas : identité conforme, chemin insensible à la casse, chemin différent, heure de démarrage différente ou indisponible au scan ou à la revalidation, chemin courant inaccessible, chemin capturé absent et chemin courant vide. Ils ne démarrent pas WPF et ne ferment aucun processus réel.

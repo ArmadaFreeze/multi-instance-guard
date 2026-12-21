@@ -40,11 +40,17 @@ Assert-Contract (
     -not $packageFilesBody.Contains('.bat')
 ) 'The installed package contains only the PowerShell entry scripts and no BAT launchers'
 
+$obsoleteBatchArrayStart = $installer.IndexOf('$obsoleteBatchLaunchers = @(',[System.StringComparison]::Ordinal)
+$obsoleteBatchArrayEnd = $installer.IndexOf(')', $obsoleteBatchArrayStart, [System.StringComparison]::Ordinal)
+$obsoleteBatchArray = if ($obsoleteBatchArrayStart -ge 0 -and $obsoleteBatchArrayEnd -gt $obsoleteBatchArrayStart) {
+    $installer.Substring($obsoleteBatchArrayStart,$obsoleteBatchArrayEnd - $obsoleteBatchArrayStart)
+} else { [string]::Empty }
 Assert-Contract (
-    $installer.Contains("'Launch-MultiInstanceGuard.bat'") -and
-    $installer.Contains("'Uninstall-MultiInstanceGuard.bat'") -and
+    $obsoleteBatchArray.Contains("'Launch-MultiInstanceGuard.bat'") -and
+    $obsoleteBatchArray.Contains("'Install-MultiInstanceGuard.bat'") -and
+    $obsoleteBatchArray.Contains("'Uninstall-MultiInstanceGuard.bat'") -and
     $installer.Contains('Remove-Item -LiteralPath $obsoleteBatchPath -Force -ErrorAction Stop')
-) 'An upgrade retires legacy portable and uninstaller BAT wrappers from existing installations'
+) 'An upgrade removes all three legacy BAT wrappers from existing installations'
 
 Assert-Contract ($installer.Contains('$env:LOCALAPPDATA') -and $installer.Contains('Programs\MultiInstanceGuard')) 'Installation is scoped to the current user LocalAppData'
 Assert-Contract ($installer.Contains("'Uninstall-MultiInstanceGuard.ps1'")) 'The installed package includes the PowerShell uninstaller'

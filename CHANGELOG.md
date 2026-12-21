@@ -5,12 +5,14 @@
 ### Sécurité
 - La décision de fermeture interroge le drapeau critique natif Windows avec `IsProcessCritical` en complément des protections par nom et chemin.
 - Toute erreur d'ouverture du handle ou de lecture du drapeau critique bloque la fermeture automatique.
+- La cible est ouverte avec les seuls droits PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et criticité sont vérifiés sur ce même handle, utilisé ensuite par TerminateProcess.
+- L'heure FILETIME native est convertie en heure locale pour correspondre à Process.StartTime, quel que soit le fuseau horaire Windows.
 - La création et la suppression de la tâche de démarrage utilisent `SystemRoot\\System32\\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité
 - Ajout d'un cas de régression pour un processus marqué critique par Windows : la suite d'identité passe à 40 cas non destructifs (9 comparaisons, 20 politiques, 4 identités keeper et 7 sélections keeper).
-- La validation statique vérifie l'appel avant `Kill()` et le refus lorsque l'API Windows renvoie une erreur.
+- La validation statique vérifie les droits natifs minimaux, la vérification d'identité/criticité sur le même handle que TerminateProcess, la libération de ce handle et le refus lorsque Windows renvoie une erreur.
 
 ### Interface et configuration
 - Ajout d'un réglage visible et indépendant pour restaurer la fenêtre au double-clic sur l'icône de notification.

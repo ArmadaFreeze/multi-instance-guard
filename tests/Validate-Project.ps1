@@ -175,6 +175,7 @@ Assert-BlockedIdentity 'Heure de démarrage actuelle inaccessible bloquée' @{ A
 Assert-BlockedIdentity 'Heure de démarrage différente bloquée' @{ ActualStartTime = $testStartTime.AddSeconds(1) }
 Assert-BlockedIdentity 'Nom de processus Windows critique bloqué' @{ ExpectedPath = 'C:\Apps\csrss.exe'; ActualPath = 'C:\Apps\csrss.exe' }
 Assert-BlockedIdentity 'Chemin sous Windows bloqué' @{ ExpectedPath = 'C:\Windows\System32\unlisted.exe'; ActualPath = 'C:\Windows\System32\unlisted.exe' }
+Assert-BlockedIdentity 'Chemin Windows détecté sans sensibilité à la casse' @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
 Assert-BlockedIdentity 'Chemin inaccessible bloqué' @{ ExpectedPath = ''; ActualPath = '' }
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.

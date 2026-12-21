@@ -85,7 +85,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.2'
+$script:AppVersion = '2.0.3'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -157,7 +157,6 @@ $script:DefaultExcludedProcessNames = @(
     'powershell','pwsh','cmd','windowsterminal','wt'
 ) | ForEach-Object { $_.Trim().ToLowerInvariant() }
 $script:Options = [ordered]@{
-    ProtectCriticalProcesses = $true
     ExcludeWindowsFolder = $true
     ExcludeWindowsApps = $true
     UseBuiltInExclusions = $true
@@ -436,6 +435,40 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
+function Test-ProcessIdentity {
+    param(
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return $false
+    }
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return $false
+    }
+    if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+
+    return ($ExpectedStartTime -eq $ActualStartTime)
+}
+
+function Test-CriticalProcessName {
+    param([AllowNull()][string]$ProcessName)
+
+    if ([string]::IsNullOrWhiteSpace($ProcessName)) { return $false }
+
+    # This deny-list is a hard safety barrier: it is deliberately not configurable.
+    $criticalNames = @(
+        'system','idle','smss','csrss','wininit','winlogon','services',
+        'lsass','lsaiso','svchost','registry','fontdrvhost','dwm'
+    )
+    return ($criticalNames -contains $ProcessName.Trim().ToLowerInvariant())
+}
+
 function Stop-GuardDuplicate {
     param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime)
     if ($null -eq $Process) { return }
@@ -449,9 +482,8 @@ function Stop-GuardDuplicate {
         return
     }
 
-    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
     $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
-    if ($script:Options.ProtectCriticalProcesses -and $criticalNames -contains $processName) {
+    if (Test-CriticalProcessName $processName) {
         Add-Log "Protection de sécurité : fermeture refusée pour $processName (PID $($Process.Id))." 'WARN'
         return
     }
@@ -488,10 +520,12 @@ function Stop-GuardDuplicate {
         }
 
         $actualStart = Get-ProcessStartTime $fresh
-        if ($ExpectedStartTime -eq [datetime]::MaxValue -or
-            $actualStart -eq [datetime]::MaxValue -or
-            $ExpectedStartTime -ne $actualStart) {
-            Add-Log "Sécurité : identité temporelle du PID $($Process.Id) impossible à confirmer ou modifiée ; fermeture annulée." 'WARN'
+        if (-not (Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart)) {
+            if ($ExpectedStartTime -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+                Add-Log "Sécurité : identité temporelle du PID $($Process.Id) impossible à confirmer ; fermeture annulée." 'WARN'
+            } else {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car son identité a changé." 'WARN'
+            }
             return
         }
 
@@ -1052,7 +1086,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
             </Border>
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Sécurité et exclusions" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <CheckBox x:Name="ProtectCriticalCheck" Content="Ne jamais fermer les processus système critiques"/>
+                <TextBlock Text="Les processus Windows critiques sont protégés en permanence (protection non désactivable)." TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <CheckBox x:Name="ExcludeWindowsCheck" Content="Exclure le dossier Windows du mode global"/>
                 <CheckBox x:Name="ExcludeAppsCheck" Content="Exclure les applications WindowsApps"/>
                 <CheckBox x:Name="BuiltInExclusionsCheck" Content="Utiliser les exclusions intégrées (navigateurs, jeux, etc.)"/>
@@ -1121,7 +1155,6 @@ $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 (Get-Control 'AutoScrollSettingsCheck').IsChecked = $script:AutoScrollLog
 (Get-Control 'RememberWindowCheck').IsChecked = $script:Options.RememberWindowPosition
 (Get-Control 'ShowTrayHintCheck').IsChecked = $script:Options.ShowHideBalloon
-(Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
 (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
 (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
 (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions
@@ -1412,7 +1445,6 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollSettingsCheck').IsChecked
     $script:Options.RememberWindowPosition = [bool](Get-Control 'RememberWindowCheck').IsChecked
     $script:Options.ShowHideBalloon = [bool](Get-Control 'ShowTrayHintCheck').IsChecked
-    $script:Options.ProtectCriticalProcesses = [bool](Get-Control 'ProtectCriticalCheck').IsChecked
     $script:Options.ExcludeWindowsFolder = [bool](Get-Control 'ExcludeWindowsCheck').IsChecked
     $script:Options.ExcludeWindowsApps = [bool](Get-Control 'ExcludeAppsCheck').IsChecked
     $script:Options.UseBuiltInExclusions = [bool](Get-Control 'BuiltInExclusionsCheck').IsChecked
@@ -1480,8 +1512,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         (Get-Control 'SoundDetectionCheck').IsChecked = $script:Options.SoundOnDetection
         (Get-Control 'SoundClosureCheck').IsChecked = $script:Options.SoundOnClosure
         (Get-Control 'DeduplicateNotificationsCheck').IsChecked = $script:Options.DeduplicateNotifications
-        (Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
-        (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
+                (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
         (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
         (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions
         (Get-Control 'KeepOldestCheck').IsChecked = $script:Options.KeepOldestInstance

@@ -13,6 +13,8 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 
+Le validateur `tests/Validate-Project.ps1` appelle également `tests/Validate-Installer.ps1` dans le même job Windows PowerShell 5.1. Cette suite vérifie statiquement les points d'entrée et raccourcis d'installation/désinstallation, la confirmation explicite, la découverte de la tâche planifiée en échec fermé, la vérification de son absence après suppression, l'élévation UAC limitée à la suppression de cette tâche, la validation préalable des chemins du profil d'origine, la conservation de `%APPDATA%\\MultiInstanceGuard` et les empreintes SHA-256 des scripts d'installation et de désinstallation. Elle ne lance pas ces scripts et ne remplace donc pas un essai d'installation ou de désinstallation sur Windows.
+
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
 ## Essais fonctionnels Windows requis
@@ -28,7 +30,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |
-| Installation | Installation propre, mise à jour, conservation des données, désinstallation et réinstallation. |
+| Installation | Installation propre, prévalidation de l'environnement, sauvegarde préalable des dossiers existants, mise à niveau avec échec forcé pendant la copie, restauration du programme et du menu Démarrer, rollback des seuls dossiers créés lors d'une première installation, conservation des données et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 
 ## Règle de compte rendu

@@ -1,0 +1,42 @@
+name: Installer contract validation
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer-contracts:
+    name: Windows PowerShell 5.1 - installer contracts
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Parse PowerShell scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = Get-ChildItem -LiteralPath . -Filter '*.ps1' -File -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              throw ("Parsing failed in {0}: {1}" -f $file.FullName,(($errors | ForEach-Object Message) -join '; '))
+            }
+          }
+          Write-Host ("Parsed {0} PowerShell file(s)." -f $files.Count)
+
+      - name: Validate installer and uninstaller contracts
+        shell: powershell
+        run: .\tests\Validate-Installer.ps1

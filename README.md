@@ -86,6 +86,8 @@ Le lancement normal de l'application ne requiert pas de connexion Internet. La g
 
 ## Installation rapide
 
+Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les chemins installés, les raccourcis du menu Démarrer, la conservation des données et la procédure de retrait.
+
 1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
 2. Double-cliquez sur `Launch-MultiInstanceGuard.bat`.
 3. Acceptez la demande UAC si vous souhaitez lancer l'application.
@@ -182,6 +184,7 @@ MultiInstanceGuard/
 ├── VALIDATION.txt
 └── SHA256SUMS.txt
 ```
+
 
 ## Contributions et signalement de bugs
 

@@ -52,20 +52,20 @@ try {
     }
 
     $packageFiles = @(
-    'MultiInstanceGuard.ps1',
-    'Launch-MultiInstanceGuard.bat',
-    'Build-EXE.ps1',
-    'Uninstall-MultiInstanceGuard.ps1',
-    'Uninstall-MultiInstanceGuard.bat',
-    'MultiInstanceGuard.ico',
-    'README.txt'
-)
-foreach ($file in $packageFiles) {
-    $source = Join-Path $PSScriptRoot $file
-    if (Test-Path -LiteralPath $source -PathType Leaf) {
-        Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
+        'MultiInstanceGuard.ps1',
+        'Launch-MultiInstanceGuard.bat',
+        'Build-EXE.ps1',
+        'Uninstall-MultiInstanceGuard.ps1',
+        'Uninstall-MultiInstanceGuard.bat',
+        'MultiInstanceGuard.ico',
+        'README.txt'
+    )
+    foreach ($file in $packageFiles) {
+        $source = Join-Path $PSScriptRoot $file
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
+        }
     }
-}
 
     $appShortcut = $wsh.CreateShortcut((Join-Path $startMenu 'MultiInstance Guard.lnk'))
     $appShortcut.TargetPath = $powerShellExe
@@ -91,11 +91,19 @@ foreach ($file in $packageFiles) {
 catch {
     # Roll back only directories created by this invocation. Existing
     # installations and pre-existing Start Menu content are never removed.
-    if ($createdStartMenu -and (Test-Path -LiteralPath $startMenu -PathType Container)) {
-        try { Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop } catch { }
+    if ($createdStartMenu) {
+        try {
+            if (Test-Path -LiteralPath $startMenu -PathType Container) {
+                Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop
+            }
+        } catch { }
     }
-    if ($createdInstallDir -and (Test-Path -LiteralPath $installDir -PathType Container)) {
-        try { Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop } catch { }
+    if ($createdInstallDir) {
+        try {
+            if (Test-Path -LiteralPath $installDir -PathType Container) {
+                Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop
+            }
+        } catch { }
     }
     throw
 }

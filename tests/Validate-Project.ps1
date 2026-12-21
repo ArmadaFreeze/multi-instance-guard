@@ -314,6 +314,8 @@ Assert-Check (
     $uninstallerContent.Contains("New-Object -ComObject 'Schedule.Service'") -and
     $uninstallerContent.Contains('$taskFolder.GetTasks(1)') -and
     $uninstallerContent.Contains('ReleaseComObject($comObject)') -and
+    $uninstallerContent.Contains("'System32\schtasks.exe'") -and
+    -not $uninstallerContent.Contains("'System32\\schtasks.exe'") -and
     $uninstallerContent.Contains('-Verb RunAs -Wait -PassThru') -and
     $uninstallerContent.Contains('Administrator permission was not granted') -and
     $uninstallerContent.Contains('%APPDATA%\MultiInstanceGuard') -and

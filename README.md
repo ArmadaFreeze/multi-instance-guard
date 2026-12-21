@@ -27,7 +27,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Mode global facultatif pour détecter les instances multiples d'un même chemin EXE.
 - Comparaison des chemins sans distinction de casse.
 - Conservation de préférence de l'instance la plus ancienne.
-- Pause, reprise et analyse manuelle.
+- Pause, reprise et analyse manuelle ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant l'inventaire, même si la surveillance a repris avant sa finalisation.
 - Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
 
 ### Explorateur de processus
@@ -45,7 +45,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection obligatoire et non désactivable des noms de processus Windows critiques.
 - Aucun processus dont l'exécutable se trouve sous le dossier Windows ne peut être fermé, même si les exclusions du mode global sont modifiées.
-- Le PID de MultiInstance Guard et les instances utilisant le même EXE compilé sont protégés.
+- Le PID de MultiInstance Guard, les instances utilisant le même EXE compilé et les hôtes `powershell.exe` / `pwsh.exe` utilisés en mode script sont protégés.
 - Dans une version compilée, si le chemin de l'EXE applicatif ne peut pas être déterminé, toute fermeture automatique est refusée par sécurité.
 - Avant une fermeture, le PID, le chemin du fichier et l'heure de démarrage capturée pendant l'inventaire sont revalidés. Toute donnée absente, modifiée ou inaccessible bloque la fermeture.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
@@ -151,7 +151,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 ## Limites connues
 
 - L'inventaire des processus (énumération, chemin et heure de démarrage) est exécuté dans un runspace PowerShell distinct. Le regroupement, l'évaluation des règles, les actions de protection et les mises à jour WPF restent sur le dispatcher de l'interface.
-- Le chemin asynchrone doit encore être validé sur Windows PowerShell 5.1, notamment pour la pause pendant un inventaire, l'arrêt de l'application pendant un scan et la réactivité réelle de la zone de notification. Une validation statique ne remplace pas ces essais.
+- Le résultat d'un scan automatique est rejeté après toute transition pause/reprise intervenue pendant le runspace ; les scans manuels restent explicites. Ce comportement et le cycle d'arrêt du worker doivent encore être exercés sur Windows PowerShell 5.1, ainsi que la réactivité réelle de WPF et de la zone de notification. Une validation statique ne remplace pas ces essais.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.

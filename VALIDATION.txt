@@ -60,6 +60,8 @@ Le validateur exécute ensuite tests/Test-InstallerTransaction.ps1 : quatre scé
 Le validateur inspecte aussi l'ordre backup → transaction → copie → restauration, la sauvegarde des deux destinations existantes et la conservation du dossier temporaire si le retour arrière échoue. Ces assertions restent statiques et ne déclenchent pas une mise à niveau réelle.
 
 Le validateur exécute aussi tests/Test-GlobalExclusions.ps1 : 12 cas non destructifs pour les exclusions Windows (avec comparaison insensible à la casse), WindowsApps, les exclusions personnalisées et intégrées, ainsi que l'activation/désactivation de chaque préférence. Une vérification AST confirme que le filtre est limité au passage global et ne neutralise pas les règles individuelles.
+Le validateur exécute aussi tests/Test-ExitLifecycle.ps1 : deux cas purs vérifient l'admission/refus d'un scan selon ExitRequested ; deux cas invoquent un délégué créé avant la sortie, puis changent le drapeau pour confirmer qu'il est ignoré ou exécuté selon l'état au moment de l'appel ; deux assertions AST confirment que les gardes sont reliées à Invoke-GuardScan et Queue-UiAction. Aucun runspace de scan, processus Windows, timer ou fenêtre WPF n'est démarré par cette suite.
+
 
 Le script tests/Test-ProcessIdentity.ps1 contient 39 cas non destructifs :
 9 comparaisons d'identité, 19 décisions de politique de fermeture, 4 validations

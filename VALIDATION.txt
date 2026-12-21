@@ -43,13 +43,14 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la synchronisation du timer, du menu de notification et de la tâche de démarrage lors de la restauration de configuration ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
-Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 35 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
+Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
 
-Le script tests/Test-ProcessIdentity.ps1 contient 35 cas non destructifs :
-9 comparaisons d'identité, 19 décisions de politique de fermeture et 7 tests de
-sélection du keeper, dont la réutilisation d'un PID, les heures de démarrage
-indisponibles et le partage de keeper entre les deux parcours. Les cas utilisent des valeurs synthétiques ; ils ne démarrent pas
-WPF et ne ferment aucun processus réel.
+Le script tests/Test-ProcessIdentity.ps1 contient 39 cas non destructifs :
+9 comparaisons d'identité, 19 décisions de politique de fermeture, 4 validations
+de l'identité du keeper avant fermeture et 7 tests de sélection du keeper. Les
+cas couvrent notamment la réutilisation d'un PID, les heures de démarrage
+indisponibles et le partage du keeper entre les deux parcours. Ils utilisent des
+valeurs synthétiques ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
 État d'exécution
 ----------------

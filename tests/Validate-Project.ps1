@@ -323,6 +323,20 @@ Assert-Check (
     -not $uninstallerContent.Contains('Remove-Item -LiteralPath $env:APPDATA')
 ) 'Désinstallation confirmée, chemins validés, UAC limité à la tâche et absence vérifiée avant suppression des fichiers'
 
+$trayMouseClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseClick({', [System.StringComparison]::Ordinal)
+$trayDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', $trayMouseClickStart, [System.StringComparison]::Ordinal)
+$trayMouseClickBody = if ($trayMouseClickStart -ge 0 -and $trayDoubleClickStart -gt $trayMouseClickStart) {
+    $mainContent.Substring($trayMouseClickStart,$trayDoubleClickStart - $trayMouseClickStart)
+} else { '' }
+Assert-Check (
+    $trayMouseClickStart -ge 0 -and
+    $trayDoubleClickStart -gt $trayMouseClickStart -and
+    $trayMouseClickBody.Contains('[System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseClickBody.Contains('$script:Options.RestoreOnTrayClick') -and
+    $trayMouseClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
+    $mainContent.Contains('x:Name="RestoreOnTrayClickCheck"')
+) 'Clic gauche configurable restauré via Dispatcher ; clic droit non intercepté'
+
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (
     $mainContent.Contains('function Queue-UiAction') -and

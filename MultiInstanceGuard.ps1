@@ -183,6 +183,7 @@ $script:Options = [ordered]@{
     LogToFile = $true
     ScanAtStartup = $true
     ShowHideBalloon = $true
+    RestoreOnTrayClick = $true
     RestoreOnTrayDoubleClick = $true
     RememberWindowPosition = $false
     ShowDetectionInLog = $true
@@ -1435,6 +1436,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
               <StackPanel><TextBlock Text="Démarrage et confort" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="StartupCheck" Content="Démarrer avec Windows"/>
                 <CheckBox x:Name="TrayCheck" Content="Réduire dans la zone de notification"/>
+                <CheckBox x:Name="RestoreOnTrayClickCheck" Content="Restaurer au clic gauche sur lʼicône"/>
                 <CheckBox x:Name="NotificationsCheck" Content="Activer les notifications"/>
                 <CheckBox x:Name="SoundCheck" Content="Activer les sons"/>
                 <CheckBox x:Name="NotifyDetectionCheck" Content="Notifier à la détection dʼun doublon"/>
@@ -1514,6 +1516,7 @@ $script:ScanPollTimer.Add_Tick({
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
 (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
+(Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
 (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
 (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
 (Get-Control 'NotifyDetectionCheck').IsChecked = $script:Options.NotifyOnDetection
@@ -1708,6 +1711,12 @@ $script:PauseCheck.Add_Click({
 # WPF dispatcher instead of running inside the shell/WinForms callback. This
 # avoids re-entrancy and deadlocks while the main window is minimized to tray.
 $menuShow.Add_Click({ Queue-UiAction { Show-MainWindow } })
+$script:NotifyIcon.Add_MouseClick({
+    param($sender,$eventArgs)
+    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left -and $script:Options.RestoreOnTrayClick) {
+        Queue-UiAction { Show-MainWindow }
+    }
+})
 $script:NotifyIcon.Add_DoubleClick({
     Queue-UiAction {
         if ($script:Options.RestoreOnTrayDoubleClick) { Show-MainWindow }
@@ -1806,6 +1815,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:ScanIntervalSeconds = $ival; $script:NotificationCooldownSeconds = $cool; $script:MaxLogEntries = $maxRows
     $script:Timer.Interval = [TimeSpan]::FromSeconds($ival)
     $script:MinimizeToTray = [bool](Get-Control 'TrayCheck').IsChecked
+    $script:Options.RestoreOnTrayClick = [bool](Get-Control 'RestoreOnTrayClickCheck').IsChecked
     $script:NotificationsEnabled = [bool](Get-Control 'NotificationsCheck').IsChecked
     $script:SoundEnabled = [bool](Get-Control 'SoundCheck').IsChecked
     $script:Options.NotifyOnDetection = [bool](Get-Control 'NotifyDetectionCheck').IsChecked
@@ -1903,6 +1913,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
+(Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
         (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
         (Get-Control 'AutoScrollCheck').IsChecked = $script:AutoScrollLog

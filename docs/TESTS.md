@@ -12,6 +12,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection obligatoire des noms critiques et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill(), keeper vivant revalidé avant les deux parcours de fermeture ;
+- vérification du gestionnaire `MouseClick` : seul le bouton gauche, lorsque l'option est active, demande la restauration via le Dispatcher WPF ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources ;
 - vérification de l'état réel de la tâche de démarrage, de la remontée des erreurs de suppression et de la restauration de la case UI en cas d'échec ;
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
@@ -46,7 +47,7 @@ Le test remplace uniquement l'activation COM de `WScript.Shell` par un objet fac
 |---|---|
 | Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC ; activation/désactivation de la tâche planifiée et remontée d'un échec de suppression. |
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
-| Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
+| Zone de notification | Clic gauche (restauration si activée), clic droit (menu contextuel sans restauration), Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Asynchronisme | Vérifier que l'inventaire s'exécute hors du dispatcher, que plusieurs demandes ne créent pas de scans concurrents et que le menu de notification reste réactif pendant un inventaire. |
 | Pause et arrêt | Mettre en pause puis reprendre avant la fin d'un scan automatique (le résultat doit rester invalide), vérifier qu'une analyse manuelle depuis l'icône reste possible sans reprendre la surveillance, puis quitter pendant un scan et vérifier l'arrêt/libération du worker sans attente bloquante. |

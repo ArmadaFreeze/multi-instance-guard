@@ -15,6 +15,7 @@
 - L'inventaire des processus et la lecture de leurs métadonnées s'effectuent dans un runspace PowerShell dédié.
 - Les handles des objets Process sont libérés dans le worker ; seules les métadonnées sont transmises à l'interface.
 - Les scans sont sérialisés ; les mises à jour WPF restent sur le Dispatcher.
+- Le clic gauche sur l'icône de notification peut restaurer la fenêtre via le Dispatcher WPF ; le réglage est persistant et le clic droit conserve le menu contextuel.
 - Le keeper mémorisé associe désormais le PID à l'heure de démarrage ; un PID réutilisé n'est plus reconnu comme l'ancienne instance.
 - Lorsque le mode global et une règle individuelle couvrent le même programme, les deux parcours partagent le même keeper pour éviter des décisions contradictoires.
 - Un compteur d'état invalide tout résultat de scan automatique si une pause puis une reprise survient avant sa finalisation ; les scans manuels restent explicitement séparés.

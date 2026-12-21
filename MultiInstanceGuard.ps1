@@ -66,7 +66,17 @@ if (-not $isAdministrator -or -not $isSta) {
     } else {
         if (-not $appPath) { Write-Warning 'Chemin de lʼapplication introuvable.'; exit }
         $launchArgs = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"{1}' -f $appPath, $minimizedArg
-        $launchParams = @{ FilePath=(Join-Path $PSHOME 'powershell.exe'); ArgumentList=$launchArgs; WindowStyle='Hidden'; ErrorAction='Stop' }
+        $systemDirectory = [string][System.Environment]::SystemDirectory
+        if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
+            Write-Warning 'Répertoire système Windows introuvable ; lancement administrateur refusé.'
+            exit
+        }
+        $trustedPowerShellExe = Join-Path $systemDirectory 'WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $trustedPowerShellExe -PathType Leaf)) {
+            Write-Warning 'Windows PowerShell 5.1 est introuvable dans le répertoire système ; lancement administrateur refusé.'
+            exit
+        }
+        $launchParams = @{ FilePath=$trustedPowerShellExe; ArgumentList=$launchArgs; WindowStyle='Hidden'; ErrorAction='Stop' }
     }
     if (-not $isAdministrator) { $launchParams.Verb = 'RunAs' }
     try {
@@ -806,7 +816,7 @@ function Set-StartupTask {
         if ([IO.Path]::GetExtension($appPath) -ieq '.exe' -and [IO.Path]::GetFileNameWithoutExtension($appPath) -notin @('powershell','pwsh')) {
             $taskRun = '"{0}" -StartMinimized' -f $appPath
         } else {
-            $powershellExe = Join-Path $PSHOME 'powershell.exe'
+            $powershellExe = Get-WindowsSystemExecutablePath -FileName 'powershell.exe'
             $taskRun = '"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized' -f $powershellExe, $appPath
         }
         $createExitCode = Invoke-Schtasks -Arguments @(

@@ -38,13 +38,20 @@ foreach ($file in $requiredFiles) {
 if (-not (Test-Path -LiteralPath $sourceScript -PathType Leaf)) {
     throw 'MultiInstanceGuard.ps1 is missing from this package.'
 }
+$createdInstallDir = $false
+$createdStartMenu = $false
 $wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
 try {
     if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+        $createdInstallDir = $true
+    }
+    if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
+        New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
+        $createdStartMenu = $true
     }
 
-$packageFiles = @(
+    $packageFiles = @(
     'MultiInstanceGuard.ps1',
     'Launch-MultiInstanceGuard.bat',
     'Build-EXE.ps1',
@@ -58,10 +65,6 @@ foreach ($file in $packageFiles) {
     if (Test-Path -LiteralPath $source -PathType Leaf) {
         Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
     }
-}
-
-if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
-    New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
 }
 
     $appShortcut = $wsh.CreateShortcut((Join-Path $startMenu 'MultiInstance Guard.lnk'))
@@ -84,6 +87,17 @@ if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
         $uninstallShortcut.IconLocation = $iconFile
     }
     $uninstallShortcut.Save()
+}
+catch {
+    # Roll back only directories created by this invocation. Existing
+    # installations and pre-existing Start Menu content are never removed.
+    if ($createdStartMenu -and (Test-Path -LiteralPath $startMenu -PathType Container)) {
+        try { Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop } catch { }
+    }
+    if ($createdInstallDir -and (Test-Path -LiteralPath $installDir -PathType Container)) {
+        try { Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop } catch { }
+    }
+    throw
 }
 finally {
     if ($null -ne $wsh) {

@@ -1,12 +1,10 @@
 @echo off
-rem SECURITY: run only from a non-elevated user session; never use "Run as administrator".
-rem Required UAC elevation is requested by the PowerShell application after startup.
-setlocal
-set "APP_SCRIPT=%~dp0MultiInstanceGuard.ps1"
-if not exist "%APP_SCRIPT%" (
-  echo MultiInstance Guard est introuvable : "%APP_SCRIPT%"
-  pause
-  exit /b 1
-)
-start "" powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "%APP_SCRIPT%" %*
-endlocal
+echo MultiInstance Guard BAT launcher retired.
+echo This file intentionally does not start PowerShell or any other executable.
+echo.
+echo Open Windows PowerShell 5.1 from the Windows Start menu.
+echo Change to the extracted package folder, then run:
+echo   .\MultiInstanceGuard.ps1
+echo The PowerShell script handles any required UAC elevation itself.
+pause
+exit /b 1

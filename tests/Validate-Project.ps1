@@ -966,7 +966,7 @@ Assert-Check (
     $startupTaskTestContent.Contains('function Unregister-ScheduledTask') -and
     $startupTaskTestContent.Contains('function Invoke-Schtasks') -and
     $startupTaskTestContent.Contains('$script:StartupTaskTestCount -ne 9')
-) 'La suite de démarrage utilise des mocks et verrouille les 8 scénarios attendus'
+) 'La suite de démarrage utilise des mocks et verrouille les neuf scénarios attendus'
 & $startupTaskTestPath
 
 # Run installation/uninstallation contracts in the same Windows PowerShell 5.1

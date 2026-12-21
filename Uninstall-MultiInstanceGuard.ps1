@@ -9,6 +9,25 @@ if (-not [string]::Equals([string]$confirmation, 'OUI', [StringComparison]::Ordi
     exit 0
 }
 
+# Resolve and validate every removal target before deleting the scheduled task
+# or either profile folder. A missing/malformed profile path must not produce a
+# half-uninstall in which the shortcuts are removed but the application remains.
+$systemRoot = $env:SystemRoot
+if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+    throw 'The Windows system directory could not be resolved. No application files were removed.'
+}
+
+$appDataRoot = [string]$env:APPDATA
+if ([string]::IsNullOrWhiteSpace($appDataRoot) -or -not [IO.Path]::IsPathRooted($appDataRoot) -or -not (Test-Path -LiteralPath $appDataRoot -PathType Container)) {
+    throw 'The current user APPDATA directory could not be resolved. No application files were removed.'
+}
+$localAppDataRoot = [string]$env:LOCALAPPDATA
+if ([string]::IsNullOrWhiteSpace($localAppDataRoot) -or -not [IO.Path]::IsPathRooted($localAppDataRoot) -or -not (Test-Path -LiteralPath $localAppDataRoot -PathType Container)) {
+    throw 'The current user LOCALAPPDATA directory could not be resolved. No application files were removed.'
+}
+$startMenu = Join-Path $appDataRoot 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
+$installDir = Join-Path $localAppDataRoot 'Programs\MultiInstanceGuard'
+
 # Keep profile-specific file deletion in the original user's session. Only the
 # scheduled-task operation is elevated, so UAC credentials for another admin
 # account cannot redirect APPDATA or LOCALAPPDATA to a different profile.
@@ -71,10 +90,6 @@ if ($taskExists) {
 # The installed Start Menu shortcut uses the application folder as its working
 # directory. Leave it in both PowerShell and the process before deleting it;
 # Windows may reject removal while the process still uses that directory.
-$systemRoot = $env:SystemRoot
-if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
-    throw 'The Windows system directory could not be resolved. No application files were removed.'
-}
 try {
     Set-Location -LiteralPath $systemRoot -ErrorAction Stop
     [System.IO.Directory]::SetCurrentDirectory($systemRoot)
@@ -83,12 +98,10 @@ try {
 }
 
 # These paths are intentionally resolved in the original user's process.
-$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
 if (Test-Path -LiteralPath $startMenu -PathType Container) {
     Remove-Item -LiteralPath $startMenu -Recurse -Force
 }
 
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\MultiInstanceGuard'
 if (Test-Path -LiteralPath $installDir -PathType Container) {
     Remove-Item -LiteralPath $installDir -Recurse -Force
 }

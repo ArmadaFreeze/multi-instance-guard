@@ -95,6 +95,14 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
 Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
+Assert-Check (
+    $mainContent.Contains('$script:ProtectedApplicationImagePath = $null') -and
+    $mainContent.Contains('$currentProcess = [Diagnostics.Process]::GetCurrentProcess()') -and
+    $mainContent.Contains('$script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)')
+) 'Chemin de l’EXE MultiInstance Guard identifié pour protection'
+Assert-Check (
+    $mainContent.Contains('[string]::Equals($path,$script:ProtectedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)')
+) 'Toutes les instances du binaire applicatif sont exclues du scan'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
@@ -112,7 +120,8 @@ Assert-Check (
 ) 'Garde d’identité fail-closed exécutée avant Kill()'
 
 Assert-Check (
-    $stopBody -notmatch '\$script:Options\.ProtectCriticalProcesses\s*-and'
+    $stopBody -notmatch '\$script:Options\.ProtectCriticalProcesses\s*-and' -and
+    $stopBody.Contains('-ApplicationPath $script:ProtectedApplicationImagePath')
 ) 'Protection des processus critiques indépendante des paramètres utilisateur'
 
 $criticalControl = $xamlDocument.SelectSingleNode('//*[@x:Name="ProtectCriticalCheck"]', $namespaceManager)
@@ -154,6 +163,7 @@ $baselineIdentity = @{
     ActualStartTime = $testStartTime
     ApplicationId = 999
     WindowsRoot = 'C:\Windows\'
+    ApplicationPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
 }
 $baselineReason = Get-GuardTerminationBlockReason @baselineIdentity
 Assert-Check ($null -eq $baselineReason) 'Identité ordinaire et complète acceptée'
@@ -173,10 +183,19 @@ Assert-BlockedIdentity 'Chemin exécutable modifié bloqué' @{ ActualPath = 'C:
 Assert-BlockedIdentity 'Heure de démarrage initiale inaccessible bloquée' @{ ExpectedStartTime = [datetime]::MaxValue }
 Assert-BlockedIdentity 'Heure de démarrage actuelle inaccessible bloquée' @{ ActualStartTime = [datetime]::MaxValue }
 Assert-BlockedIdentity 'Heure de démarrage différente bloquée' @{ ActualStartTime = $testStartTime.AddSeconds(1) }
-Assert-BlockedIdentity 'Nom de processus Windows critique bloqué' @{ ExpectedPath = 'C:\Apps\csrss.exe'; ActualPath = 'C:\Apps\csrss.exe' }
+$script:Options = [ordered]@{ ProtectCriticalProcesses = $false }
+Assert-BlockedIdentity 'Nom de processus Windows critique bloqué même si l’ancienne option est false' @{ ExpectedPath = 'C:\Apps\csrss.exe'; ActualPath = 'C:\Apps\csrss.exe' }
+$script:Options.ProtectCriticalProcesses = $true
+Assert-BlockedIdentity 'Exécutable de MultiInstance Guard protégé' @{ ExpectedPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'; ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe' }
+Assert-BlockedIdentity 'Exécutable de MultiInstance Guard protégé sans sensibilité à la casse' @{ ExpectedPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE'; ActualPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE' }
 Assert-BlockedIdentity 'Chemin sous Windows bloqué' @{ ExpectedPath = 'C:\Windows\System32\unlisted.exe'; ActualPath = 'C:\Windows\System32\unlisted.exe' }
 Assert-BlockedIdentity 'Chemin Windows détecté sans sensibilité à la casse' @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
 Assert-BlockedIdentity 'Chemin inaccessible bloqué' @{ ExpectedPath = ''; ActualPath = '' }
+
+Assert-Check (
+    [regex]::IsMatch($mainContent, 'Stop-GuardDuplicate -Process \$item\.Process -Path \$path -Mode ''GLOBAL'' -ExpectedStartTime \(\[datetime\]\$item\.StartTime\)') -and
+    [regex]::IsMatch($mainContent, 'Stop-GuardDuplicate -Process \$item\.Process -Path \$path -Mode ''RÈGLE'' -ExpectedStartTime \(\[datetime\]\$item\.StartTime\)')
+) 'Heure de démarrage capturée transmise aux deux modes de surveillance'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

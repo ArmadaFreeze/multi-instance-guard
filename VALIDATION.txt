@@ -1,36 +1,77 @@
-﻿VALIDATION — MULTIINSTANCE GUARD 2.0.2
+VALIDATION — MULTIINSTANCE GUARD 2.0.3
 ======================================
 
-Correctif du blocage du menu de zone de notification :
-- La fenêtre principale n’utilise plus ShowDialog() : elle est désormais lancée avec
-  Show(), puis la boucle de messages WPF est gérée par Dispatcher.Run().
-- Les actions du menu natif NotifyIcon sont envoyées vers le Dispatcher WPF avec
-  BeginInvoke via Queue-UiAction ; les callbacks natifs retournent immédiatement.
-- Le NotifyIcon et son ContextMenuStrip sont explicitement détachés et libérés à la
-  fermeture, y compris lorsque l’application quitte depuis le menu de notification.
-- Les actions du menu (ouvrir, analyser, pause, mode global, fermeture automatique,
-  quitter) utilisent toutes la file du dispatcher.
+Objet
+-----
+État de validation documentaire de la branche de travail version 2.0.3. Ce relevé
+distingue les contrôles présents dans le dépôt des tests qui ont effectivement été
+exécutés sur un environnement Windows.
 
-Contrôles statiques effectués dans l’environnement de préparation :
-- XAML WPF embarqué valide en XML : OK.
-- Noms x:Name uniques : OK (66 contrôles).
-- Tous les noms Get-Control existent dans le XAML : OK (64 références distinctes).
-- Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
-  chaînes littérales : OK.
-- Fenêtre principale ShowDialog() supprimée ; les ShowDialog() restants concernent
-  uniquement les boîtes de dialogue WinForms (sélection de fichiers/dossiers) : OK.
-- Show() + Dispatcher.Run() présents : OK.
-- Actions du menu de notification routées via Queue-UiAction : OK.
-- Apostrophes/guillemets typographiques interdits absents du script : OK.
-- Encodage UTF-8 avec BOM pour Windows PowerShell 5.1 : OK.
-- Structure et intégrité de l’archive ZIP : OK.
+Évolutions couvertes
+--------------------
+- Inventaire des processus et lecture de leurs métadonnées dans un runspace
+  Windows PowerShell séparé.
+- Retour de métadonnées immuables uniquement ; les objets Process sont libérés
+  dans le worker.
+- Regroupement, décisions de surveillance et mises à jour WPF conservés sur le
+  Dispatcher de l'interface.
+- Sérialisation des scans et invalidation des résultats automatiques après une
+  transition pause/reprise survenue pendant l'inventaire.
+- Vérification fail-closed du PID, du chemin complet et de l'heure de démarrage
+  capturée au scan avant toute fermeture.
+- Protection fixe du PID courant, de l'image EXE de l'application, des processus
+  critiques et des exécutables situés sous le dossier Windows.
+- Protection des processus PowerShell hébergeant le mode script ; en mode compilé,
+  refus de fermeture si l'image de l'application ne peut pas être identifiée.
 
-Limites de validation :
-- PowerShell 5.1, WPF et le shell Windows ne sont pas disponibles ici. Le parseur
-  PowerShell officiel et le comportement de la zone de notification ne peuvent donc
-  pas être exécutés dans cet environnement.
-- Le correctif cible l’interaction entre la fenêtre WPF modale et le menu natif WinForms ;
-  il devra être confirmé sur le PC Windows où le blocage a été observé.
+Contrôles automatisés fournis
+-----------------------------
+Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
+2022 et Windows PowerShell 5.1. Il exécute tests/Validate-Project.ps1, qui vérifie :
+- le parsing des scripts PowerShell ;
+- le XAML embarqué, l'unicité des noms x:Name et les références Get-Control ;
+- les valeurs de sécurité par défaut et les barrières avant Kill() ;
+- l'exclusion du PID applicatif et de son image compilée ;
+- le cycle de vie du runspace et l'absence de transfert d'objets Process ;
+- la transmission de l'heure de démarrage capturée aux deux parcours de règles ;
+- l'invalidation des scans automatiques après pause/reprise ;
+- la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
 
-Réglages prudents conservés : mode aperçu par défaut, fermeture automatique inactive par
-défaut et mode global désactivé au premier lancement.
+Le script tests/Test-ProcessIdentity.ps1 contient 28 cas non destructifs :
+9 comparaisons d'identité et 19 décisions de politique de fermeture. Les cas
+utilisent des valeurs synthétiques ; ils ne démarrent pas WPF et ne ferment aucun
+processus réel.
+
+État d'exécution
+----------------
+- Le code, les contrôles statiques et les scénarios unitaires sont présents dans
+  la branche.
+- Aucun résultat GitHub Actions n'est confirmé pour le dernier commit de cette
+  branche à la date de ce relevé. Les contrôles Windows ne doivent donc pas être
+  considérés comme exécutés ni réussis.
+- L'environnement de préparation utilisé pour cette revue est Linux et ne fournit
+  ni Windows PowerShell 5.1, ni WPF, ni le shell Windows.
+
+Essais Windows de bureau restant à effectuer
+---------------------------------------------
+Sur une machine Windows 10/11 interactive, en commençant par le mode aperçu :
+- démarrage BAT/EXE, mode STA, UAC accepté puis annulé ;
+- clic gauche/droit sur NotifyIcon, menu contextuel et cycles répétés
+  réduire/restaurer/analyser/pause/reprise/quitter ;
+- réactivité du menu de notification pendant un inventaire ;
+- pause puis reprise pendant un scan automatique et vérification du rejet du
+  résultat devenu obsolète ;
+- fermeture de l'application pendant un scan et vérification de l'arrêt du worker ;
+- contrôle avec un exécutable de test dédié, sans cibler de processus utilisateur ;
+- installation, mise à niveau, désinstallation et conservation des données ;
+- génération PS2EXE puis démarrage de l'EXE sur une installation Windows propre.
+
+La réussite de la validation statique ne remplace pas ces essais fonctionnels.
+Aucune fermeture de processus réelle, validation WPF interactive ou compilation
+EXE n'est revendiquée par ce relevé.
+
+Réglages prudents
+-----------------
+Le mode aperçu reste activé par défaut. La fermeture automatique demeure
+désactivée par défaut et nécessite une activation explicite. Les barrières de
+protection des processus critiques ne sont pas désactivables par la configuration.

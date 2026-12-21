@@ -2,7 +2,7 @@
 
 > Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
 
-**Version documentée :** `2.0.2`  
+**Version documentée :** `2.0.3`  
 **Plateforme :** Windows 10 / Windows 11  
 **Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
 

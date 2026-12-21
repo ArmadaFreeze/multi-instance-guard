@@ -46,6 +46,16 @@ if ($null -eq $policyFunction) {
 
 . ([scriptblock]::Create($identityFunction.Extent.Text))
 
+$keeperIdentityFunction = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Test-KeeperProcessIdentity'
+}, $true)
+if ($null -eq $keeperIdentityFunction) {
+    throw 'Test-KeeperProcessIdentity function was not found in MultiInstanceGuard.ps1.'
+}
+. ([scriptblock]::Create($keeperIdentityFunction.Extent.Text))
+
 $keeperFunction = $ast.Find({
     param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
@@ -289,6 +299,57 @@ foreach ($case in $policyCases) {
     Write-Host ("PASS: {0}" -f $case.Name)
 }
 
+$keeperIdentityCases = @(
+    [pscustomobject]@{
+        Name = 'A live keeper identity with matching PID, path and start time is accepted'
+        Expected = $true
+        ExpectedId = 402
+        ActualId = 402
+        ExpectedPath = 'C:\Tools\Sample.exe'
+        ActualPath = 'C:\Tools\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
+    [pscustomobject]@{
+        Name = 'A keeper PID that changed is rejected'
+        Expected = $false
+        ExpectedId = 402
+        ActualId = 403
+        ExpectedPath = 'C:\Tools\Sample.exe'
+        ActualPath = 'C:\Tools\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
+    [pscustomobject]@{
+        Name = 'A keeper path that changed is rejected'
+        Expected = $false
+        ExpectedId = 402
+        ActualId = 402
+        ExpectedPath = 'C:\Tools\Sample.exe'
+        ActualPath = 'C:\Other\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
+    [pscustomobject]@{
+        Name = 'A keeper with an unavailable start time is rejected'
+        Expected = $false
+        ExpectedId = 402
+        ActualId = 402
+        ExpectedPath = 'C:\Tools\Sample.exe'
+        ActualPath = 'C:\Tools\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $unknownTime
+    }
+)
+
+foreach ($case in $keeperIdentityCases) {
+    $actual = Test-KeeperProcessIdentity -ExpectedId $case.ExpectedId -ActualId $case.ActualId -ExpectedPath $case.ExpectedPath -ActualPath $case.ActualPath -ExpectedStartTime $case.ExpectedStartTime -ActualStartTime $case.ActualStartTime
+    if ([bool]$actual -ne [bool]$case.Expected) {
+        throw ("FAIL: {0} (expected {1}, got {2})" -f $case.Name,$case.Expected,$actual)
+    }
+    Write-Host ("PASS: {0}" -f $case.Name)
+}
+
 $keeperTestCount = 0
 $script:Options = [pscustomobject]@{ KeepOldestInstance = $true }
 $keeperPath = 'C:\Tools\Sample.exe'
@@ -363,5 +424,5 @@ if ($globalModeKeeper.Id -ne 402 -or $ruleModeKeeper.Id -ne $globalModeKeeper.Id
 Write-Host 'PASS: Global and per-rule passes reuse one keeper identity.'
 $keeperTestCount++
 
-$totalCases = $identityCases.Count + $policyCases.Count + $keeperTestCount
+$totalCases = $identityCases.Count + $policyCases.Count + $keeperIdentityCases.Count + $keeperTestCount
 Write-Host ("All {0} process identity, termination policy and shared keeper-selection tests passed." -f $totalCases) -ForegroundColor Green

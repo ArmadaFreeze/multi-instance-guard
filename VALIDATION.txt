@@ -36,6 +36,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la transmission de l'heure de démarrage capturée aux deux parcours de règles ;
 - l'invalidation des scans automatiques après pause/reprise ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
+Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 28 cas non destructifs (9 comparaisons d'identité et 19 décisions de fermeture) sur les fonctions pures extraites de l'AST PowerShell.
 
 Le script tests/Test-ProcessIdentity.ps1 contient 28 cas non destructifs :
 9 comparaisons d'identité et 19 décisions de politique de fermeture. Les cas

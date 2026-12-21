@@ -17,9 +17,9 @@ if (-not (Get-Module -ListAvailable -Name ps2exe)) {
 Import-Module ps2exe -ErrorAction Stop
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist -Force | Out-Null }
 if (Test-Path -LiteralPath $icon) {
-    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -iconFile $icon -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.2.0' -description 'Windows duplicate process monitor' -requireAdmin
+    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -iconFile $icon -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.3.0' -description 'Windows duplicate process monitor' -requireAdmin
 } else {
-    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.2.0' -description 'Windows duplicate process monitor' -requireAdmin
+    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.3.0' -description 'Windows duplicate process monitor' -requireAdmin
 }
 Write-Host "EXE created: $output" -ForegroundColor Green
 Write-Host 'Run the EXE once to grant administrator permission through UAC.' -ForegroundColor Yellow

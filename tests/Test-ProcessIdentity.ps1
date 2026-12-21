@@ -150,6 +150,7 @@ $policyBaseline = @{
     ApplicationId = 999
     WindowsRoot = 'C:\Windows\'
     ApplicationImagePath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+    RequireApplicationImagePath = $true
 }
 
 $policyCases = @(
@@ -241,6 +242,22 @@ $policyCases = @(
         Blocked = $true
         Overrides = @{
             ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+        }
+    }
+    [pscustomobject]@{
+        Name = 'A compiled build with an unknown application image fails closed'
+        Blocked = $true
+        Overrides = @{
+            ApplicationImagePath = $null
+            RequireApplicationImagePath = $true
+        }
+    }
+    [pscustomobject]@{
+        Name = 'A script-hosted build does not require a separate application image'
+        Blocked = $false
+        Overrides = @{
+            ApplicationImagePath = $null
+            RequireApplicationImagePath = $false
         }
     }
 )

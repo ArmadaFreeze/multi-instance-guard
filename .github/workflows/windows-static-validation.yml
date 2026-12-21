@@ -24,3 +24,7 @@ jobs:
       - name: Validate PowerShell, embedded XAML and safety invariants
         shell: powershell
         run: .\tests\Validate-Project.ps1
+
+      - name: Run process identity safety regression tests
+        shell: powershell
+        run: .\tests\Test-ProcessIdentity.ps1

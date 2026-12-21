@@ -35,8 +35,8 @@ $wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAct
 $installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
 $startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
 $firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
-$rollbackStartMenu = $installer.IndexOf('if ($createdStartMenu -and (Test-Path -LiteralPath $startMenu',[System.StringComparison]::Ordinal)
-$rollbackInstallDir = $installer.IndexOf('if ($createdInstallDir -and (Test-Path -LiteralPath $installDir',[System.StringComparison]::Ordinal)
+$rollbackStartMenu = $installer.IndexOf('if ($createdStartMenu)',[System.StringComparison]::Ordinal)
+$rollbackInstallDir = $installer.IndexOf('if ($createdInstallDir)',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -58,7 +58,9 @@ Assert-Contract (
     $rollbackInstallDir -gt $rollbackStartMenu -and
     $installer.Contains('$createdInstallDir = $false') -and
     $installer.Contains('$createdStartMenu = $false') -and
-    $installer.Contains('pre-existing Start Menu content are never removed.')
+    $installer.Contains('pre-existing Start Menu content are never removed.') -and
+    $installer.Contains('Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop') -and
+    $installer.Contains('Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop')
 ) 'Installer validates prerequisites, prepares both targets before copying, and rolls back only new directories on failure'
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 

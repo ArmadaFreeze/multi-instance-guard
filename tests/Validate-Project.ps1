@@ -397,11 +397,62 @@ Assert-Check (
 ) 'Analyse manuelle depuis le menu de notification sans reprise implicite de la surveillance'
 $stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {', [System.StringComparison]::Ordinal)
 $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart, [System.StringComparison]::Ordinal)
+Assert-Check (($stopScanStart -ge 0) -and ($stopScanEnd -gt $stopScanStart)) 'Fonction d’arrêt du worker isolée'
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)
+$stopCallbackStart = $stopScanBody.IndexOf('$stopCallback = [System.AsyncCallback]{', [System.StringComparison]::Ordinal)
+$stopCallbackEnd = $stopScanBody.IndexOf("
+            }
+            $null = $powerShellToStop.BeginStop", $stopCallbackStart, [System.StringComparison]::Ordinal)
+$stopCallbackBody = if ($stopCallbackStart -ge 0 -and $stopCallbackEnd -gt $stopCallbackStart) { $stopScanBody.Substring($stopCallbackStart,$stopCallbackEnd-$stopCallbackStart) } else { '' }
+$stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop', [System.StringComparison]::Ordinal)
+$stopEndIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.EndStop', [System.StringComparison]::Ordinal)
+$stopPowerShellDisposeIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.Dispose()', [System.StringComparison]::Ordinal)
+$stopRunspaceCloseIndex = $stopCallbackBody.IndexOf('$stoppedRunspace.Close()', [System.StringComparison]::Ordinal)
+$stopRunspaceDisposeIndex = $stopCallbackBody.IndexOf('$stoppedRunspace.Dispose()', [System.StringComparison]::Ordinal)
+$stopReferenceClearIndex = $stopScanBody.IndexOf('$script:ScanPowerShell = $null', $stopBeginIndex, [System.StringComparison]::Ordinal)
+$stopFallbackEndInvokeIndex = $stopScanBody.IndexOf('$powerShellToStop.EndInvoke($asyncResult)', [System.StringComparison]::Ordinal)
 Assert-Check (
-    $stopScanBody.Contains('$powerShellToStop.BeginStop') -and
-    $stopScanBody.Contains('$stoppedPowerShell.EndStop')
-) 'Arrêt asynchrone du worker lors de la fermeture'
+    $stopCallbackStart -ge 0 -and
+    $stopCallbackEnd -gt $stopCallbackStart -and
+    $stopEndIndex -ge 0 -and
+    $stopPowerShellDisposeIndex -gt $stopEndIndex -and
+    $stopRunspaceCloseIndex -gt $stopPowerShellDisposeIndex -and
+    $stopRunspaceDisposeIndex -gt $stopRunspaceCloseIndex -and
+    $stopBeginIndex -gt $stopCallbackEnd -and
+    $stopReferenceClearIndex -gt $stopBeginIndex -and
+    $stopFallbackEndInvokeIndex -gt $stopBeginIndex -and
+    -not $stopCallbackBody.Contains('$stoppedPowerShell.Stop()')
+) 'BeginStop ne bloque pas l’interface et le callback termine puis libère PowerShell et Runspace'
+
+$exitGuardStart = $mainContent.IndexOf('function Exit-Guard {', [System.StringComparison]::Ordinal)
+$exitGuardEnd = $mainContent.IndexOf('function Export-ActivityLog {', $exitGuardStart, [System.StringComparison]::Ordinal)
+Assert-Check (($exitGuardStart -ge 0) -and ($exitGuardEnd -gt $exitGuardStart)) 'Fonction de sortie applicative isolée'
+$exitGuardBody = $mainContent.Substring($exitGuardStart, $exitGuardEnd - $exitGuardStart)
+$exitMainTimerStop = $exitGuardBody.IndexOf('$script:Timer.Stop()', [System.StringComparison]::Ordinal)
+$exitPollTimerStop = $exitGuardBody.IndexOf('$script:ScanPollTimer.Stop()', [System.StringComparison]::Ordinal)
+$exitWorkerStop = $exitGuardBody.IndexOf('Stop-GuardScan', [System.StringComparison]::Ordinal)
+$exitNotifyDispose = $exitGuardBody.IndexOf('$script:NotifyIcon.Dispose()', [System.StringComparison]::Ordinal)
+$exitWindowClose = $exitGuardBody.IndexOf('$script:Window.Close()', [System.StringComparison]::Ordinal)
+Assert-Check (
+    $exitMainTimerStop -ge 0 -and
+    $exitPollTimerStop -gt $exitMainTimerStop -and
+    $exitWorkerStop -gt $exitPollTimerStop -and
+    $exitNotifyDispose -gt $exitWorkerStop -and
+    $exitWindowClose -gt $exitNotifyDispose
+) 'La sortie arrête les timers et le worker avant de détruire la zone de notification et la fenêtre'
+
+$closedHandlerStart = $mainContent.IndexOf('$script:Window.Add_Closed({', [System.StringComparison]::Ordinal)
+$closedHandlerEnd = $mainContent.IndexOf('# Initial state, first scan, and lifetime.', $closedHandlerStart, [System.StringComparison]::Ordinal)
+Assert-Check (($closedHandlerStart -ge 0) -and ($closedHandlerEnd -gt $closedHandlerStart)) 'Gestionnaire Closed de la fenêtre isolé'
+$closedHandlerBody = $mainContent.Substring($closedHandlerStart, $closedHandlerEnd - $closedHandlerStart)
+$closedStopWorker = $closedHandlerBody.IndexOf('Stop-GuardScan', [System.StringComparison]::Ordinal)
+$closedNotifyDispose = $closedHandlerBody.IndexOf('$script:NotifyIcon.Dispose()', [System.StringComparison]::Ordinal)
+$closedDispatcherShutdown = $closedHandlerBody.IndexOf('$dispatcher.BeginInvokeShutdown', [System.StringComparison]::Ordinal)
+Assert-Check (
+    $closedStopWorker -ge 0 -and
+    $closedNotifyDispose -gt $closedStopWorker -and
+    $closedDispatcherShutdown -gt $closedNotifyDispose
+) 'La fermeture réelle de la fenêtre répète le nettoyage et arrête le Dispatcher en dernier'
 
 # Exercise the pause-generation decision without starting a worker or WPF UI.
 $scanValidityStart = $mainContent.IndexOf('function Test-ScanResultValidity {', [System.StringComparison]::Ordinal)

@@ -183,7 +183,24 @@ Assert-Check (
     $mainContent.Contains('TryGetProcessIdentity') -and
     $mainContent.Contains('TerminateProcessOnHandle') -and
     $mainContent.Contains('CloseProcessHandle')
-) 'Handle natif limité aux droits QueryLimitedInformation/Terminate et identité PID/chemin/création liée au handle'
+) 'Handle cible limité aux droits QueryLimitedInformation/Terminate et identité PID/chemin/création liée au handle'
+
+$keeperWaitChecks = ([regex]::Matches(
+    $stopBody,
+    [regex]::Escape('Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle')
+)).Count
+Assert-Check (
+    $mainContent.Contains('SYNCHRONIZE = 0x00100000') -and
+    $mainContent.Contains('WAIT_OBJECT_0 = 0x00000000') -and
+    $mainContent.Contains('WAIT_TIMEOUT = 0x00000102') -and
+    $mainContent.Contains('WaitForSingleObject') -and
+    $mainContent.Contains('OpenProcessForVerification') -and
+    $mainContent.Contains('TryIsProcessRunning') -and
+    $mainContent.Contains('function Get-VerifiedKeeperHandle') -and
+    $mainContent.Contains('function Test-NativeProcessHandleRunning') -and
+    $keeperWaitChecks -eq 2 -and
+    $mainContent.Contains('CloseProcessHandle($keeperHandle)')
+) 'Handle keeper synchronisé : identité vérifiée et processus vivant confirmé avant chaque fermeture'
 
 Assert-Check (
     -not $stopBody.Contains('$fresh.Kill()') -and
@@ -845,9 +862,12 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and
     $nativeProcessHandleTestContent.Contains('TryGetProcessIdentity(') -and
     $nativeProcessHandleTestContent.Contains('IsProcessCritical(') -and
-    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 5') -and
+    $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
+    $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
+    $nativeProcessHandleTestContent.Contains('$verificationHandle -ne [IntPtr]::Zero') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 7') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile le C# de production et verrouille cinq assertions non destructives sans terminer de processus'
+) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille sept assertions sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

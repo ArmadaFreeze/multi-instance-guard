@@ -284,13 +284,13 @@ try {
     $successfulUpgrade = Invoke-InstallerTransactionFixture -Fixture $successFixture -FailOnSave 0
     $sourceApplication = [System.IO.File]::ReadAllText((Join-Path $repositoryRoot 'MultiInstanceGuard.ps1'))
     $installedApplication = [System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'MultiInstanceGuard.ps1'))
-    Assert-TransactionTest -Condition (-not $successfulUpgrade.Failed) -Description 'An upgrade with both shortcut saves succeeds'
-    Assert-TransactionTest -Condition ($installedApplication -ceq $sourceApplication) -Description 'A successful upgrade installs the exact application script from the package'
     Assert-TransactionTest -Condition (
+        (-not $successfulUpgrade.Failed) -and
         (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Install-MultiInstanceGuard.bat') -PathType Leaf) -and
         (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -PathType Leaf)
-    ) -Description 'The upgrade fixture starts with all three legacy BAT wrappers from a previous installation'
+    ) -Description 'An upgrade starts with all three legacy BAT wrappers and completes successfully'
+    Assert-TransactionTest -Condition ($installedApplication -ceq $sourceApplication) -Description 'A successful upgrade installs the exact application script from the package'
     Assert-TransactionTest -Condition (
         ([System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -and
         -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -PathType Leaf) -and

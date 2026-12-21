@@ -61,7 +61,7 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
-$requiredUiNames = @('RulesEmptyState','ExclusionsEmptyState','ProcessesEmptyState')
+$requiredUiNames = @('RulesEmptyState','ExclusionsEmptyState','ProcessesEmptyState','ActivityEmptyState')
 $missingUiNames = @($requiredUiNames | Where-Object { $controlNames -cnotcontains $_ })
 Assert-Check ($missingUiNames.Count -eq 0) 'États vides présents dans les trois listes principales'
 
@@ -163,6 +163,11 @@ Assert-Check (
     $mainContent.Contains('AutomationProperties.Name="Recherche dans les processus"') -and
     $mainContent.Contains('AutomationProperties.Name="Recherche dans le journal d’activité"')
 ) 'Champs de recherche nommés pour les technologies d’assistance'
+Assert-Check (
+    $mainContent.Contains('function Update-ActivityEmptyState') -and
+    $mainContent.Contains('Aucun événement ne correspond à cette recherche.') -and
+    $mainContent.Contains('Aucun événement enregistré pour le moment.')
+) 'État vide du journal synchronisé avec le filtre et le contenu affiché'
 
 
 # The expensive process metadata enumeration must stay off the WPF dispatcher.

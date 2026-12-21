@@ -124,6 +124,16 @@ Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') '
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
 Assert-Check ($mainContent -match '\$process\.Id\s+-eq\s+\$ExcludedProcessId' -and $mainContent -match '\$powerShell\.AddArgument\(\[int\]\$PID\)') 'PID du processus applicatif transmis et exclu dans le worker'
 
+$systemDirectoryAssignment = $mainContent.IndexOf('$script:SystemDirectory = [string][System.Environment]::SystemDirectory', [System.StringComparison]::Ordinal)
+$systemDirectoryValidation = $mainContent.IndexOf('if ([string]::IsNullOrWhiteSpace($script:SystemDirectory) -or -not [IO.Path]::IsPathRooted($script:SystemDirectory)', $systemDirectoryAssignment, [System.StringComparison]::Ordinal)
+$windowsRootAssignment = $mainContent.IndexOf('$script:WindowsRoot = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($script:SystemDirectory))', $systemDirectoryValidation, [System.StringComparison]::Ordinal)
+Assert-Check (
+    $systemDirectoryAssignment -ge 0 -and
+    $systemDirectoryValidation -gt $systemDirectoryAssignment -and
+    $windowsRootAssignment -gt $systemDirectoryValidation -and
+    -not $mainContent.Contains('$script:WindowsRoot = [IO.Path]::GetFullPath($env:WINDIR)')
+) 'La racine Windows protégée dérive du dossier système validé par l’API Windows, pas de WINDIR'
+
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'

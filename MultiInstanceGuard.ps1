@@ -107,6 +107,8 @@ $script:MaxLogEntries = 500
 $script:GlobalEnabled = $false
 $script:EnforcementEnabled = $false
 $script:MonitoringPaused = $false
+$script:MonitoringStateVersion = 0
+$script:ScanMonitoringStateVersion = 0
 $script:StartWithWindows = $false
 $script:MinimizeToTray = $true
 $script:NotificationsEnabled = $true
@@ -270,6 +272,29 @@ function Save-Configuration {
     Move-Item -LiteralPath $tempPath -Destination $script:ConfigPath -Force
 }
 
+function Set-MonitoringPaused {
+    param([bool]$Paused)
+
+    $previousState = [bool]$script:MonitoringPaused
+    $script:MonitoringPaused = [bool]$Paused
+    if ($previousState -ne $script:MonitoringPaused) {
+        $script:MonitoringStateVersion++
+    }
+}
+
+function Test-ScanResultValidity {
+    param(
+        [bool]$ManualScan,
+        [bool]$MonitoringPaused,
+        [int]$ScanStateVersion,
+        [int]$CurrentStateVersion
+    )
+
+    # An explicitly requested manual scan is independent of automatic pause state.
+    if ($ManualScan) { return $true }
+    return (-not $MonitoringPaused -and $ScanStateVersion -eq $CurrentStateVersion)
+}
+
 function Import-ConfigurationObject {
     param([Parameter(Mandatory=$true)]$Data)
     $script:Rules.Clear()
@@ -281,10 +306,13 @@ function Import-ConfigurationObject {
         $savedRules = @($Data)
     } elseif ($null -ne $Data.PSObject.Properties['Rules']) {
         $savedRules = @($Data.Rules)
-        foreach ($name in @('GlobalEnabled','EnforcementEnabled','MonitoringPaused','StartWithWindows','MinimizeToTray','NotificationsEnabled','SoundEnabled','AutoScrollLog')) {
+        foreach ($name in @('GlobalEnabled','EnforcementEnabled','StartWithWindows','MinimizeToTray','NotificationsEnabled','SoundEnabled','AutoScrollLog')) {
             if ($null -ne $Data.PSObject.Properties[$name]) {
                 Set-Variable -Name $name -Scope Script -Value ([bool]$Data.$name)
             }
+        }
+        if ($null -ne $Data.PSObject.Properties['MonitoringPaused']) {
+            Set-MonitoringPaused -Paused ([bool]$Data.MonitoringPaused)
         }
         if ($null -ne $Data.PSObject.Properties['ScanIntervalSeconds']) {
             $script:ScanIntervalSeconds = [Math]::Max(2, [Math]::Min(30, [int]$Data.ScanIntervalSeconds))
@@ -481,7 +509,7 @@ function Get-GuardTerminationBlockReason {
     )
 
     # These are hard safety boundaries, not user-configurable preferences.
-    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
+    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm','multiinstanceguard','powershell','pwsh')
 
     if ($ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId) {
         return 'la cible correspond au PID de MultiInstance Guard'
@@ -641,6 +669,7 @@ function Invoke-GuardScan {
     }
     if ($script:MonitoringPaused -and -not $Manual) { return $false }
 
+    $script:ScanMonitoringStateVersion = [int]$script:MonitoringStateVersion
     $script:Busy = $true
     $script:ManualScanPending = [bool]$Manual
     $runspace = $null
@@ -721,8 +750,8 @@ function Complete-GuardScan {
             $workerError = [string]$script:ScanPowerShell.Streams.Error[0]
             throw "Échec de l'inventaire des processus : $workerError"
         }
-        if ($script:MonitoringPaused -and -not $script:ManualScanPending) {
-            Add-Log 'Résultat d’analyse automatique ignoré : la surveillance a été mise en pause pendant l’inventaire.' 'INFO'
+        if (-not (Test-ScanResultValidity -ManualScan ([bool]$script:ManualScanPending) -MonitoringPaused ([bool]$script:MonitoringPaused) -ScanStateVersion ([int]$script:ScanMonitoringStateVersion) -CurrentStateVersion ([int]$script:MonitoringStateVersion))) {
+            Add-Log 'Résultat d’analyse automatique ignoré : la surveillance a changé d’état pendant l’inventaire.' 'INFO'
             return
         }
 
@@ -989,7 +1018,7 @@ try {
     $taskQuery = & schtasks.exe /Query /TN $script:StartupTaskName 2>$null
     $script:StartWithWindows = ($LASTEXITCODE -eq 0)
 } catch { $script:StartWithWindows = $false }
-if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
+if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
 
 # ------------------------------ WPF interface ------------------------------
 [xml]$xaml = @"
@@ -1434,7 +1463,7 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     try { $null = Invoke-GuardScan -Manual } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
 })
 (Get-Control 'PauseResumeButton').Add_Click({
-    $script:MonitoringPaused = -not $script:MonitoringPaused
+    Set-MonitoringPaused -Paused (-not [bool]$script:MonitoringPaused)
     $script:PauseCheck.IsChecked = $script:MonitoringPaused
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
@@ -1485,7 +1514,7 @@ $script:EnforceCheck.Add_Click({
     Refresh-Dashboard
 })
 $script:PauseCheck.Add_Click({
-    $script:MonitoringPaused = [bool]$script:PauseCheck.IsChecked
+    Set-MonitoringPaused -Paused ([bool]$script:PauseCheck.IsChecked)
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
     if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
@@ -1503,7 +1532,7 @@ $script:NotifyIcon.Add_DoubleClick({
 })
 $menuScan.Add_Click({
     Queue-UiAction {
-        $script:MonitoringPaused = $false
+        Set-MonitoringPaused -Paused $false
         $script:PauseCheck.IsChecked = $false
         $menuPause.Checked = $false
         try {
@@ -1516,7 +1545,7 @@ $menuScan.Add_Click({
 })
 $menuPause.Add_Click({
     Queue-UiAction {
-        $script:MonitoringPaused = [bool]$menuPause.Checked
+        Set-MonitoringPaused -Paused ([bool]$menuPause.Checked)
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
         Save-Configuration
         Refresh-Dashboard

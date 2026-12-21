@@ -234,6 +234,45 @@ namespace MultiInstanceGuard
     Add-Type -TypeDefinition $nativeProcessSafetySource -ErrorAction Stop | Out-Null
 }
 
+# BeginStop callbacks can run on a thread without a PowerShell default runspace.
+# Keep the completion delegate in compiled .NET code; never cast a script block
+# to AsyncCallback for PowerShell pipeline completion.
+if (-not ('MultiInstanceGuard.ScanStopCallback' -as [type])) {
+    $scanStopCallbackSource = @'
+using System;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+
+namespace MultiInstanceGuard
+{
+    public static class ScanStopCallback
+    {
+        public static readonly AsyncCallback Handler = CompleteStop;
+
+        private static void CompleteStop(IAsyncResult stopResult)
+        {
+            PowerShell stoppedPowerShell = stopResult == null
+                ? null
+                : stopResult.AsyncState as PowerShell;
+            if (stoppedPowerShell == null) return;
+
+            Runspace stoppedRunspace = null;
+            try { stoppedRunspace = stoppedPowerShell.Runspace; } catch { }
+            try { stoppedPowerShell.EndStop(stopResult); } catch { }
+            try { stoppedPowerShell.Dispose(); } catch { }
+
+            if (stoppedRunspace != null)
+            {
+                try { stoppedRunspace.Close(); } catch { }
+                try { stoppedRunspace.Dispose(); } catch { }
+            }
+        }
+    }
+}
+'@
+    Add-Type -TypeDefinition $scanStopCallbackSource -ErrorAction Stop | Out-Null
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
@@ -1335,18 +1374,7 @@ function Stop-GuardScan {
         try {
             # Stop the background pipeline asynchronously so application shutdown
             # never waits on a slow or inaccessible process.
-            $stopCallback = [System.AsyncCallback]{
-                param($stopResult)
-                $stoppedPowerShell = $stopResult.AsyncState
-                $stoppedRunspace = $null
-                try { $stoppedRunspace = $stoppedPowerShell.Runspace } catch { }
-                try { $stoppedPowerShell.EndStop($stopResult) } catch { }
-                try { $stoppedPowerShell.Dispose() } catch { }
-                if ($null -ne $stoppedRunspace) {
-                    try { $stoppedRunspace.Close(); $stoppedRunspace.Dispose() } catch { }
-                }
-            }
-            $null = $powerShellToStop.BeginStop($stopCallback,$powerShellToStop)
+            $null = $powerShellToStop.BeginStop([MultiInstanceGuard.ScanStopCallback]::Handler,$powerShellToStop)
             $script:ScanPowerShell = $null
             $script:ScanRunspace = $null
             $script:ScanAsyncResult = $null

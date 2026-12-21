@@ -265,14 +265,17 @@ Assert-Check (
 $activityStateStart = $mainContent.IndexOf('function Update-ActivityEmptyState {',[System.StringComparison]::Ordinal)
 $saveConfigurationStart = $mainContent.IndexOf('function Save-Configuration {',$activityStateStart,[System.StringComparison]::Ordinal)
 $activityStateBody = $mainContent.Substring($activityStateStart,$saveConfigurationStart - $activityStateStart)
-$activityFilterStart = $mainContent.IndexOf("$script:ActivitySearch.Add_TextChanged({",[System.StringComparison]::Ordinal)
+$activityFilterStart = $mainContent.IndexOf('$script:ActivitySearch.Add_TextChanged({',[System.StringComparison]::Ordinal)
 $activityFilterEnd = $mainContent.IndexOf('})',$activityFilterStart,[System.StringComparison]::Ordinal)
 $activityFilterBody = $mainContent.Substring($activityFilterStart,$activityFilterEnd - $activityFilterStart)
+$logListInitStart = $mainContent.IndexOf('$script:LogBox = Get-Control ''LogBox''',[System.StringComparison]::Ordinal)
+$logListTimerStart = $mainContent.IndexOf('$script:Timer = New-Object System.Windows.Threading.DispatcherTimer',$logListInitStart,[System.StringComparison]::Ordinal)
+$logListInitBody = $mainContent.Substring($logListInitStart,$logListTimerStart - $logListInitStart)
 Assert-Check (
     $activityStateBody.Contains('[System.Windows.Visibility]::Visible') -and
     $activityStateBody.Contains('[System.Windows.Visibility]::Collapsed') -and
     $activityFilterBody.Contains('Update-ActivityEmptyState') -and
-    $mainContent.Contains('Update-ActivityEmptyState' + [Environment]::NewLine + '$script:Timer = New-Object System.Windows.Threading.DispatcherTimer')
+    $logListInitBody.Contains('Update-ActivityEmptyState')
 ) 'L’état vide du journal suit les recherches et l’initialisation'
 Assert-Check (
     [regex]::Matches($xamlMatch.Groups['xml'].Value,'x:Name="(?:RulesEmptyState|ExclusionsEmptyState|ProcessesEmptyState|ActivityEmptyState)"[^>]*IsHitTestVisible="False"').Count -eq 4

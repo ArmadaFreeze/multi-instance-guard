@@ -159,16 +159,13 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La validation statique de la version 2.0.2 a relevé :
+Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est configuré pour lancer les contrôles sur un runner Windows 2022 avec Windows PowerShell 5.1. Il vérifie la syntaxe des scripts, le XAML embarqué, les noms et références des contrôles WPF, les garde-fous de fermeture, le cycle de vie du runspace et le manifeste SHA-256.
 
-- XML WPF valide ;
-- 66 noms de contrôles WPF uniques ;
-- 64 références distinctes `Get-Control` résolues ;
-- délimiteurs PowerShell équilibrés ;
-- actions du menu de notification envoyées au dispatcher WPF ;
-- intégrité de l'archive ZIP vérifiée.
+Le script `tests/Test-ProcessIdentity.ps1` définit 28 scénarios non destructifs : 9 comparaisons d'identité et 19 décisions de fermeture. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard et le mode script PowerShell. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
-**Non validé dans l'environnement de préparation :** parsing par le moteur officiel Windows PowerShell 5.1, exécution WPF, interactions réelles avec le shell Windows, UAC, arrêt réel d'un processus de test et compilation PS2EXE. Ces essais doivent être réalisés sur une machine Windows de test, en commençant par le mode aperçu.
+**État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.
+
+**Non vérifié sur une machine Windows réelle :** démarrage WPF, interactions clic gauche/droit et menus du NotifyIcon, séquences répétées réduire/restaurer, UAC, fermeture d'un processus de test réel, installation, désinstallation et génération/exécution PS2EXE. Ces scénarios sont détaillés dans `docs/TESTS.md`.
 
 ## Structure du paquet
 

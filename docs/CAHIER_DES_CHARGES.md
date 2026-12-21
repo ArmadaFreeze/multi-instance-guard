@@ -126,7 +126,7 @@ Scénarios typiques :
 | Conservation de l'instance la plus ancienne | Activée |
 | Journal sur disque | Activé |
 
-Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persistées dans le fichier de configuration.
+Les paramètres utilisateur peuvent être modifiés dans l'interface et sont persistés dans le fichier de configuration. Les barrières de protection obligatoires (processus critiques, hôtes PowerShell, dossier Windows et image de l'application) ne peuvent être désactivées ni par l'interface ni par une ancienne configuration.
 
 ## 8. Exigences non fonctionnelles
 
@@ -150,7 +150,8 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Fermeture automatique opt-in.
 - Confirmation d'activation configurable.
 - Vérification du processus juste avant fermeture.
-- Exclusions configurables et protections obligatoires, non désactivables, du PID applicatif, de son EXE compilé, des noms de processus critiques et des chemins sous Windows.
+- Exclusions configurables et protections obligatoires, non désactivables, du PID applicatif, de son EXE compilé, des noms de processus critiques (dont `powershell.exe` et `pwsh.exe`) et des chemins sous Windows.
+- Toute identité incomplète ou divergente (PID, chemin ou heure de démarrage) entraîne un refus de fermeture ; en mode compilé, un chemin d'image applicative inconnu bloque également la fermeture.
 - Données conservées localement.
 
 ### Performance et robustesse

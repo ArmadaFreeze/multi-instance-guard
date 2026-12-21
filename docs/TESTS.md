@@ -7,6 +7,7 @@ Le workflow **Windows static validation** (fichier `.github/workflows/windows-st
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-ProcessIdentity.ps1` dans le même job (35 cas non destructifs de comparaison d'identité, de politique de fermeture et de sélection du keeper).
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
+- cohérence de la constante `AppVersion` avec le bandeau WPF et les deux métadonnées de version PS2EXE ;
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;

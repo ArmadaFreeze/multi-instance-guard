@@ -13,7 +13,8 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection obligatoire des noms critiques et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill() ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
-- vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles.
+- vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
+- tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
@@ -28,7 +29,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
 | Asynchronisme | Vérifier que l'inventaire s'exécute hors du dispatcher, que plusieurs demandes ne créent pas de scans concurrents et que le menu de notification reste réactif pendant un inventaire. |
-| Pause et arrêt | Mettre en pause pendant un scan automatique (aucune action tardive ne doit être appliquée), puis quitter pendant un scan et vérifier l'arrêt/libération du worker sans attente bloquante. |
+| Pause et arrêt | Mettre en pause puis reprendre avant la fin d'un scan automatique (le résultat doit rester invalide), vérifier qu'une analyse manuelle reste explicite, puis quitter pendant un scan et vérifier l'arrêt/libération du worker sans attente bloquante. |
 | Identité processus | Vérifier PID, chemin et heure de démarrage avant fermeture ; si l'heure de démarrage est inaccessible ou change, la fermeture automatique doit être refusée. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |

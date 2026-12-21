@@ -721,13 +721,13 @@ function Test-StartupTaskExists {
 function Invoke-Schtasks {
     param([Parameter(Mandatory=$true)][string[]]$Arguments)
 
-    # Do not resolve a system utility through PATH: this application may run
-    # elevated, so the executable path must be anchored to the Windows folder.
-    $systemRoot = [string]$env:SystemRoot
-    if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot)) {
-        throw 'Impossible de déterminer le dossier Windows pour schtasks.exe.'
+    # Do not resolve a system utility through PATH or an inherited environment
+    # variable. Ask the OS/.NET for this process' actual system directory.
+    $systemDirectory = [string][System.Environment]::SystemDirectory
+    if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
+        throw 'Impossible de déterminer le dossier système pour schtasks.exe.'
     }
-    $taskExe = Join-Path $systemRoot 'System32\schtasks.exe'
+    $taskExe = Join-Path $systemDirectory 'schtasks.exe'
     if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
         throw ("schtasks.exe est introuvable : {0}" -f $taskExe)
     }

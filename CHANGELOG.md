@@ -3,11 +3,20 @@
 ## [2.0.3] - 2026-12-21
 
 ### Sécurité
-- La fermeture automatique exige maintenant une identité vérifiable : PID ciblé, chemin complet de l'exécutable et heure de démarrage capturée au scan.
-- Toute donnée d'identité inaccessible ou incohérente bloque la fermeture.
+- La fermeture automatique exige une identité complète et revalidée : PID, chemin complet et heure de démarrage capturée pendant l'inventaire.
+- Toute donnée d'identité manquante, inaccessible ou incohérente bloque la fermeture.
+- La protection des processus Windows critiques est obligatoire et ne peut pas être désactivée par l'interface ou une ancienne configuration.
+- Les exécutables situés sous le dossier Windows, le PID courant de l'application et les instances utilisant le même EXE compilé sont protégés.
+- Le mode aperçu reste le comportement par défaut ; la fermeture automatique demeure opt-in.
+
+### Performance et stabilité
+- L'inventaire des processus et la lecture de leurs métadonnées s'effectuent dans un runspace PowerShell dédié.
+- Les handles des objets Process sont libérés dans le worker ; seules les métadonnées sont transmises à l'interface.
+- Les scans sont sérialisés ; les mises à jour WPF restent sur le Dispatcher.
 
 ### Qualité et validation
-- Ajout de tests non destructifs pour la fonction de comparaison d'identité.
-- Adaptation de la validation statique Windows PowerShell 5.1 à la nouvelle vérification d'identité.
-- Exécution du test ciblé d'identité dans le workflow GitHub Actions.
-- Documentation et métadonnées de génération EXE alignées sur la version 2.0.3.
+- Ajout de 9 cas de comparaison d'identité et de 16 cas de politique de fermeture non destructifs.
+- Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
+- Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.
+
+Les tests Windows, les scénarios réels WPF/zone de notification, l'installateur, le désinstallateur et la génération EXE doivent encore être confirmés sur une machine Windows ; aucun résultat n'est présumé par ce changelog.

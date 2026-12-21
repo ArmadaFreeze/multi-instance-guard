@@ -193,6 +193,7 @@ $terminationBaseline = @{
     ApplicationId = 999
     WindowsRoot = 'C:\Windows\'
     ApplicationImagePath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+    RequireApplicationImagePath = $true
 }
 $script:Options = [ordered]@{ ProtectCriticalProcesses = $false }
 Assert-Check (
@@ -358,6 +359,15 @@ try {
     $shaProvider.Dispose()
 }
 Assert-Check ($actualSourceHash -eq $expectedSourceHash) 'SHA256SUMS.txt correspond au script MultiInstanceGuard.ps1'
+
+# Run the focused identity/policy suite from the same Windows PowerShell 5.1
+# process used by the base-branch workflow. This avoids relying on workflow-file
+# changes inside the PR, which GitHub may not use for pull_request events.
+$processIdentityTestPath = Join-Path $PSScriptRoot 'Test-ProcessIdentity.ps1'
+if (-not (Test-Path -LiteralPath $processIdentityTestPath -PathType Leaf)) {
+    throw 'tests/Test-ProcessIdentity.ps1 was not found.'
+}
+& $processIdentityTestPath
 
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green

@@ -805,7 +805,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="600" MinWidth="900"
-        WindowStartupLocation="CenterScreen" Background="#0A1020" Foreground="#E7EDF7"
+        WindowStartupLocation="Manual" Background="#0A1020" Foreground="#E7EDF7"
         FontFamily="Segoe UI" ResizeMode="CanResize" UseLayoutRounding="True">
   <Window.Resources>
     <SolidColorBrush x:Key="Surface" Color="#111B2D"/>
@@ -1190,8 +1190,8 @@ $script:PauseCheck.IsChecked = $script:MonitoringPaused
 
 # Fit initial and remembered geometry inside the usable desktop work area.
 $workArea = [System.Windows.SystemParameters]::WorkArea
-$availableWidth = [Math]::Max(640.0,([double]$workArea.Width - 32.0))
-$availableHeight = [Math]::Max(480.0,([double]$workArea.Height - 32.0))
+$availableWidth = [Math]::Max(320.0,([double]$workArea.Width - 32.0))
+$availableHeight = [Math]::Max(320.0,([double]$workArea.Height - 32.0))
 $script:Window.MinWidth = [Math]::Min([double]$script:Window.MinWidth,$availableWidth)
 $script:Window.MinHeight = [Math]::Min([double]$script:Window.MinHeight,$availableHeight)
 $targetWidth = [Math]::Max([double]$script:Window.MinWidth,[Math]::Min([double]$script:Window.Width,$availableWidth))

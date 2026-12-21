@@ -100,6 +100,9 @@ Assert-Check ($mainContent.Contains("`$script:DashboardSafetyTitle.Text = 'SURVE
 Assert-Check ($mainContent.Contains('$script:DashboardStatsGrid.Columns = $(if ($isCompact) { 2 } else { 4 })')) 'Dashboard metrics reflow in compact layout'
 Assert-Check ($mainContent.Contains('$workArea = [System.Windows.SystemParameters]::WorkArea')) 'Window geometry is based on the desktop work area'
 Assert-Check ($mainContent.Contains('$script:Window.Left = [Math]::Max')) 'Saved window coordinates are clamped to the work area'
+Assert-Check ($mainContent.Contains('WindowStartupLocation="Manual"')) 'Window startup honors restored and calculated coordinates'
+Assert-Check ($mainContent.Contains('$availableWidth = [Math]::Max(320.0')) 'Width bounds adapt to low-resolution work areas'
+Assert-Check ($mainContent.Contains('$availableHeight = [Math]::Max(320.0')) 'Height bounds adapt to low-resolution work areas'
 
 Assert-Check ($mainContent.Contains('<SolidColorBrush x:Key="SafetyEnforcementBackground"')) 'Enforcement state uses a typed WPF brush resource'
 Assert-Check ($mainContent.Contains("`$script:DashboardSafetyBorder.Background = `$script:Window.FindResource('SafetyEnforcementBackground')")) 'Enforcement state assigns a WPF brush resource'

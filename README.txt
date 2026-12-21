@@ -1,4 +1,4 @@
-﻿MULTIINSTANCE GUARD 2.0.3
+﻿MULTIINSTANCE GUARD 2.0.4
 =======================
 
 Une application Windows pour surveiller les instances multiples d'un même fichier EXE.
@@ -84,6 +84,11 @@ Le script supprime l'application installée, son raccourci et sa tâche de déma
 conserve volontairement %APPDATA%\MultiInstanceGuard pour ne pas effacer vos règles/journaux.
 
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
+AJOUT 2.0.4 — RÉGLAGE DU DOUBLE-CLIC
+----------------------------------
+- Le comportement de restauration au double-clic sur l'icône est maintenant réglable dans les paramètres.
+- Les options clic gauche et double-clic sont indépendantes et conservées dans les sauvegardes JSON.
+
 --------------------------------------
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.

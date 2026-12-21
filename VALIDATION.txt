@@ -99,7 +99,7 @@ Les appels au Planificateur et au wrapper Invoke-Schtasks sont simulés ; aucune
 Essais Windows de bureau restant à effectuer
 ---------------------------------------------
 Sur une machine Windows 10/11 interactive, en commençant par le mode aperçu :
-- démarrage BAT/EXE, mode STA, UAC accepté puis annulé ;
+- démarrage de `MultiInstanceGuard.ps1` depuis Windows PowerShell 5.1 ouvert depuis le menu Démarrer, puis démarrage EXE, mode STA, UAC accepté puis annulé ;
 - activation/désactivation de la tâche planifiée, puis vérification qu'un échec de suppression est signalé et ne devient pas un faux état désactivé ;
 - clic gauche/droit et double-clic sur NotifyIcon, menu contextuel et cycles répétés
   réduire/restaurer/analyser/pause/reprise/quitter ;

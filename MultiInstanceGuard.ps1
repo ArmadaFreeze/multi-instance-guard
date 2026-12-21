@@ -165,12 +165,12 @@ namespace MultiInstanceGuard
             IntPtr processHandle,
             out int processId,
             out string imagePath,
-            out DateTime creationTimeUtc,
+            out DateTime creationTime,
             out int error)
         {
             processId = 0;
             imagePath = null;
-            creationTimeUtc = DateTime.MaxValue;
+            creationTime = DateTime.MaxValue;
             error = 0;
 
             uint nativeProcessId = GetProcessId(processHandle);
@@ -198,7 +198,7 @@ namespace MultiInstanceGuard
             try
             {
                 long fileTime = ((long)creation.High << 32) | creation.Low;
-                creationTimeUtc = DateTime.FromFileTimeUtc(fileTime);
+                creationTime = DateTime.FromFileTime(fileTime);
             }
             catch (ArgumentOutOfRangeException)
             {
@@ -208,7 +208,12 @@ namespace MultiInstanceGuard
 
             processId = unchecked((int)nativeProcessId);
             imagePath = path.ToString();
-            return !String.IsNullOrWhiteSpace(imagePath);
+            if (String.IsNullOrWhiteSpace(imagePath))
+            {
+                error = 13; // ERROR_INVALID_DATA
+                return false;
+            }
+            return true;
         }
 
         public static bool TerminateProcessOnHandle(IntPtr processHandle, uint exitCode, out int error)

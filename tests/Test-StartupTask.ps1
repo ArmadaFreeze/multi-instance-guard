@@ -189,14 +189,19 @@ Assert-StartupTaskCase (
 ) 'A Task Scheduler inspection failure is propagated without changing state'
 
 # 6. Creation succeeds only when the command succeeds and the task is then visible.
+# The registered executable must come from the OS system directory, not PSHOME/PATH.
+$expectedTaskPowerShell = Join-Path ([System.Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$expectedTaskRun = '"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized' -f $expectedTaskPowerShell, $applicationPath
 Reset-StartupTaskHarness -States @($false,$true) -CreateExitCode 0
 $script:StartWithWindows = $false
 Set-StartupTask -Enable:$true
 Assert-StartupTaskCase (
     $script:StartWithWindows -and
     ($script:StartupTaskStateIndex -eq 2) -and
-    ($script:StartupTaskCommandArguments.Count -gt 0) -and
-    ($script:StartupTaskCommandArguments[0] -eq '/Create')
+    ($script:StartupTaskCommandArguments.Count -gt 4) -and
+    ($script:StartupTaskCommandArguments[0] -eq '/Create') -and
+    ($script:StartupTaskCommandArguments[3] -eq '/TR') -and
+    ($script:StartupTaskCommandArguments[4] -eq $expectedTaskRun)
 ) 'A successful create command is followed by a positive task-existence check'
 
 # 7. A non-zero create result must propagate and leave the state disabled.

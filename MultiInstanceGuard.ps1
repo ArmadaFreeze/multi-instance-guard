@@ -1700,7 +1700,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="650" MinWidth="980"
+        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="600" MinWidth="820"
         WindowStartupLocation="CenterScreen" Background="#0A1020" Foreground="#E7EDF7"
         FontFamily="Segoe UI" ResizeMode="CanResize" UseLayoutRounding="True">
   <Window.Resources>

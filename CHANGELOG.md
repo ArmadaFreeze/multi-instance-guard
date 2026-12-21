@@ -22,7 +22,7 @@
 - La fermeture effective via la croix WPF marque aussi la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 
 ### Validation
-- `tests/Test-NativeProcessHandle.ps1` comporte 14 contrôles d'intégration Windows, dont l'identité du keeper et le signalement du handle après la sortie naturelle d'un processus enfant.
+- `tests/Test-NativeProcessHandle.ps1` comporte 15 contrôles d'intégration Windows : compilation des deux helpers C# de production (`NativeProcessSafety` et `ScanStopCallback`), vérification du délégué `AsyncCallback`, identité des handles cible/keeper et signalement du handle keeper après la sortie naturelle d'un processus enfant. Aucun `TerminateProcess` n'est appelé par cette suite.
 - Extension du validateur statique pour vérifier les contrôles WPF, le branchement des événements clic gauche/double-clic et la synchronisation des préférences.
 - Les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
 - Le callback de `BeginStop` utilise désormais un délégué CLR statique compilé en C#, et non un scriptblock PowerShell converti en `AsyncCallback`, car le callback peut s'exécuter sur un thread sans runspace PowerShell par défaut.

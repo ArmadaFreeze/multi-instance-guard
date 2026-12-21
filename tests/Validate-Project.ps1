@@ -125,10 +125,19 @@ Assert-Check (
 ) 'Identité du processus revalidée avant Kill()'
 Assert-Check (
     $stopBody.Contains('[datetime]$ExpectedStartTime') -and
-    $stopBody.Contains('$ExpectedStartTime -eq [datetime]::MaxValue') -and
-    $stopBody.Contains('$actualStart -eq [datetime]::MaxValue') -and
-    $stopBody.Contains('$ExpectedStartTime -ne $actualStart')
-) 'Heure de démarrage obligatoire et échec fermé si indisponible'
+    $stopBody.Contains('Test-ProcessIdentity -ExpectedPath $Path') -and
+    $stopBody.Contains('$actualStart')
+) 'Identité de processus vérifiée par la fonction de décision pure'
+Assert-Check (
+    $stopBody.Contains('if (Test-CriticalProcessName $processName)') -and
+    -not $stopBody.Contains('$script:Options.ProtectCriticalProcesses')
+) 'Deny-list des processus critiques inconditionnelle'
+Assert-Check (
+    $mainContent.Contains('function Test-ProcessIdentity {') -and
+    $mainContent.Contains('function Test-CriticalProcessName {') -and
+    -not $mainContent.Contains('ProtectCriticalProcesses') -and
+    -not $mainContent.Contains('ProtectCriticalCheck')
+) 'Aucune option utilisateur ou ancienne configuration ne peut désactiver la protection critique'
 Assert-Check (
     $stopBody.Contains('if ([int]$Process.Id -eq $PID)') -and
     $stopBody.Contains('if ([int]$fresh.Id -eq $PID)') -and
@@ -153,6 +162,13 @@ Assert-Check (
     $mainContent.Contains('[void]$script:Window.Show()') -and
     $mainContent.Contains('[System.Windows.Threading.Dispatcher]::Run()')
 ) 'Fenêtre WPF non modale et boucle Dispatcher explicite'
+
+# Execute behavior-level tests that exercise the pure, non-destructive safety decisions.
+$unitTestPath = Join-Path $PSScriptRoot 'Test-ProcessSafety.ps1'
+if (-not (Test-Path -LiteralPath $unitTestPath -PathType Leaf)) {
+    throw "Required safety test file not found: $unitTestPath"
+}
+& $unitTestPath
 
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green

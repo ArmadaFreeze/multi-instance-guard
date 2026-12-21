@@ -181,16 +181,16 @@ Les paramètres utilisateur peuvent être modifiés dans l'interface et sont per
 - **Zone de notification :** `System.Windows.Forms.NotifyIcon` et menu `ContextMenuStrip`.
 - **Surveillance :** API .NET `System.Diagnostics.Process`.
 - **Persistance :** JSON pour la configuration, fichier texte pour le journal.
-- **Installation :** scripts PowerShell et lanceurs batch.
+- **Installation :** scripts PowerShell ; les raccourcis installés pointent vers l'interpréteur système absolu.
 - **Compilation facultative :** module communautaire PS2EXE.
 
 Le menu natif de la zone de notification reçoit des callbacks WinForms ; le correctif 2.0.2 route les actions vers le dispatcher WPF à l'aide d'une file d'actions. La fenêtre principale est non modale et la boucle de messages WPF est gérée explicitement.
 
 ## 11. Installation, mise à jour et désinstallation
 
-- **Lancement portable :** `Launch-MultiInstanceGuard.bat`.
-- **Installation utilisateur :** `Install-MultiInstanceGuard.bat`.
-- **Désinstallation :** `Uninstall-MultiInstanceGuard.bat`.
+- **Lancement portable :** `MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer.
+- **Installation utilisateur :** `Install-MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1 non élevée.
+- **Désinstallation :** raccourci Start Menu ou `Uninstall-MultiInstanceGuard.ps1` depuis une console Windows PowerShell 5.1.
 - **Build EXE :** `Build-EXE.ps1` (nécessite l'accès à PowerShell Gallery si PS2EXE n'est pas déjà installé).
 - Une mise à jour manuelle doit fermer l'application avant de remplacer les fichiers.
 - La désinstallation doit préserver le dossier de données utilisateur.
@@ -253,9 +253,8 @@ Ces pistes ne sont pas annoncées comme déjà implémentées :
 ## 15. Livrables du projet
 
 - `MultiInstanceGuard.ps1` : application principale.
-- `Launch-MultiInstanceGuard.bat` : lancement portable.
-- `Install-MultiInstanceGuard.ps1` et `.bat` : installation utilisateur.
-- `Uninstall-MultiInstanceGuard.ps1` et `.bat` : désinstallation.
+- `Install-MultiInstanceGuard.ps1` : installation utilisateur.
+- `Uninstall-MultiInstanceGuard.ps1` : désinstallation.
 - `Build-EXE.ps1` : génération facultative d'un EXE.
 - `MultiInstanceGuard.ico` : icône de l'application.
 - `README.md` : documentation GitHub et guide utilisateur.

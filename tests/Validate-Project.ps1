@@ -80,6 +80,13 @@ Assert-Check (
     $mainContent.Contains('AutomationProperties.Name="Explorateur des processus Windows"') -and
     $mainContent.Contains('AutomationProperties.Name="Journal des événements"')
 ) 'Noms accessibles définis pour les listes et tableaux principaux'
+Assert-Check (
+    $mainContent.Contains('x:Name="RulesEmptyState"') -and
+    $mainContent.Contains('x:Name="ExclusionsEmptyState"') -and
+    $mainContent.Contains('x:Name="ProcessesEmptyState"') -and
+    $mainContent.Contains('Visibility]::Visible') -and
+    $mainContent.Contains('Visibility]::Collapsed')
+) 'États vides explicites présents et gérés par l’interface'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)

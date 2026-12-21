@@ -520,6 +520,17 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'RulesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:Rules.Count -eq 0) {
+            $emptyState.Text = 'Aucune règle configurée. Ajoutez un exécutable pour commencer.'
+        } else {
+            $emptyState.Text = 'Aucun programme ne correspond à votre recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-SelectionActionStates
 }
 
@@ -527,6 +538,12 @@ function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    $emptyState = Get-Control 'ExclusionsEmptyState'
+    if ($script:ExcludedPaths.Count -eq 0) {
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-SelectionActionStates
 }
 
@@ -543,6 +560,17 @@ function Refresh-ProcessGrid {
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'ProcessesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:ProcessSnapshot.Count -eq 0) {
+            $emptyState.Text = 'Aucun processus accessible. Cliquez sur Actualiser pour relancer une analyse.'
+        } else {
+            $emptyState.Text = 'Aucun processus ne correspond à votre recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
     Update-SelectionActionStates
 }
 
@@ -1038,6 +1066,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" EnableRowVirtualization="True" EnableColumnVirtualization="True" AutomationProperties.Name="Liste des programmes protégés">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
+                <TextBlock x:Name="RulesEmptyState" Grid.Row="2" Margin="22" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource Muted}" FontSize="11.5" IsHitTestVisible="False"
+                           Visibility="Collapsed"/>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
                   <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
@@ -1049,6 +1081,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Liste des exclusions du mode global"/>
+                <TextBlock x:Name="ExclusionsEmptyState" Grid.Row="1" Margin="18" HorizontalAlignment="Center"
+                           VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource Muted}" FontSize="11.5" IsHitTestVisible="False"
+                           Text="Aucune exclusion personnalisée. Les exclusions intégrées restent gérées dans les paramètres."
+                           Visibility="Collapsed"/>
                 <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
               </Grid>
             </Border>
@@ -1060,6 +1097,10 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" EnableRowVirtualization="True" EnableColumnVirtualization="True" AutomationProperties.Name="Explorateur des processus Windows">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
+              <TextBlock x:Name="ProcessesEmptyState" Grid.Row="2" Margin="22" HorizontalAlignment="Center"
+                         VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                         Foreground="{StaticResource Muted}" FontSize="11.5" IsHitTestVisible="False"
+                         Visibility="Collapsed"/>
               <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
             </Grid>
           </Border>

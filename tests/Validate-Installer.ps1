@@ -126,6 +126,7 @@ Assert-Contract (
     $localAppDataValidation -gt $appDataValidation -and
     $startMenuPathAssignment -gt $localAppDataValidation -and
     $installPathAssignment -gt $startMenuPathAssignment -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $taskInventoryStart -gt $installPathAssignment -and

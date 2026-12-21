@@ -309,6 +309,7 @@ Assert-Check (
     $moveProcessWorkingDirectory -gt $leaveInstallDir -and
     $startMenuRemoval -gt $moveProcessWorkingDirectory -and
     $installFolderRemoval -gt $moveProcessWorkingDirectory -and
+    $uninstallerContent.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
     $uninstallerContent.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstallerContent.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $uninstallerContent.Contains("New-Object -ComObject 'Schedule.Service'") -and

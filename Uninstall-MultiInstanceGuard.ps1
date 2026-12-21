@@ -13,7 +13,7 @@ if (-not [string]::Equals([string]$confirmation, 'OUI', [StringComparison]::Ordi
 # or either profile folder. A missing/malformed profile path must not produce a
 # half-uninstall in which the shortcuts are removed but the application remains.
 $systemRoot = $env:SystemRoot
-if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
     throw 'The Windows system directory could not be resolved. No application files were removed.'
 }
 

@@ -753,8 +753,8 @@ function Stop-GuardDuplicate {
             Add-Log ("Sécurité : fermeture refusée pour PID {0} — {1}" -f $Process.Id,$terminationError) 'WARN'
             return
         }
-        Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
-        Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
+        Add-Log ("{0} : demande d’arrêt acceptée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
+        Show-GuardNotification 'Arrêt du processus demandé' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
     } catch {
         Add-Log ("Impossible de fermer {0} (PID {1}) : {2}" -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'ERROR'
     }

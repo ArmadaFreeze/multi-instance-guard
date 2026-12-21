@@ -308,45 +308,45 @@ Assert-Check ($null -eq $emptyKeeper) 'Absence de keeper pour un groupe vide'
 # These tests never open or terminate a real operating-system process.
 $identityPath = 'C:\Apps\sample.exe'
 $identityStart = [datetime]'2026-03-10T12:30:00'
-$matches = [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+$identityMatches = [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
     42,$identityPath,$identityStart,42,'c:\apps\SAMPLE.EXE',$identityStart
 )
-Assert-Check $matches 'Identité acceptée lorsque PID, chemin et heure concordent, sans distinction de casse'
+Assert-Check $identityMatches 'Identité acceptée lorsque PID, chemin et heure concordent, sans distinction de casse'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,$identityStart,43,$identityPath,$identityStart
-    )
+    ))
 ) 'Identité refusée lorsque le PID diffère'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,$identityStart,42,'C:\Apps\other.exe',$identityStart
-    )
+    ))
 ) 'Identité refusée lorsque le chemin diffère'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,$identityStart,42,$identityPath,$identityStart.AddSeconds(1)
-    )
+    ))
 ) 'Identité refusée lorsque l’heure de démarrage diffère'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,[datetime]::MaxValue,42,$identityPath,$identityStart
-    )
+    ))
 ) 'Fermeture refusée lorsque l’heure du snapshot est inconnue'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,$identityStart,42,$identityPath,[datetime]::MaxValue
-    )
+    ))
 ) 'Fermeture refusée lorsque l’heure actuelle est inconnue'
 
 Assert-Check (
-    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    -not ([MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
         42,$identityPath,$identityStart,42,$null,$identityStart
-    )
+    ))
 ) 'Fermeture refusée lorsque le chemin actuel est illisible'
 
 # Compile the embedded C# process reader with the .NET compiler available to

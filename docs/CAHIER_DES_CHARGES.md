@@ -98,7 +98,7 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application ouvre un handle Windows, vérifie le PID, le chemin complet et l'heure de démarrage via ce handle, puis demande la terminaison via le même handle. Si une information est inaccessible ou divergente, la fermeture est refusée.
+7. Avant de demander l'arrêt d'un processus, l'application ouvre un handle Windows, vérifie le PID, le chemin complet et l'heure de démarrage via ce handle, puis appelle TerminateProcess sur le même handle. Cette API initie l'arrêt de façon asynchrone ; si une information est inaccessible ou divergente, aucune demande d'arrêt n'est émise.
 8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.

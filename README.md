@@ -45,7 +45,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, le PID, le chemin du fichier et l'heure de démarrage sont relus via un handle Windows unique ; ce même handle est utilisé pour demander la terminaison. Si une information est inaccessible ou ne concorde pas, la fermeture est refusée.
+- Avant une demande d’arrêt, le PID, le chemin du fichier et l'heure de démarrage sont relus via un handle Windows unique ; ce même handle porte la demande de terminaison. Si une information est inaccessible ou ne concorde pas, l'action est refusée. La confirmation de la terminaison effective intervient de façon asynchrone côté système.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.

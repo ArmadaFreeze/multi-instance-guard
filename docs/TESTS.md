@@ -54,7 +54,7 @@ Le test remplace uniquement l'activation COM de `WScript.Shell` par un objet fac
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, vérification de présence/suppression de la tâche de démarrage Windows et cohérence de la case UI en cas d'échec, configuration corrompue, export TXT/CSV et rotation du journal. |
-| Installation | Installation propre, prévalidation de l'environnement, création des deux raccourcis, lancer deux installateurs simultanément pour le même compte (la seconde exécution doit s'arrêter sans modifier les destinations), rollback d'une première installation échouée, sauvegarde/restauration des dossiers lors d'une mise à niveau interrompue, confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
+| Installation | Installation propre, prévalidation de l'environnement, création des deux raccourcis, lancer deux opérations simultanées pour le même compte (deux installateurs, ou un installateur et un désinstalleur ; la seconde doit s'arrêter sans modifier les destinations), rollback d'une première installation échouée, sauvegarde/restauration des dossiers lors d'une mise à niveau interrompue, confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 
 ## Règle de compte rendu

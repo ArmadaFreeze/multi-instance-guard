@@ -1649,7 +1649,7 @@ $script:ActivitySearch.Add_TextChanged({
 # Timer events remain on the WPF dispatcher so every UI update is thread-safe.
 $script:Timer.Add_Tick({
     if (-not $script:MonitoringPaused -and -not $script:Busy) {
-        try { Invoke-GuardScan; (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss')) }
+        try { $null = Invoke-GuardScan }
         catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })

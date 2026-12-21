@@ -46,7 +46,9 @@ try {
     )) {
         $manifestEntry = @(
             $manifestLines | Where-Object {
-                $_ -match ('^[A-Fa-f0-9]{64}\s+' + [regex]::Escape($entry.Name) + '\s*
+                $_ -match ('^[A-Fa-f0-9]{64}\s+' + [regex]::Escape($entry.Name) + '\s*' + '$')
+            }
+        )
         Assert-Contract ($manifestEntry.Count -eq 1) ("Exactly one checksum entry exists for {0}" -f $entry.Name)
         $sourceText = [System.IO.File]::ReadAllText($entry.Path)
         $sourceText = $sourceText.Replace(([string][char]13 + [string][char]10),[string][char]10)

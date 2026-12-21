@@ -2,7 +2,7 @@
 
 ## Validation automatisée
 
-Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main**, à chaque Pull Request visant **main** et sur déclenchement manuel.
+Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main** et sur la branche de finition UI, à chaque Pull Request visant **main** et sur déclenchement manuel.
 
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Validate-Project.ps1 effectue des contrôles statiques sans lancer l'application :
 
@@ -39,6 +39,7 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 | Arrêt pendant une collecte | Quitter l'application pendant une énumération en cours. | Le runspace et le pipeline sont arrêtés et libérés sans rappel UI tardif. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. | Les règles individuelles détectent uniquement les chemins exacts configurés ; l'instance conservée suit l'option choisie. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. | En mode aperçu aucun processus n'est fermé ; en mode protection, seuls les doublons ciblés sont candidats et leur identité est revalidée. |
+| Identité inconnue | Simuler une lecture StartTime impossible pendant la collecte ou juste avant la fermeture. | L'application journalise un avertissement et ne ferme pas le processus si l'heure de démarrage ne peut pas être vérifiée. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. | Les données restent lisibles et cohérentes ; une configuration corrompue est préservée pour diagnostic. |
 | Recherche du journal | Filtrer sur une heure, un niveau (INFO/WARN/ERROR) et un fragment de message ; laisser le journal atteindre sa limite. | Les nouveaux événements suivent le même filtre et les anciennes entrées supprimées ne restent pas visibles. |
 | Installation | Installation propre, prévalidation de l'environnement, sauvegarde préalable des dossiers existants, mise à niveau avec échec forcé pendant la copie, restauration du programme et du menu Démarrer, rollback des seuls dossiers créés lors d'une première installation, conservation des données et réinstallation. | L'échec restaure l'état préexistant ; les dossiers utilisateur et données locales restent intacts. |

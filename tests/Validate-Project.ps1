@@ -62,6 +62,10 @@ $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 Assert-Check (
+    $mainContent.Contains('HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"') -and
+    $mainContent.Contains('VerticalAlignment="{TemplateBinding VerticalContentAlignment}"')
+) 'Alignement du contenu des boutons respecte les propriétés WPF'
+Assert-Check (
     $mainContent.Contains('IsKeyboardFocused') -and
     $mainContent.Contains('StaticResource Focus') -and
     $mainContent.Contains('Property="IsSelected" Value="True"')
@@ -257,13 +261,17 @@ $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
 $pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
 $startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$unknownStartGuardIndex = $stopBody.IndexOf('$expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue', [System.StringComparison]::Ordinal)
+$startTimeMatchIndex = $stopBody.IndexOf('if ($expectedStart -ne $actualStart)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
     ($pathCheckIndex -gt $lookupIndex) -and
     ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($unknownStartGuardIndex -gt $startTimeCheckIndex) -and
+    ($startTimeMatchIndex -gt $unknownStartGuardIndex) -and
+    ($killIndex -gt $startTimeMatchIndex)
+) 'Identité complète du processus requise avant Kill() ; heure inconnue bloquée'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

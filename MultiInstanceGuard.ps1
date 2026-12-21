@@ -515,7 +515,11 @@ function Stop-GuardDuplicate {
         }
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
+        if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+            Add-Log "Sécurité : PID $($Process.Id) ignoré car l’heure de démarrage n’a pas pu être vérifiée." 'WARN'
+            return
+        }
+        if ($expectedStart -ne $actualStart) {
             Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
             return
         }
@@ -1143,7 +1147,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"
                 SnapsToDevicePixels="True">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">

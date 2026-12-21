@@ -71,7 +71,7 @@ Ces contrôles réduisent certains risques, mais ne constituent pas une garantie
 Les données sont conservées dans le profil utilisateur :
 
 ```text
-%APPDATA%\\MultiInstanceGuard\\
+%APPDATA%\MultiInstanceGuard\
 ├── config.json
 ├── config.backup.json
 └── activity.log
@@ -83,11 +83,11 @@ Les données sont conservées dans le profil utilisateur :
 - Si le JSON est illisible, une copie horodatée portant le suffixe `.corrupt-YYYYMMDD-HHMMSS` est conservée lorsque la copie est possible.
 - Le journal conserve un nombre borné d'entrées en mémoire. L'écriture disque est désactivable ; au-delà de 5 Mo, le fichier est réduit aux 10 000 dernières lignes.
 
-La désinstallation préserve volontairement `%APPDATA%\\MultiInstanceGuard`.
+La désinstallation préserve volontairement `%APPDATA%\MultiInstanceGuard`.
 
 ## 6. Intégration Windows et distribution
 
-L'installation est destinée au profil utilisateur et copie l'application sous `%LOCALAPPDATA%\\Programs\\MultiInstanceGuard`. Le raccourci de menu Démarrer est créé séparément. L'option de démarrage Windows configure une tâche du Planificateur de tâches à l'ouverture de session avec le niveau d'exécution le plus élevé.
+L'installation est destinée au profil utilisateur et copie l'application sous `%LOCALAPPDATA%\Programs\MultiInstanceGuard`. Le raccourci de menu Démarrer est créé séparément. L'option de démarrage Windows configure une tâche du Planificateur de tâches à l'ouverture de session avec le niveau d'exécution le plus élevé.
 
 Le désinstallateur retire les fichiers installés, le raccourci et la tâche de démarrage, tout en conservant les paramètres et journaux utilisateur. Les scripts d'installation et de désinstallation sont distincts du script principal.
 

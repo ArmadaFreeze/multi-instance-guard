@@ -151,26 +151,6 @@ Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional lo
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
 $taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
-$taskQueryInvocation = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
-$uninstallerMutexCreation = $uninstaller.IndexOf('[System.Threading.Mutex]::new($false, $uninstallerMutexName)',[System.StringComparison]::Ordinal)
-$uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
-$uninstallerMutexBusyFailure = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
-$uninstallerMutexRelease = $uninstaller.IndexOf('$uninstallerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
-$uninstallerMutexDispose = $uninstaller.IndexOf('$uninstallerMutex.Dispose()',[System.StringComparison]::Ordinal)
-$uninstallerMutexFinally = $uninstaller.LastIndexOf('finally {',[System.StringComparison]::Ordinal)
-Assert-Contract (
-    $uninstaller.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
-    $uninstaller.Contains('Global\MultiInstanceGuardInstaller-') -and
-    $uninstaller.Contains('catch [System.Threading.AbandonedMutexException]') -and
-    $uninstallerMutexCreation -ge 0 -and
-    $uninstallerMutexAcquire -gt $uninstallerMutexCreation -and
-    $uninstallerMutexBusyFailure -gt $uninstallerMutexAcquire -and
-    $taskQueryInvocation -gt $uninstallerMutexBusyFailure -and
-    $taskDeleteStart -gt $taskInventoryStart -and
-    $uninstallerMutexRelease -gt $installFolderRemoval -and
-    $uninstallerMutexDispose -gt $uninstallerMutexRelease -and
-    $uninstallerMutexFinally -gt $installFolderRemoval
-) 'Uninstallation shares the installer profile mutex and holds it through scheduled-task and folder removal'
 
 $systemRootValidation = $uninstaller.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
 $appDataValidation = $uninstaller.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)

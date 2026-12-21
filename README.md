@@ -79,7 +79,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 
 ### Intégration Windows
 
-- Lanceur `.bat` pour démarrer l'application.
+- Lancement portable depuis une console Windows PowerShell 5.1 ; les raccourcis installés utilisent un chemin absolu vers l'interpréteur système.
 - Installateur créant une installation utilisateur et un raccourci dans le menu Démarrer.
 - Option de démarrage avec Windows via le Planificateur de tâches.
 - Désinstallateur supprimant l'application installée, son raccourci et sa tâche planifiée, tout en conservant volontairement les données utilisateur.
@@ -98,15 +98,26 @@ Le lancement normal de l'application ne requiert pas de connexion Internet. La g
 
 Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les prérequis, les chemins installés, les raccourcis du menu Démarrer et le retour arrière automatique d'une installation ou d'une mise à niveau interrompue.
 
-> **Sécurité des lanceurs BAT :** `Launch-MultiInstanceGuard.bat`, `Install-MultiInstanceGuard.bat` et `Uninstall-MultiInstanceGuard.bat` appellent initialement `powershell.exe` par recherche de commande. Lancez-les uniquement depuis une session utilisateur **non élevée** ; ne choisissez jamais **Exécuter en tant qu'administrateur** et ne les appelez pas depuis un terminal déjà élevé. L'application ou le script PowerShell gère ensuite ses éventuelles demandes UAC. Le raccourci du menu Démarrer installé est distinct : son interpréteur est fixé au chemin issu de `[System.Environment]::SystemDirectory`.
+**Sécurité du lancement :** les anciens wrappers BAT ont été retirés, car leur recherche de `powershell.exe` pouvait être détournée depuis le dossier courant ou le `PATH`. Démarrez Windows PowerShell 5.1 depuis le menu Démarrer, dans une session utilisateur non élevée, puis exécutez le script voulu avec son chemin complet. Le script de l'application demande lui-même l'UAC nécessaire ; l'installateur reste dans le profil courant et le désinstallateur ne demande l'UAC que pour retirer la tâche planifiée si nécessaire. Les raccourcis du menu Démarrer créés par l'installateur utilisent le chemin absolu de PowerShell obtenu depuis `[System.Environment]::SystemDirectory`.
 
 
 1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
-2. Double-cliquez sur `Launch-MultiInstanceGuard.bat`.
-3. Acceptez la demande UAC si vous souhaitez lancer l'application.
-4. L'icône MultiInstance Guard apparaît dans la zone de notification Windows.
+2. Ouvrez **Windows PowerShell 5.1** depuis le menu Démarrer, sans sélectionner « Exécuter en tant qu'administrateur ».
+3. Exécutez le script principal avec le chemin du dossier extrait, par exemple :
 
-Pour installer un raccourci dans le menu Démarrer, lancez `Install-MultiInstanceGuard.bat`. L'application est copiée dans :
+```powershell
+& 'C:\chemin\vers\MultiInstanceGuard\MultiInstanceGuard.ps1'
+```
+
+4. Acceptez l'UAC demandé par l'application. L'icône apparaît dans la zone de notification Windows.
+
+Pour installer les raccourcis du menu Démarrer, dans une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer, exécutez :
+
+```powershell
+& 'C:\chemin\vers\MultiInstanceGuard\Install-MultiInstanceGuard.ps1'
+```
+
+L'application est copiée dans :
 
 ```text
 %LOCALAPPDATA%\Programs\MultiInstanceGuard
@@ -142,7 +153,7 @@ Le script installe le module `ps2exe` depuis PowerShell Gallery si nécessaire, 
 dist\MultiInstanceGuard.exe
 ```
 
-Cette génération est facultative. Le projet peut être lancé avec le fichier `.bat` sans compiler d'EXE. Le module PS2EXE est un composant communautaire externe ; examinez ses conditions et sa provenance avant utilisation.
+Cette génération est facultative. Le projet peut être lancé directement depuis `MultiInstanceGuard.ps1` dans Windows PowerShell 5.1, sans compiler d'EXE. Le module PS2EXE est un composant communautaire externe ; examinez ses conditions et sa provenance avant utilisation.
 
 ## Démarrage avec Windows
 
@@ -150,7 +161,13 @@ L'option correspondante crée une tâche dans le Planificateur de tâches Window
 
 ## Désinstallation
 
-Fermez d'abord l'application, puis lancez le raccourci **Désinstaller MultiInstance Guard** du menu Démarrer ou `Uninstall-MultiInstanceGuard.bat`. Le désinstallateur demande une confirmation `OUI`, vérifie la tâche planifiée et les chemins du profil d'origine ; si nécessaire, il demande l'UAC uniquement pour retirer la tâche. Une annulation ou un échec interrompt le retrait des fichiers. Il supprime :
+Fermez d'abord l'application, puis lancez le raccourci **Désinstaller MultiInstance Guard** du menu Démarrer. Depuis le paquet, vous pouvez également ouvrir Windows PowerShell 5.1 depuis le menu Démarrer et exécuter :
+
+```powershell
+& 'C:\chemin\vers\MultiInstanceGuard\Uninstall-MultiInstanceGuard.ps1'
+```
+
+Le désinstallateur demande une confirmation `OUI`, vérifie la tâche planifiée et les chemins du profil d'origine ; si nécessaire, il demande l'UAC uniquement pour retirer la tâche. Une annulation ou un échec interrompt le retrait des fichiers. Il supprime :
 
 - le dossier d'installation utilisateur ;
 - le raccourci du menu Démarrer ;
@@ -199,10 +216,7 @@ Les cinq suites couvrent **77 scénarios unitaires simulés** au total (12 exclu
 ```text
 MultiInstanceGuard/
 ├── MultiInstanceGuard.ps1
-├── Launch-MultiInstanceGuard.bat
-├── Install-MultiInstanceGuard.bat
 ├── Install-MultiInstanceGuard.ps1
-├── Uninstall-MultiInstanceGuard.bat
 ├── Uninstall-MultiInstanceGuard.ps1
 ├── Build-EXE.ps1
 ├── MultiInstanceGuard.ico

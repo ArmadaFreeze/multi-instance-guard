@@ -569,8 +569,19 @@ function Refresh-ProcessGrid {
             }
         }
     )
+    # Keep a user's selection stable across the automatic refresh that runs every scan.
+    $selectedProcessId = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+    }
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+    if ($null -ne $selectedProcessId) {
+        $selectedRow = $rows | Where-Object { [int]$_.PID -eq $selectedProcessId } | Select-Object -First 1
+        if ($null -ne $selectedRow) {
+            $script:ProcessGrid.SelectedItem = $selectedRow
+        }
+    }
     $emptyState = Get-Control 'ProcessesEmptyState'
     if ($rows.Count -eq 0) {
         if ($script:ProcessSnapshot.Count -eq 0) {

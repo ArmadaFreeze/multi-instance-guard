@@ -59,7 +59,7 @@ Ces essais complètent la validation statique pour les changements d'interface d
 | Mise à l'échelle | Tester l'échelle Windows à 100 %, 125 %, 150 % et 200 %. | Texte net, aucune superposition ni commande inaccessible. |
 | Clavier | Parcourir les onglets, champs, tableaux et actions avec Tab, Maj+Tab, flèches et Entrée/Espace. | Le focus reste visible et les actions suivent le contrôle sélectionné. |
 | États vides | Vider chaque liste, puis filtrer avec une recherche sans résultat. | Le message explique l'état et disparaît dès qu'un résultat revient. |
-| Actions contextuelles | Ouvrir les actions avant et après sélection d'une ligne, puis après actualisation. | Les actions non applicables restent désactivées ; les actions valides sont activées. |
+| Actions contextuelles | Ouvrir les actions avant et après sélection d'une ligne, puis après actualisation automatique. | La sélection reste sur le même PID tant qu'il est présent et visible ; les actions non applicables restent désactivées. |
 | Tableau de processus | Parcourir un grand nombre de lignes et faire défiler rapidement. | Les lignes restent lisibles et le scroll reste fluide. |
 
 La fenêtre WPF est une application de bureau ; les tailles mobiles d'une application web ne constituent pas une cible de compatibilité pour cette interface. La taille minimale déclarée reste 980 × 650 px.

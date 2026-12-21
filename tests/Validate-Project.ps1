@@ -76,6 +76,10 @@ Assert-Check (
     $mainContent.Contains('Add_SelectionChanged({ Update-SelectionActionStates })')
 ) 'Actions contextuelles activées selon la sélection'
 Assert-Check (
+    $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
+    $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
+) 'Sélection du processus conservée après actualisation si le PID existe encore'
+Assert-Check (
     $mainContent.Contains('AutomationProperties.Name="Liste des programmes protégés"') -and
     $mainContent.Contains('AutomationProperties.Name="Explorateur des processus Windows"') -and
     $mainContent.Contains('AutomationProperties.Name="Journal des événements"')

@@ -117,7 +117,7 @@ $trayMouseClickEnd = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({'
 Assert-Check (($trayMouseClickStart -ge 0) -and ($trayMouseClickEnd -gt $trayMouseClickStart)) 'Gestionnaire de clic gauche de la zone de notification trouvé'
 $trayMouseClickBody = $mainContent.Substring($trayMouseClickStart, $trayMouseClickEnd - $trayMouseClickStart)
 Assert-Check (
-    $trayMouseClickBody.Contains('[System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
     $trayMouseClickBody.Contains('Queue-UiAction { Show-MainWindow }')
 ) 'Clic gauche restaure la fenêtre via le Dispatcher WPF'
 

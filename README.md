@@ -2,7 +2,7 @@
 
 > Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
 
-**Version documentée :** `2.0.2`  
+**Version documentée :** `2.0.3`  
 **Plateforme :** Windows 10 / Windows 11  
 **Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
 
@@ -43,12 +43,12 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Exclusion des applications provenant de `WindowsApps` configurable.
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
-- Protection supplémentaire de noms de processus Windows critiques.
+- Protection permanente et non désactivable d'une liste de processus Windows critiques ; les anciennes configurations ne peuvent pas l'assouplir.
 - Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage capturée lors du scan ; si l'identité temporelle est inaccessible ou différente, la fermeture est annulée.
 - Protection du PID courant et du chemin de l'EXE MultiInstance Guard lorsque l'application est exécutée en version compilée.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
-> **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
+> **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La liste de refus des processus système connus est toujours appliquée ; elle complète les contrôles d'identité du PID, du chemin et de l'heure de démarrage, sans prétendre identifier exhaustivement chaque processus critique Windows.
 
 ### Interface et zone de notification
 
@@ -186,7 +186,7 @@ MultiInstanceGuard/
 
 ## Licence
 
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+Le dépôt fournit un fichier `LICENSE` sous licence MIT. Vérifiez que vous détenez bien les droits nécessaires sur le code et les ressources avant toute redistribution, et conservez l'avis de copyright et le texte de licence dans les copies du logiciel.
 
 ## Contributions et signalement de bugs
 

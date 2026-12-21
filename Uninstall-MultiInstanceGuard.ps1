@@ -32,49 +32,53 @@ $installDir = Join-Path $localAppDataRoot 'Programs\MultiInstanceGuard'
 # scheduled-task operation is elevated, so UAC credentials for another admin
 # account cannot redirect APPDATA or LOCALAPPDATA to a different profile.
 #
-# Enumerate the Task Scheduler root folder instead of interpreting every
-# non-zero schtasks /Query exit code as "not found". Access/service errors must
-# stop the uninstaller before it removes the app while leaving an orphan task.
-$task = 'MultiInstanceGuard'
-$taskExists = $false
-$taskService = $null
-$taskFolder = $null
-$taskCollection = $null
-$taskItem = $null
-try {
-    $taskService = New-Object -ComObject 'Schedule.Service'
-    $taskService.Connect()
-    $taskFolder = $taskService.GetFolder('\')
-    $taskCollection = $taskFolder.GetTasks(1)
-    for ($index = 1; $index -le [int]$taskCollection.Count; $index++) {
-        $taskItem = $taskCollection.Item($index)
-        try {
-            if ([string]::Equals([string]$taskItem.Name,$task,[StringComparison]::OrdinalIgnoreCase)) {
-                $taskExists = $true
-                break
-            }
-        } finally {
-            if ($null -ne $taskItem) {
-                try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($taskItem) } catch { }
-                $taskItem = $null
+# Inspect the Task Scheduler root folder rather than interpreting every
+# non-zero schtasks /Query exit code as "not found". Reuse this check after
+# deletion so the application is not removed while an orphan task remains.
+function Test-ScheduledTaskExists {
+    param([Parameter(Mandatory=$true)][string]$TaskName)
+
+    $taskService = $null
+    $taskFolder = $null
+    $taskCollection = $null
+    try {
+        $taskService = New-Object -ComObject 'Schedule.Service' -ErrorAction Stop
+        $taskService.Connect()
+        $taskFolder = $taskService.GetFolder('\\')
+        $taskCollection = $taskFolder.GetTasks(1)
+        for ($index = 1; $index -le [int]$taskCollection.Count; $index++) {
+            $taskItem = $null
+            try {
+                $taskItem = $taskCollection.Item($index)
+                if ([string]::Equals([string]$taskItem.Name,$TaskName,[StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            } finally {
+                if ($null -ne $taskItem) {
+                    try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($taskItem) } catch { }
+                    $taskItem = $null
+                }
             }
         }
-    }
-} catch {
-    throw ("Could not inspect scheduled task '{0}' safely: {1}. No application files were removed." -f $task,$_.Exception.Message)
-} finally {
-    foreach ($comObject in @($taskItem,$taskCollection,$taskFolder,$taskService)) {
-        if ($null -ne $comObject) {
-            try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($comObject) } catch { }
+        return $false
+    } catch {
+        throw ("Could not inspect scheduled task '{0}' safely: {1}. No application files were removed." -f $TaskName,$_.Exception.Message)
+    } finally {
+        foreach ($comObject in @($taskCollection,$taskFolder,$taskService)) {
+            if ($null -ne $comObject) {
+                try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($comObject) } catch { }
+            }
         }
     }
 }
 
+$task = 'MultiInstanceGuard'
+$taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Administrator permission is required only to remove the scheduled startup task.' -ForegroundColor Yellow
-        $taskExe = Join-Path $env:SystemRoot 'System32\schtasks.exe'
+        $taskExe = Join-Path $env:SystemRoot 'System32\\schtasks.exe'
         try {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
@@ -85,6 +89,13 @@ if ($taskExists) {
             throw ("Could not remove the MultiInstanceGuard scheduled task (exit code {0}). No application files were removed." -f $taskProcess.ExitCode)
         }
     }
+}
+
+# Check the postcondition even when the task was initially absent. Inspection
+# errors or a task that remains/reappears both stop before profile deletion.
+$taskStillExists = Test-ScheduledTaskExists -TaskName $task
+if ($taskStillExists) {
+    throw ("Scheduled task '{0}' still exists after the deletion attempt. No application files were removed." -f $task)
 }
 
 # The installed Start Menu shortcut uses the application folder as its working

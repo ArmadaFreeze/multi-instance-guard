@@ -750,13 +750,15 @@ $startupCommandEnd = $mainContent.IndexOf('function Set-StartupTask {', $startup
 Assert-Check (($startupCommandStart -ge 0) -and ($startupCommandEnd -gt $startupCommandStart)) 'Wrapper schtasks.exe isolé du PATH'
 $startupCommandBody = $mainContent.Substring($startupCommandStart, $startupCommandEnd - $startupCommandStart)
 Assert-Check (
-    $startupCommandBody.Contains('$systemRoot = [string]$env:SystemRoot') -and
-    $startupCommandBody -match 'Join-Path \$systemRoot ''System32\\schtasks\.exe''' -and
+    $startupCommandBody.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $startupCommandBody.Contains("Join-Path $systemDirectory 'schtasks.exe'") -and
+    $startupCommandBody.Contains('Test-Path -LiteralPath $systemDirectory -PathType Container') -and
     $startupCommandBody.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
     $startupCommandBody.Contains('& $taskExe @Arguments') -and
+    -not $startupCommandBody.Contains('$env:SystemRoot') -and
     -not $startupCommandBody.Contains('& schtasks.exe') -and
     -not $mainContent.Contains('& schtasks.exe')
-) 'La commande du Planificateur utilise exclusivement le binaire du dossier Windows'
+) 'La commande du Planificateur utilise le répertoire système fourni par Windows, indépendamment de SystemRoot et de PATH'
 
 $startupTaskStart = $startupCommandEnd
 $startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)

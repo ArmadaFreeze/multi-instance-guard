@@ -44,7 +44,8 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage capturée lors du scan ; si l'identité temporelle est inaccessible ou différente, la fermeture est annulée.
+- Protection du PID courant et du chemin de l'EXE MultiInstance Guard lorsque l'application est exécutée en version compilée.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.

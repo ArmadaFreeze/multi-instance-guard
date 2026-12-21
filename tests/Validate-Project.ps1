@@ -168,18 +168,21 @@ $processGridBody = $mainContent.Substring($processGridStart,$processGridEnd - $p
 $selectionCapture = $processGridBody.IndexOf('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID',[System.StringComparison]::Ordinal)
 $itemsSourceReset = $processGridBody.IndexOf('$script:ProcessGrid.ItemsSource = $null',[System.StringComparison]::Ordinal)
 $selectionRestore = $processGridBody.IndexOf('$script:ProcessGrid.SelectedItem = $selectedRow',[System.StringComparison]::Ordinal)
+$selectionIdentityStart = $mainContent.IndexOf('function Test-ProcessSelectionIdentity {',[System.StringComparison]::Ordinal)
+$keeperIdentityStart = $mainContent.IndexOf('function Test-KeeperProcessIdentity {',$selectionIdentityStart,[System.StringComparison]::Ordinal)
+$selectionIdentityBody = if ($selectionIdentityStart -ge 0 -and $keeperIdentityStart -gt $selectionIdentityStart) {
+    $mainContent.Substring($selectionIdentityStart,$keeperIdentityStart - $selectionIdentityStart)
+} else {
+    ''
+}
 Assert-Check (
-    $selectionCapture -ge 0 -and
-    $itemsSourceReset -gt $selectionCapture -and
-    $selectionRestore -gt $itemsSourceReset -and
-    $processGridBody.Contains('$selectedProcessStartTime') -and
-    $processGridBody.Contains('StartTime = $proc.StartTime') -and
-    $processGridBody.Contains('[datetime]$_.StartTime -eq $selectedProcessStartTime') -and
+    $selectionIdentityBody.Contains('$ExpectedId -le 0 -or $ExpectedId -ne $ActualId') -and
+    $selectionIdentityBody.Contains('Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath') -and
+    $processGridBody.Contains('Test-ProcessSelectionIdentity -ExpectedId $selectedProcessId') -and
     $processGridBody.Contains('$selectedProcessStartTime -ne [datetime]::MaxValue') -and
-    $processGridBody.Contains('[datetime]$_.StartTime -ne [datetime]::MaxValue') -and
-    $processGridBody.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)') -and
+    $processGridBody.Contains('StartTime = $proc.StartTime') -and
     $mainContent.Contains('StartTime = $item.StartTime')
-) 'La sélection exige PID, chemin et heure de démarrage vérifiables ; un PID réutilisé ou une heure inconnue ne restaure pas la ligne'
+) 'La sélection délègue à une décision d’identité pure exigeant PID, chemin et heure de démarrage vérifiables'
 
 # Keyboard accessibility, actionable selection states and list scalability.
 $selectionActionNames = @(
@@ -1135,6 +1138,25 @@ try {
 # Run the focused identity/policy suite from the same Windows PowerShell 5.1
 # process used by the base-branch workflow. This avoids relying on workflow-file
 # changes inside the PR, which GitHub may not use for pull_request events.
+# Exercise process explorer row preservation as a pure PID/path/start-time decision.
+$processSelectionTestPath = Join-Path $PSScriptRoot 'Test-ProcessSelectionIdentity.ps1'
+if (-not (Test-Path -LiteralPath $processSelectionTestPath -PathType Leaf)) {
+    throw 'tests/Test-ProcessSelectionIdentity.ps1 was not found.'
+}
+$processSelectionTestContent = [System.IO.File]::ReadAllText($processSelectionTestPath)
+$processSelectionCaseCount = [regex]::Matches(
+    $processSelectionTestContent,
+    '(?m)^\s*Name\s*='
+).Count
+Assert-Check (
+    $processSelectionTestContent.Contains('Test-ProcessSelectionIdentity') -and
+    $processSelectionTestContent.Contains('A reused PID with a different start time is rejected') -and
+    $processSelectionTestContent.Contains('An unknown captured start time is rejected') -and
+    $processSelectionTestContent.Contains('An unknown current start time is rejected') -and
+    $processSelectionCaseCount -eq 9
+) 'La suite de sélection vérifie les neuf cas PID/chemin/heure de démarrage'
+& $processSelectionTestPath
+
 $processIdentityTestPath = Join-Path $PSScriptRoot 'Test-ProcessIdentity.ps1'
 if (-not (Test-Path -LiteralPath $processIdentityTestPath -PathType Leaf)) {
     throw 'tests/Test-ProcessIdentity.ps1 was not found.'

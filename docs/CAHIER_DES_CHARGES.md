@@ -73,7 +73,7 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture ; refuser la fermeture si une donnée d'identité est inaccessible ou incohérente. | Critique | Implémenté en 2.0.3 ; tests automatisés ajoutés |
-| EF-12 | Ne jamais fermer les processus Windows critiques reconnus par la liste de sécurité intégrée. | Critique | Protection obligatoire et non configurable ; liste statique, non exhaustive |
+| EF-12 | Ne jamais fermer les processus critiques reconnus, l'EXE de l'application ou un exécutable situé sous le dossier Windows. | Critique | Protections permanentes et non configurables ; liste de noms statique et non exhaustive |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
@@ -99,7 +99,7 @@ Scénarios typiques :
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
 7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage capturée pendant le scan. Si le chemin ou l'heure de démarrage n'est pas accessible, la fermeture est refusée.
-8. Les noms figurant dans la liste intégrée de protection des processus critiques ne doivent jamais être fermés. Cette barrière ne peut pas être désactivée par une préférence ni par une configuration importée.
+8. Le PID de l'application, son chemin EXE compilé, les noms de processus critiques recensés et tout exécutable situé sous le dossier Windows sont protégés indépendamment des préférences utilisateur. Si le chemin de l'EXE compilé ne peut pas être confirmé, la fermeture automatique est refusée.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 

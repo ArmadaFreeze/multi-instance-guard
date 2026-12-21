@@ -94,7 +94,7 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
-Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
+Assert-Check ($mainContent -match '\$process\.Id\s+-eq\s+\$ExcludedProcessId' -and $mainContent -match '\$powerShell\.AddArgument\(\[int\]\$PID\)') 'PID du processus applicatif transmis et exclu dans le worker'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)

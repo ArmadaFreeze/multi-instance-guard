@@ -102,6 +102,37 @@ $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 
+# Keep the WPF presentation and selection actions covered by static regression checks.
+$xamlText = $xamlMatch.Groups['xml'].Value
+Assert-Check (
+    $xamlText.Contains('MinWidth="820"') -and
+    $xamlText.Contains('MinHeight="600"')
+) 'Fenêtre WPF utilisable sur un affichage plus compact'
+Assert-Check (
+    $xamlText.Contains('x:Key="StrokeStrong"') -and
+    $xamlText.Contains('x:Key="TextPrimary"') -and
+    $xamlText.Contains('x:Key="AccentHover"') -and
+    $xamlText.Contains('x:Key="Selection"')
+) 'Jetons visuels partagés présents dans les ressources WPF'
+Assert-Check (
+    $xamlText.Contains('Trigger Property="IsKeyboardFocused" Value="True"') -and
+    $xamlText.Contains('Trigger Property="IsMouseOver" Value="True"')
+) 'États de focus clavier et de survol définis pour les contrôles'
+Assert-Check (
+    $xamlText.Contains('EnableRowVirtualization" Value="True"') -and
+    $xamlText.Contains('VirtualizationMode" Value="Recycling"')
+) 'Virtualisation activée pour les listes et tableaux'
+Assert-Check (
+    $xamlText.Contains('x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False"') -and
+    $xamlText.Contains('x:Name="RemoveRuleButton"') -and
+    $xamlText.Contains('x:Name="ProtectSelectedProcessButton"')
+) 'Actions contextuelles définies dans l’état initial désactivé'
+Assert-Check (
+    $xamlText.Contains('AutomationProperties.Name="Liste des programmes protégés"') -and
+    $xamlText.Contains('AutomationProperties.Name="Explorateur des processus Windows"') -and
+    $xamlText.Contains('AutomationProperties.Name="Rechercher dans le journal d’activité"')
+) 'Noms accessibles déclarés pour les zones de recherche et tableaux WPF'
+
 # Keep the application label and generated EXE metadata aligned with the
 # single application-version constant so release updates cannot drift silently.
 $appVersionMatches = [regex]::Matches(
@@ -158,6 +189,17 @@ if ($missingControls.Count -gt 0) {
     throw ('Contrôles WPF introuvables : ' + ($missingControls -join ', '))
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
+
+# Selection-dependent action state must stay synchronized with the current
+# row/list selection, and an already-protected process cannot be added twice.
+Assert-Check ($selectionStart -ge 0 -and $selectionEnd -gt $selectionStart) 'Fonction de synchronisation des actions contextuelles trouvée'
+Assert-Check (
+    $selectionFunction.Contains("$script:RulesGrid.Add_SelectionChanged") -and
+    $selectionFunction.Contains("$script:ExcludeList.Add_SelectionChanged") -and
+    $selectionFunction.Contains("$script:ProcessGrid.Add_SelectionChanged") -and
+    $selectionFunction.Contains("OrdinalIgnoreCase") -and
+    $selectionFunction.Contains('$protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)')
+) 'Actions contextuelles synchronisées à la sélection et absence de doublon de règle'
 
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'

@@ -1873,19 +1873,21 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     </Grid>
     <!-- At-a-glance state and safety banner -->
     <Border Grid.Row="1" Background="#13233B" BorderBrush="#2B4A73" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
-      <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <StackPanel>
         <StackPanel>
           <TextBlock Text="ÉTAT DE LA SURVEILLANCE" Foreground="#80ADFF" FontSize="10" FontWeight="Bold"/>
           <TextBlock x:Name="StatusText" Text="Initialisation…" Foreground="#EEF4FD" FontSize="14" FontWeight="SemiBold" Margin="0,5,0,2"/>
           <TextBlock x:Name="LastScanText" Text="Aucune analyse effectuée" Foreground="#9FB3CC" FontSize="11"/>
         </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-          <CheckBox x:Name="PauseCheck" Content="Mettre en pause" Margin="0,0,16,0"/>
-          <CheckBox x:Name="GlobalCheck" Content="Mode global" FontWeight="SemiBold" Margin="0,0,16,0"/>
-          <CheckBox x:Name="EnforceCheck" Content="Fermeture automatique" Foreground="#F6C779" FontWeight="SemiBold" Margin="0"/>
-        </StackPanel>
-      </Grid>
+        <WrapPanel Margin="0,10,0,0">
+          <CheckBox x:Name="PauseCheck" Content="Mettre en pause" Margin="0,0,16,0"
+                    ToolTip="Suspend les analyses périodiques sans supprimer vos règles."/>
+          <CheckBox x:Name="GlobalCheck" Content="Mode global" FontWeight="SemiBold" Margin="0,0,16,0"
+                    ToolTip="Étend la surveillance aux exécutables accessibles, en appliquant les exclusions configurées."/>
+          <CheckBox x:Name="EnforceCheck" Content="Fermeture automatique" Foreground="#F6C779" FontWeight="SemiBold" Margin="0"
+                    ToolTip="Autorise la fermeture forcée des instances supplémentaires après les vérifications de sécurité."/>
+        </WrapPanel>
+      </StackPanel>
     </Border>
     <TabControl x:Name="MainTabs" Grid.Row="2" Background="Transparent" BorderBrush="#283A55" BorderThickness="1">
       <!-- DASHBOARD -->
@@ -1955,33 +1957,35 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Programmes protégés" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Une règle par chemin exact de fichier EXE." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" />
-                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2">
+                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin"
+                         AutomationProperties.Name="Rechercher dans les programmes protégés"/>
+                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des programmes protégés">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
-                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
-                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A"/>
+                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état."/>
+                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une règle à supprimer."/>
                 </WrapPanel>
               </Grid>
             </Border>
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
-                <ListBox x:Name="ExcludeList" Grid.Row="1"/>
-                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
+                <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Exclusions du mode global"/>
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
           </Grid>
           <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <DockPanel><StackPanel><TextBlock Text="Explorateur de processus" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ajoutez directement un exécutable actuellement lancé à vos règles." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><Button x:Name="RefreshProcessesButton" DockPanel.Dock="Right" Content="Actualiser" Margin="10,0,0,0"/></DockPanel>
-              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin"/>
-              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
+              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin"
+                       AutomationProperties.Name="Rechercher un processus par nom, PID ou chemin"/>
+              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Explorateur des processus Windows">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
-              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
+              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus non encore protégé."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus pour ouvrir son emplacement."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus pour copier son chemin."/></WrapPanel>
             </Grid>
           </Border>
         </Grid>
@@ -1989,8 +1993,9 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <!-- ACTIVITY -->
       <TabItem Header="Journal dʼactivité">
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal"/></DockPanel>
-          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5"/>
+          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="36" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal"
+                   AutomationProperties.Name="Rechercher dans le journal d’activité"/></DockPanel>
+          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5" AutomationProperties.Name="Historique des événements"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
       </TabItem>
@@ -2069,6 +2074,46 @@ $script:StatRules = Get-Control 'StatRules'
 $script:StatProcesses = Get-Control 'StatProcesses'
 $script:StatDuplicates = Get-Control 'StatDuplicates'
 $script:StatScans = Get-Control 'StatScans'
+
+# Selection-dependent actions become available only when their target exists.
+# A process already covered by a rule cannot be added twice.
+function Sync-SelectionActions {
+    $hasRuleSelection = ($null -ne $script:RulesGrid.SelectedItem)
+    $hasExclusionSelection = ($null -ne $script:ExcludeList.SelectedItem)
+    $selectedProcess = $script:ProcessGrid.SelectedItem
+    $hasProcessSelection = ($null -ne $selectedProcess)
+
+    (Get-Control 'ToggleRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveExcludeButton').IsEnabled = $hasExclusionSelection
+    (Get-Control 'OpenSelectedProcessButton').IsEnabled = $hasProcessSelection
+    (Get-Control 'CopySelectedProcessButton').IsEnabled = $hasProcessSelection
+
+    $alreadyProtected = $false
+    if ($hasProcessSelection) {
+        $selectedPath = [string]$selectedProcess.Path
+        foreach ($rule in $script:Rules) {
+            if ([string]::Equals([string]$rule.Path,$selectedPath,[StringComparison]::OrdinalIgnoreCase)) {
+                $alreadyProtected = $true
+                break
+            }
+        }
+    }
+
+    $protectButton = Get-Control 'ProtectSelectedProcessButton'
+    $protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)
+    if ($alreadyProtected) {
+        $protectButton.ToolTip = 'Ce programme est déjà protégé.'
+    } else {
+        $protectButton.ToolTip = 'Sélectionnez un processus non encore protégé.'
+    }
+}
+
+$script:RulesGrid.Add_SelectionChanged({ Sync-SelectionActions })
+$script:ExcludeList.Add_SelectionChanged({ Sync-SelectionActions })
+$script:ProcessGrid.Add_SelectionChanged({ Sync-SelectionActions })
+Sync-SelectionActions
+
 foreach ($entry in $script:LogEntries) {
     [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
 }

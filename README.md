@@ -144,7 +144,7 @@ L'installateur obtient le répertoire système via `[System.Environment]::System
 Le paquet contient `Build-EXE.ps1`. Sur Windows, ouvrez PowerShell dans le dossier du projet et exécutez :
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-EXE.ps1
+.\Build-EXE.ps1
 ```
 
 Le script installe le module `ps2exe` depuis PowerShell Gallery si nécessaire, puis génère :

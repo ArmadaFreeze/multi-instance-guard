@@ -38,6 +38,7 @@ FONCTIONS
 - Règles individuelles basées sur le chemin complet de l'exécutable.
 - Mode global facultatif avec exclusions Windows, WindowsApps, exclusions intégrées et
   exclusions personnalisées par chemin.
+  Ces exclusions ne neutralisent pas les règles individuelles explicitement activées.
 - Explorateur des processus visibles : nom, PID, nombre d'instances, chemin, ajout direct
   aux règles, ouverture de l'emplacement et copie du chemin.
 - Mode aperçu : les doublons sont journalisés, mais aucun processus n'est fermé.
@@ -49,6 +50,7 @@ FONCTIONS
 - Le PID et l'image EXE de MultiInstance Guard sont protégés.
 - Toute donnée d'identité du processus absente, modifiée ou inaccessible bloque la fermeture automatique.
 - Notifications, sons, réduction dans la zone de notification et menu contextuel. Les actions du menu sont remises au dispatcher WPF pour éviter de bloquer le callback natif de l’icône.
+- Clic gauche simple et double-clic configurables indépendamment pour restaurer la fenêtre depuis l'icône ; le clic droit conserve le menu contextuel.
 - Lancement avec Windows via le Planificateur de tâches (privilèges élevés).
 - Journal d'activité exportable en TXT ou CSV.
 - Sauvegarde/restauration de la configuration JSON.
@@ -65,6 +67,7 @@ SÉCURITÉ / LIMITES
 - En mode EXE compilé, si le chemin de l'application ne peut pas être déterminé, aucune fermeture automatique n'est autorisée.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
 - L’inventaire des processus et la lecture de leurs métadonnées sont exécutés dans un runspace PowerShell séparé. Le regroupement, l’évaluation des règles et les mises à jour WPF restent sur le Dispatcher. Les scans sont sérialisés ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant le scan, même si la surveillance a repris avant sa finalisation. Les analyses manuelles restent explicites.
+- Une fermeture effective via la croix WPF invalide les callbacks de notification déjà en file ; la fermeture annulée pour réduire dans la zone de notification laisse l'application active.
 - L'application ne désactive pas de services Windows, ne modifie pas les exécutables surveillés
   et ne collecte aucune donnée réseau.
 - Les paramètres et journaux sont stockés dans : %APPDATA%\MultiInstanceGuard
@@ -92,13 +95,20 @@ AJOUT 2.0.4 — ZONE DE NOTIFICATION ET ARRÊT
 - Huit contrôles non destructifs vérifient l'admission des scans, les callbacks
   différés et le gestionnaire WPF Closing. Ils n'ouvrent pas de fenêtre WPF.
 
+AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
+------------------------------------------------------
+- Le clic gauche simple et le double-clic disposent de réglages indépendants pour restaurer la fenêtre.
+- Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
+- La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
+- Les suites automatisées comportent 67 cas non destructifs : 12 exclusions globales, 39 cas d'identité/fermeture, 8 contrôles de cycle de sortie et 8 transitions simulées de tâche planifiée. Leur exécution doit être confirmée sur Windows PowerShell 5.1.
+
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 ---------------------------------------
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.
 - Trente-neuf cas de test non destructifs couvrent 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations d'identité du keeper et 7 sélections du keeper ; leur exécution Windows doit être confirmée sur le commit de la PR.
 - L’inventaire de processus est réalisé en arrière-plan ; les handles `Process` sont libérés dans le worker, sans transférer d’objets `Process` vers l’interface.
-- La fermeture de l’application demande l’arrêt asynchrone du worker ; les résultats obsolètes ne sont pas appliqués après une mise en pause.
+- La fermeture de l'application demande l'arrêt asynchrone du worker ; les résultats obsolètes ne sont pas appliqués après une mise en pause.
 
 CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
 -------------------------------------------------

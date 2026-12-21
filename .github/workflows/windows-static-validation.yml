@@ -1,0 +1,25 @@
+name: Windows static validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: PowerShell 5.1 and WPF markup
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate PowerShell syntax and embedded XAML
+        shell: powershell
+        run: .\tests\Validate-Project.ps1

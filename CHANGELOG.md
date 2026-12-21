@@ -10,7 +10,7 @@
 - Le keeper est épinglé par un handle natif PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; WaitForSingleObject vérifie ce même processus avant chaque fermeture, neutralisant le risque de réutilisation de PID.
 - La racine Windows protégée est dérivée du parent de `[System.Environment]::SystemDirectory`, après validation du chemin fourni par l'API système ; elle ne dépend plus de `WINDIR` hérité.
 - La création et la suppression de la tâche de démarrage résolvent `schtasks.exe` depuis `[System.Environment]::SystemDirectory`, sans dépendre de `SystemRoot` hérité ni de `PATH`, y compris lors de l'appel UAC du désinstalleur. L'installateur résout aussi le `powershell.exe` de ses raccourcis depuis ce répertoire système.
-- Les trois points d'entrée `.bat` sont explicitement réservés à une session non élevée : ils initialisent PowerShell par recherche de commande ; les commentaires des lanceurs, les deux README et le guide d'installation interdisent **Exécuter en tant qu'administrateur**. `tests/Validate-Project.ps1` verrouille cet avertissement.
+- Retrait des trois points d'entrée BAT : leur appel de `powershell.exe` par recherche de commande permettait un détournement depuis le dossier courant ou `PATH`. Le lancement portable et les scripts d'installation/désinstallation s'effectuent désormais depuis Windows PowerShell 5.1 ouvert depuis le menu Démarrer ; les raccourcis installés utilisent le chemin système absolu. L'installateur retire également les anciens wrappers des installations existantes.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité

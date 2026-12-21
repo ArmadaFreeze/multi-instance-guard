@@ -4,7 +4,7 @@
 
 Le workflow **Windows static validation** (fichier `.github/workflows/windows-static-validation.yml`) s'exécute à chaque push sur `main`, `feature/**`, `fix/**` ou `ci/**`, à chaque Pull Request visant `main` et sur déclenchement manuel.
 
-Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Validate-Project.ps1 effectue des contrôles statiques sans lancer l'application :
+Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute deux scripts sans lancer l'application : `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan) puis `tests/Test-ProcessIdentity.ps1` (28 cas non destructifs de comparaison d'identité et de politique de fermeture).
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;
 - extraction et validation XML du XAML embarqué ;
@@ -15,6 +15,8 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
+
+Le second script extrait uniquement les fonctions de décision pures depuis l'AST PowerShell. Il n'ouvre aucune fenêtre et n'appelle jamais `Kill()` sur un processus réel.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 

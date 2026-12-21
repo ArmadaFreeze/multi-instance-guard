@@ -49,18 +49,29 @@ namespace MultiInstanceGuard
     {
         private static readonly System.Threading.ManualResetEvent Completed =
             new System.Threading.ManualResetEvent(false);
+        private static string CompletedPipelineState = System.String.Empty;
 
         public static readonly System.AsyncCallback Handler = CompleteStop;
-
-        private static void CompleteStop(System.IAsyncResult stopResult)
-        {
-            try { ScanStopCallback.Handler(stopResult); }
-            finally { Completed.Set(); }
-        }
+        public static string PipelineState { get { return CompletedPipelineState; } }
 
         public static void Reset()
         {
+            CompletedPipelineState = System.String.Empty;
             Completed.Reset();
+        }
+
+        private static void CompleteStop(System.IAsyncResult stopResult)
+        {
+            try
+            {
+                System.Management.Automation.PowerShell stoppedPowerShell =
+                    stopResult == null ? null : stopResult.AsyncState as System.Management.Automation.PowerShell;
+                CompletedPipelineState = stoppedPowerShell == null
+                    ? System.String.Empty
+                    : stoppedPowerShell.InvocationStateInfo.State.ToString();
+                ScanStopCallback.Handler(stopResult);
+            }
+            finally { Completed.Set(); }
         }
 
         public static bool Wait(int millisecondsTimeout)
@@ -251,12 +262,12 @@ try {
             [MultiInstanceGuard.ScanStopCallbackTestProbe]::Handler,
             $stopTestPowerShell
         )
-        # The probe signals only after ScanStopCallback.Handler returns, so the
-        # production EndStop/Dispose/Close/Dispose sequence is fully complete.
+        # The probe captures the pipeline state before production Dispose(),
+        # then signals only after EndStop/Dispose/Close/Dispose fully returns.
         $callbackCompleted = [MultiInstanceGuard.ScanStopCallbackTestProbe]::Wait(15000)
         $callbackClosedRunspace = ($stopTestRunspace.StateInfo.State.ToString() -eq 'Closed')
         $callbackStoppedPipeline = (
-            $stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Stopped'
+            [MultiInstanceGuard.ScanStopCallbackTestProbe]::PipelineState -eq 'Stopped'
         )
     }
     Assert-NativeProcessHandleCase (

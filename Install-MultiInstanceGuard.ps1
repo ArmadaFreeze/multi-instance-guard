@@ -38,16 +38,54 @@ foreach ($file in $requiredFiles) {
 if (-not (Test-Path -LiteralPath $sourceScript -PathType Leaf)) {
     throw 'MultiInstanceGuard.ps1 is missing from this package.'
 }
+function Copy-DirectoryContents {
+    param(
+        [Parameter(Mandatory=$true)][string]$SourcePath,
+        [Parameter(Mandatory=$true)][string]$DestinationPath
+    )
+    if (-not (Test-Path -LiteralPath $SourcePath -PathType Container)) {
+        throw ("Backup source directory is missing: {0}" -f $SourcePath)
+    }
+    if (-not (Test-Path -LiteralPath $DestinationPath -PathType Container)) {
+        New-Item -ItemType Directory -Path $DestinationPath -Force -ErrorAction Stop | Out-Null
+    }
+    foreach ($item in @(Get-ChildItem -LiteralPath $SourcePath -Force -ErrorAction Stop)) {
+        Copy-Item -LiteralPath $item.FullName -Destination $DestinationPath -Recurse -Force -ErrorAction Stop | Out-Null
+    }
+}
+
+$hadExistingInstallDir = Test-Path -LiteralPath $installDir -PathType Container
+$hadExistingStartMenu = Test-Path -LiteralPath $startMenu -PathType Container
 $createdInstallDir = $false
 $createdStartMenu = $false
+$installBackupComplete = $false
+$startMenuBackupComplete = $false
+$transactionStarted = $false
+$backupRoot = Join-Path ([IO.Path]::GetTempPath()) ('MultiInstanceGuard-Install-' + [Guid]::NewGuid().ToString('N'))
+$installBackup = Join-Path $backupRoot 'Install'
+$startMenuBackup = Join-Path $backupRoot 'StartMenu'
 $wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
 try {
-    if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
-        New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    # Back up both existing destinations before changing either one. A failed
+    # backup therefore leaves the current installation and shortcuts untouched.
+    New-Item -ItemType Directory -Path $backupRoot -Force -ErrorAction Stop | Out-Null
+    if ($hadExistingInstallDir) {
+        Copy-DirectoryContents -SourcePath $installDir -DestinationPath $installBackup
+        $installBackupComplete = $true
+    }
+    if ($hadExistingStartMenu) {
+        Copy-DirectoryContents -SourcePath $startMenu -DestinationPath $startMenuBackup
+        $startMenuBackupComplete = $true
+    }
+    # From this point, any deployment failure is rolled back to the backups.
+    $transactionStarted = $true
+
+    if (-not $hadExistingInstallDir) {
+        New-Item -ItemType Directory -Path $installDir -Force -ErrorAction Stop | Out-Null
         $createdInstallDir = $true
     }
-    if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
-        New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
+    if (-not $hadExistingStartMenu) {
+        New-Item -ItemType Directory -Path $startMenu -Force -ErrorAction Stop | Out-Null
         $createdStartMenu = $true
     }
 
@@ -63,7 +101,7 @@ try {
     foreach ($file in $packageFiles) {
         $source = Join-Path $PSScriptRoot $file
         if (Test-Path -LiteralPath $source -PathType Leaf) {
-            Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
+            Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force -ErrorAction Stop | Out-Null
         }
     }
 
@@ -87,25 +125,77 @@ try {
         $uninstallShortcut.IconLocation = $iconFile
     }
     $uninstallShortcut.Save()
+
+    # A backup cleanup failure is non-fatal: the successfully deployed app
+    # remains usable, and the warning exposes the temporary backup location.
+    try {
+        Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop
+        $backupRoot = $null
+    } catch {
+        Write-Warning ("Installation réussie, mais la sauvegarde temporaire n'a pas pu être supprimée : {0}" -f $backupRoot)
+    }
 }
 catch {
-    # Roll back only directories created by this invocation. Existing
-    # installations and pre-existing Start Menu content are never removed.
-    if ($createdStartMenu) {
-        try {
-            if (Test-Path -LiteralPath $startMenu -PathType Container) {
-                Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop
+    $installFailure = $_
+    $rollbackErrors = New-Object 'System.Collections.Generic.List[string]'
+    if ($transactionStarted) {
+        if ($hadExistingStartMenu) {
+            try {
+                if (Test-Path -LiteralPath $startMenu -PathType Container) {
+                    Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop
+                }
+                if (-not $startMenuBackupComplete) {
+                    throw 'The original Start Menu backup is incomplete.'
+                }
+                Copy-DirectoryContents -SourcePath $startMenuBackup -DestinationPath $startMenu
+            } catch {
+                $rollbackErrors.Add(("Start Menu restoration failed: {0}" -f $_.Exception.Message))
             }
-        } catch { }
-    }
-    if ($createdInstallDir) {
-        try {
-            if (Test-Path -LiteralPath $installDir -PathType Container) {
-                Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop
+        } elseif ($createdStartMenu) {
+            try {
+                if (Test-Path -LiteralPath $startMenu -PathType Container) {
+                    Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop
+                }
+            } catch {
+                $rollbackErrors.Add(("New Start Menu cleanup failed: {0}" -f $_.Exception.Message))
             }
-        } catch { }
+        }
+
+        if ($hadExistingInstallDir) {
+            try {
+                if (Test-Path -LiteralPath $installDir -PathType Container) {
+                    Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop
+                }
+                if (-not $installBackupComplete) {
+                    throw 'The original installation backup is incomplete.'
+                }
+                Copy-DirectoryContents -SourcePath $installBackup -DestinationPath $installDir
+            } catch {
+                $rollbackErrors.Add(("Application restoration failed: {0}" -f $_.Exception.Message))
+            }
+        } elseif ($createdInstallDir) {
+            try {
+                if (Test-Path -LiteralPath $installDir -PathType Container) {
+                    Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop
+                }
+            } catch {
+                $rollbackErrors.Add(("New application directory cleanup failed: {0}" -f $_.Exception.Message))
+            }
+        }
     }
-    throw
+
+    if ($rollbackErrors.Count -gt 0) {
+        throw ("Installation failed: {0}. Rollback was incomplete: {1}. The backup was retained at: {2}" -f $installFailure.Exception.Message,($rollbackErrors -join '; '),$backupRoot)
+    }
+
+    if ($null -ne $backupRoot -and (Test-Path -LiteralPath $backupRoot -PathType Container)) {
+        try {
+            Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction Stop
+        } catch {
+            Write-Warning ("Temporary installer backup could not be removed: {0}" -f $backupRoot)
+        }
+    }
+    throw $installFailure
 }
 finally {
     if ($null -ne $wsh) {

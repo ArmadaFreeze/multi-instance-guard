@@ -91,7 +91,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.3'
+$script:AppVersion = '2.0.4'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -1337,7 +1337,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0.3" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -1475,6 +1475,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
                 <CheckBox x:Name="StartupCheck" Content="Démarrer avec Windows"/>
                 <CheckBox x:Name="TrayCheck" Content="Réduire dans la zone de notification"/>
                 <CheckBox x:Name="RestoreOnTrayClickCheck" Content="Restaurer au clic gauche sur lʼicône"/>
+                <CheckBox x:Name="RestoreOnTrayDoubleClickCheck" Content="Restaurer au double-clic sur lʼicône"/>
                 <CheckBox x:Name="NotificationsCheck" Content="Activer les notifications"/>
                 <CheckBox x:Name="SoundCheck" Content="Activer les sons"/>
                 <CheckBox x:Name="NotifyDetectionCheck" Content="Notifier à la détection dʼun doublon"/>
@@ -1555,6 +1556,7 @@ $script:ScanPollTimer.Add_Tick({
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
 (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
 (Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
+(Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked = $script:Options.RestoreOnTrayDoubleClick
 (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
 (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
 (Get-Control 'NotifyDetectionCheck').IsChecked = $script:Options.NotifyOnDetection
@@ -1854,6 +1856,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:Timer.Interval = [TimeSpan]::FromSeconds($ival)
     $script:MinimizeToTray = [bool](Get-Control 'TrayCheck').IsChecked
     $script:Options.RestoreOnTrayClick = [bool](Get-Control 'RestoreOnTrayClickCheck').IsChecked
+    $script:Options.RestoreOnTrayDoubleClick = [bool](Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked
     $script:NotificationsEnabled = [bool](Get-Control 'NotificationsCheck').IsChecked
     $script:SoundEnabled = [bool](Get-Control 'SoundCheck').IsChecked
     $script:Options.NotifyOnDetection = [bool](Get-Control 'NotifyDetectionCheck').IsChecked
@@ -1952,6 +1955,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
 (Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
+(Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked = $script:Options.RestoreOnTrayDoubleClick
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
         (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
         (Get-Control 'AutoScrollCheck').IsChecked = $script:AutoScrollLog

@@ -7,7 +7,7 @@
 - Toute erreur d'ouverture du handle ou de lecture du drapeau critique bloque la fermeture automatique.
 - La cible est ouverte avec les seuls droits PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et criticité sont vérifiés sur ce même handle, utilisé ensuite par TerminateProcess.
 - L'heure FILETIME native est convertie en heure locale pour correspondre à Process.StartTime, quel que soit le fuseau horaire Windows.
-- La création et la suppression de la tâche de démarrage utilisent `SystemRoot\\System32\\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
+- La création et la suppression de la tâche de démarrage utilisent `SystemRoot\System32\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité

@@ -65,6 +65,7 @@ SÉCURITÉ / LIMITES
   utilitaires et hôtes courants. Elle ne constitue pas une garantie exhaustive.
 - La protection des processus critiques, du dossier Windows, de l'EXE MultiInstance Guard et des hôtes PowerShell du mode script est permanente et ne peut pas être désactivée. Cette liste statique reste une barrière supplémentaire, pas une garantie absolue.
 - La cible est ouverte avec les droits natifs minimaux PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et IsProcessCritical sont vérifiés sur ce handle, qui est aussi utilisé pour TerminateProcess.
+- Le keeper est épinglé avec PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; WaitForSingleObject vérifie le même processus avant chaque fermeture, sans résoudre à nouveau son PID.
 - L'heure de création native est convertie en heure locale pour correspondre à System.Diagnostics.Process.StartTime.
 - En mode EXE compilé, si le chemin de l'application ne peut pas être déterminé, aucune fermeture automatique n'est autorisée.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
@@ -104,6 +105,7 @@ AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
 - Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
 - La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 - Les cinq suites automatisées comportent 76 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 8 transitions simulées de tâche planifiée et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.
+- La suite native Windows ajoute 14 contrôles d'intégration pour les handles de cible et de keeper ; aucun n'appelle TerminateProcess.
 
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 ---------------------------------------

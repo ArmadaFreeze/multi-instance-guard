@@ -103,4 +103,26 @@ foreach ($case in $cases) {
 if ($script:TrayGestureTestCount -ne 8) {
     throw ("Expected 8 tray gesture tests, got {0}." -f $script:TrayGestureTestCount)
 }
+
+# The pending debounce timer must not survive any real application exit path.
+$applicationContent = [System.IO.File]::ReadAllText($applicationPath)
+$exitGuardStart = $applicationContent.IndexOf('function Exit-Guard {',[StringComparison]::Ordinal)
+$exportStart = $applicationContent.IndexOf('function Export-ActivityLog {',$exitGuardStart,[StringComparison]::Ordinal)
+$closingStart = $applicationContent.IndexOf('$script:Window.Add_Closing({',[StringComparison]::Ordinal)
+$closedStart = $applicationContent.IndexOf('$script:Window.Add_Closed({',$closingStart,[StringComparison]::Ordinal)
+$initialStateStart = $applicationContent.IndexOf('# Initial state, first scan, and lifetime.',$closedStart,[StringComparison]::Ordinal)
+if ($exitGuardStart -lt 0 -or $exportStart -le $exitGuardStart -or
+    $closingStart -lt 0 -or $closedStart -le $closingStart -or $initialStateStart -le $closedStart) {
+    throw 'FAIL: The application exit and window lifecycle handlers could not be located.'
+}
+$exitGuardBody = $applicationContent.Substring($exitGuardStart,$exportStart - $exitGuardStart)
+$closingBody = $applicationContent.Substring($closingStart,$closedStart - $closingStart)
+$closedBody = $applicationContent.Substring($closedStart,$initialStateStart - $closedStart)
+if (-not $exitGuardBody.Contains('$script:TraySingleClickTimer.Stop()') -or
+    -not $closingBody.Contains('$script:TraySingleClickTimer.Stop()') -or
+    -not $closedBody.Contains('$script:TraySingleClickTimer.Stop()')) {
+    throw 'FAIL: The pending single-click timer must stop in Exit-Guard, accepted Closing and Closed.'
+}
+Write-Host 'PASS: The pending tray gesture timer is stopped on every real exit path.'
+
 Write-Host 'All 8 tray gesture tests passed.' -ForegroundColor Green

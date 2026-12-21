@@ -186,10 +186,6 @@ MultiInstanceGuard/
 └── SHA256SUMS.txt
 ```
 
-## Licence
-
-Le dépôt fournit un fichier `LICENSE` sous licence MIT. Vérifiez que vous détenez bien les droits nécessaires sur le code et les ressources avant toute redistribution, et conservez l'avis de copyright et le texte de licence dans les copies du logiciel.
-
 ## Contributions et signalement de bugs
 
 Les rapports de bugs devraient inclure : version de Windows, version de PowerShell (`$PSVersionTable.PSVersion`), étapes pour reproduire le problème, comportement attendu, comportement observé et extraits pertinents du journal (en retirant les chemins ou informations personnelles si nécessaire).

@@ -1,0 +1,26 @@
+name: Windows static validation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: PowerShell 5.1 - static checks
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate PowerShell, embedded XAML and safety invariants
+        shell: powershell
+        run: .\tests\Validate-Project.ps1

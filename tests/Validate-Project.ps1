@@ -894,6 +894,9 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains("'\`$scanStopCallbackSource\s*=") -and
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackCompilationSource') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Handler') -and
+    $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Reset()') -and
+    $nativeProcessHandleTestContent.Contains('public static void Reset()') -and
+    $nativeProcessHandleTestContent.Contains('Completed.Reset();') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Wait(15000)') -and
     $nativeProcessHandleTestContent.Contains('finally { Completed.Set(); }') -and
     $nativeProcessHandleTestContent.Contains('$callbackCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace') -and

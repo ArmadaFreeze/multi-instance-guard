@@ -1136,6 +1136,9 @@ Assert-Check (
     $installerTransactionTestContent.Contains('function Invoke-InstallerTransactionMutexProbe') -and
     $installerTransactionTestContent.Contains('BeginInvoke()') -and
     $transactionAssertionCount -eq 24 -and
+    $installerTransactionTestContent.Contains('Unmanaged files and legacy BAT wrappers are restored after rollback') -and
+    $installerTransactionTestContent.Contains('An upgrade starts with all three legacy BAT wrappers and completes successfully') -and
+    $installerTransactionTestContent.Contains('A successful upgrade preserves user data and removes all legacy BAT wrappers') -and
     $installerTransactionTestContent.Contains('A spoofed inherited SystemRoot cannot redirect the uninstaller shortcut away from the OS SystemDirectory') -and
     $installerTransactionTestContent.Contains('WriteAllText($this.Path, [string]$this.TargetPath') -and
     $installerTransactionTestContent.Contains('Do not place a PowerShell executable inside it')

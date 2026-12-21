@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$RepositoryRoot
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
+    $RepositoryRoot = Split-Path -Parent $PSScriptRoot
+}
 $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path
 
 Write-Host 'Validating PowerShell syntax with the Windows PowerShell parser...' -ForegroundColor Cyan

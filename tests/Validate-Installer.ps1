@@ -26,6 +26,33 @@ Assert-Contract ($installer.Contains('Désinstaller MultiInstance Guard.lnk')) '
 Assert-Contract ($installer.Contains('$uninstallShortcut.TargetPath = $powerShellExe')) 'The uninstaller shortcut launches Windows PowerShell'
 Assert-Contract ($installer.Contains('Uninstall-MultiInstanceGuard.ps1') -and $installer.Contains('$uninstallShortcut.WorkingDirectory = $installDir')) 'The Start Menu uninstaller targets the installed script and directory'
 Assert-Contract ($installerBatch.Contains('Install-MultiInstanceGuard.ps1')) 'The installer batch file invokes the PowerShell installer'
+
+$systemRootValidation = $installer.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
+$appDataValidation = $installer.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
+$localAppDataValidation = $installer.IndexOf('The current user LOCALAPPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
+$powerShellValidation = $installer.IndexOf('Windows PowerShell 5.1 could not be found.',[System.StringComparison]::Ordinal)
+$wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAction Stop',[System.StringComparison]::Ordinal)
+$installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
+$firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
+$startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
+    $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
+    $installer.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
+    $installer.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $installer.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
+    $installer.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
+    $installer.Contains('$startMenu = Join-Path $appDataRoot') -and
+    $installer.Contains('$installDir = Join-Path $localAppDataRoot') -and
+    $systemRootValidation -ge 0 -and
+    $appDataValidation -gt $systemRootValidation -and
+    $localAppDataValidation -gt $appDataValidation -and
+    $powerShellValidation -gt $localAppDataValidation -and
+    $wshCreation -gt $powerShellValidation -and
+    $installFolderCreation -gt $wshCreation -and
+    $firstPackageCopy -gt $installFolderCreation -and
+    $startMenuCreation -gt $firstPackageCopy
+) 'Windows PowerShell, SystemRoot, APPDATA and LOCALAPPDATA are validated before installer side effects'
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'

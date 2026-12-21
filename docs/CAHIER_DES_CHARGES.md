@@ -72,7 +72,7 @@ Scénarios typiques :
 | EF-08 | Choisir l'instance conservée, par défaut la plus ancienne lorsque l'option correspondante est active. | Haute | Implémenté |
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
-| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
+| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté ; l'heure capturée est comparée à une nouvelle lecture et toute indisponibilité annule la fermeture ; l'EXE de l'application est protégé |
 | EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
@@ -98,7 +98,7 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage lorsqu'elle est disponible.
+7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à l'heure de démarrage capturée pendant le scan ; si cette heure est indisponible ou différente, la fermeture est annulée. Le PID courant et le chemin de l'EXE MultiInstance Guard sont protégés.
 8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
@@ -146,7 +146,8 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Mode aperçu initial.
 - Fermeture automatique opt-in.
 - Confirmation d'activation configurable.
-- Vérification du processus juste avant fermeture.
+- Vérification du processus juste avant fermeture ; toute identité temporelle inaccessible ou différente entraîne un refus de fermeture.
+- Protection du PID courant et du chemin de l'EXE MultiInstance Guard compilé.
 - Exclusions et protection supplémentaire de certains processus critiques.
 - Données conservées localement.
 

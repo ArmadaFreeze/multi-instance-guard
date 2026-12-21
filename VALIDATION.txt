@@ -1,0 +1,36 @@
+﻿VALIDATION — MULTIINSTANCE GUARD 2.0.2
+======================================
+
+Correctif du blocage du menu de zone de notification :
+- La fenêtre principale n’utilise plus ShowDialog() : elle est désormais lancée avec
+  Show(), puis la boucle de messages WPF est gérée par Dispatcher.Run().
+- Les actions du menu natif NotifyIcon sont envoyées vers le Dispatcher WPF avec
+  BeginInvoke via Queue-UiAction ; les callbacks natifs retournent immédiatement.
+- Le NotifyIcon et son ContextMenuStrip sont explicitement détachés et libérés à la
+  fermeture, y compris lorsque l’application quitte depuis le menu de notification.
+- Les actions du menu (ouvrir, analyser, pause, mode global, fermeture automatique,
+  quitter) utilisent toutes la file du dispatcher.
+
+Contrôles statiques effectués dans l’environnement de préparation :
+- XAML WPF embarqué valide en XML : OK.
+- Noms x:Name uniques : OK (66 contrôles).
+- Tous les noms Get-Control existent dans le XAML : OK (64 références distinctes).
+- Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
+  chaînes littérales : OK.
+- Fenêtre principale ShowDialog() supprimée ; les ShowDialog() restants concernent
+  uniquement les boîtes de dialogue WinForms (sélection de fichiers/dossiers) : OK.
+- Show() + Dispatcher.Run() présents : OK.
+- Actions du menu de notification routées via Queue-UiAction : OK.
+- Apostrophes/guillemets typographiques interdits absents du script : OK.
+- Encodage UTF-8 avec BOM pour Windows PowerShell 5.1 : OK.
+- Structure et intégrité de l’archive ZIP : OK.
+
+Limites de validation :
+- PowerShell 5.1, WPF et le shell Windows ne sont pas disponibles ici. Le parseur
+  PowerShell officiel et le comportement de la zone de notification ne peuvent donc
+  pas être exécutés dans cet environnement.
+- Le correctif cible l’interaction entre la fenêtre WPF modale et le menu natif WinForms ;
+  il devra être confirmé sur le PC Windows où le blocage a été observé.
+
+Réglages prudents conservés : mode aperçu par défaut, fermeture automatique inactive par
+défaut et mode global désactivé au premier lancement.

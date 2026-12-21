@@ -1,0 +1,16 @@
+# Résultats de compilation
+dist/
+*.exe
+
+# Fichiers temporaires PowerShell
+*.tmp
+*.bak
+
+# Logs et configuration locale
+*.log
+config.json
+config.backup.json
+
+# Paramètres d’éditeur
+.vscode/
+.idea/

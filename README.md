@@ -1,2 +1,194 @@
-# multi-instance-guard
-Application Windows en PowerShell/WPF pour surveiller les instances multiples de processus, gérer des règles et exclusions, et journaliser les détections.
+# MultiInstance Guard
+
+> Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
+
+**Version documentée :** `2.0.2`  
+**Plateforme :** Windows 10 / Windows 11  
+**Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
+
+## Informations du dépôt GitHub
+
+- **Nom du dépôt recommandé :** `multi-instance-guard`
+- **Description GitHub :** `Application Windows en PowerShell/WPF pour surveiller les instances multiples de processus, gérer des règles et exclusions, et journaliser les détections.`
+- **Topics suggérés :** `windows`, `powershell`, `wpf`, `process-monitor`, `system-utility`, `tray-icon`, `process-management`
+
+## Présentation
+
+MultiInstance Guard surveille les processus Windows afin de repérer plusieurs instances lancées depuis le même fichier exécutable. L'utilisateur peut définir des règles ciblées pour certains fichiers `.exe` ou activer un mode global assorti d'exclusions.
+
+L'application propose une interface WPF en français, un tableau de bord, un explorateur de processus, un journal d'activité et une icône dans la zone de notification. La fermeture automatique des instances supplémentaires est une fonction optionnelle : **le mode aperçu est utilisé par défaut et aucune instance n'est fermée tant que la fermeture automatique n'a pas été activée explicitement.**
+
+## Fonctionnalités
+
+### Surveillance et règles
+
+- Surveillance périodique des processus Windows accessibles.
+- Règles individuelles basées sur le chemin complet d'un exécutable.
+- Mode global facultatif pour détecter les instances multiples d'un même chemin EXE.
+- Comparaison des chemins sans distinction de casse.
+- Conservation de préférence de l'instance la plus ancienne.
+- Pause, reprise et analyse manuelle.
+- Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
+
+### Explorateur de processus
+
+- Affichage du nom, du PID, du nombre d'instances et du chemin de l'exécutable.
+- Recherche par nom, PID ou chemin.
+- Ajout du processus sélectionné aux règles de protection.
+- Ouverture de l'emplacement du fichier et copie du chemin.
+
+### Exclusions et sécurité
+
+- Exclusion du dossier Windows configurable pour le mode global.
+- Exclusion des applications provenant de `WindowsApps` configurable.
+- Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
+- Exclusions personnalisées par chemin d'exécutable.
+- Protection supplémentaire de noms de processus Windows critiques.
+- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
+
+> **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
+
+### Interface et zone de notification
+
+- Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres.
+- Réduction dans la zone de notification.
+- Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
+- Double-clic sur l'icône pour restaurer la fenêtre (selon le réglage).
+- Notifications Windows et sons configurables.
+
+### Journal et configuration
+
+- Journal des détections, fermetures, erreurs et changements de configuration.
+- Filtre de recherche et défilement automatique.
+- Export du journal au format TXT ou CSV.
+- Enregistrement local du journal avec limite d'historique et rotation lorsque le fichier devient volumineux.
+- Configuration persistante au format JSON.
+- Sauvegarde et restauration de la configuration.
+- Sauvegarde précédente conservée lors de l'enregistrement de la configuration.
+
+### Intégration Windows
+
+- Lanceur `.bat` pour démarrer l'application.
+- Installateur créant une installation utilisateur et un raccourci dans le menu Démarrer.
+- Option de démarrage avec Windows via le Planificateur de tâches.
+- Désinstallateur supprimant l'application installée, son raccourci et sa tâche planifiée, tout en conservant volontairement les données utilisateur.
+- Script facultatif de génération d'un EXE avec le module communautaire PS2EXE.
+
+## Prérequis
+
+- Windows 10 ou Windows 11.
+- Windows PowerShell 5.1.
+- Composants WPF / .NET Framework disponibles sur Windows.
+- Droits administrateur : l'application demande une élévation UAC au démarrage pour pouvoir inspecter certains processus et agir sur des processus lancés avec des privilèges élevés.
+
+Le lancement normal de l'application ne requiert pas de connexion Internet. La génération facultative d'un `.exe` peut télécharger PS2EXE depuis PowerShell Gallery si le module n'est pas déjà installé.
+
+## Installation rapide
+
+1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
+2. Double-cliquez sur `Launch-MultiInstanceGuard.bat`.
+3. Acceptez la demande UAC si vous souhaitez lancer l'application.
+4. L'icône MultiInstance Guard apparaît dans la zone de notification Windows.
+
+Pour installer un raccourci dans le menu Démarrer, lancez `Install-MultiInstanceGuard.bat`. L'application est copiée dans :
+
+```text
+%LOCALAPPDATA%\Programs\MultiInstanceGuard
+```
+
+Les paramètres et journaux sont conservés séparément dans :
+
+```text
+%APPDATA%\MultiInstanceGuard
+```
+
+## Utilisation recommandée
+
+1. Lancez l'application et vérifiez que le tableau de bord indique le **mode aperçu**.
+2. Ajoutez un exécutable précis dans l'espace **Protection et processus**, ou utilisez l'explorateur de processus pour l'ajouter directement.
+3. Observez les détections dans le journal sans activer la fermeture automatique.
+4. En mode global, configurez les exclusions avant toute action automatique.
+5. N'activez la fermeture automatique qu'après avoir compris les détections et confirmé que les programmes concernés ne doivent réellement fonctionner qu'en une seule instance.
+
+## Générer un exécutable Windows (.exe)
+
+Le paquet contient `Build-EXE.ps1`. Sur Windows, ouvrez PowerShell dans le dossier du projet et exécutez :
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-EXE.ps1
+```
+
+Le script installe le module `ps2exe` depuis PowerShell Gallery si nécessaire, puis génère :
+
+```text
+dist\MultiInstanceGuard.exe
+```
+
+Cette génération est facultative. Le projet peut être lancé avec le fichier `.bat` sans compiler d'EXE. Le module PS2EXE est un composant communautaire externe ; examinez ses conditions et sa provenance avant utilisation.
+
+## Démarrage avec Windows
+
+L'option correspondante crée une tâche dans le Planificateur de tâches Windows, déclenchée à l'ouverture de session et configurée avec le niveau d'exécution le plus élevé. Elle implique donc une exécution avec privilèges élevés. Désactivez-la depuis les paramètres de l'application avant de supprimer manuellement la tâche, si nécessaire.
+
+## Désinstallation
+
+Lancez `Uninstall-MultiInstanceGuard.bat`. Le désinstallateur supprime :
+
+- le dossier d'installation utilisateur ;
+- le raccourci du menu Démarrer ;
+- la tâche planifiée de démarrage, si elle existe.
+
+Il **conserve** `%APPDATA%\MultiInstanceGuard` afin de préserver les règles, paramètres et journaux. Supprimez ce dossier manuellement uniquement si vous souhaitez également effacer ces données.
+
+## Données et confidentialité
+
+Le fonctionnement normal est local : l'application inspecte les métadonnées des processus nécessaires à la détection et écrit les paramètres et journaux sur le poste. Le code fourni ne met pas en place de télémétrie ni de transmission réseau des données de processus. La génération facultative de l'EXE peut, elle, nécessiter un téléchargement de PS2EXE depuis PowerShell Gallery.
+
+## Limites connues
+
+- L'énumération des processus et une partie du traitement sont synchrones sur le thread de l'interface. Sur un système chargé, avec de nombreux processus ou des accès bloqués, l'interface peut connaître des ralentissements ponctuels.
+- Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
+- Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
+- Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.
+- La génération de l'EXE n'a pas été réalisée dans l'environnement de préparation.
+
+## Validation et tests
+
+La validation statique de la version 2.0.2 a relevé :
+
+- XML WPF valide ;
+- 66 noms de contrôles WPF uniques ;
+- 64 références distinctes `Get-Control` résolues ;
+- délimiteurs PowerShell équilibrés ;
+- actions du menu de notification envoyées au dispatcher WPF ;
+- intégrité de l'archive ZIP vérifiée.
+
+**Non validé dans l'environnement de préparation :** parsing par le moteur officiel Windows PowerShell 5.1, exécution WPF, interactions réelles avec le shell Windows, UAC, arrêt réel d'un processus de test et compilation PS2EXE. Ces essais doivent être réalisés sur une machine Windows de test, en commençant par le mode aperçu.
+
+## Structure du paquet
+
+```text
+MultiInstanceGuard/
+├── MultiInstanceGuard.ps1
+├── Launch-MultiInstanceGuard.bat
+├── Install-MultiInstanceGuard.bat
+├── Install-MultiInstanceGuard.ps1
+├── Uninstall-MultiInstanceGuard.bat
+├── Uninstall-MultiInstanceGuard.ps1
+├── Build-EXE.ps1
+├── MultiInstanceGuard.ico
+├── README.txt
+├── VALIDATION.txt
+└── SHA256SUMS.txt
+```
+
+## Licence
+
+Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+
+## Contributions et signalement de bugs
+
+Les rapports de bugs devraient inclure : version de Windows, version de PowerShell (`$PSVersionTable.PSVersion`), étapes pour reproduire le problème, comportement attendu, comportement observé et extraits pertinents du journal (en retirant les chemins ou informations personnelles si nécessaire).
+
+Pour les problèmes liés à une fermeture automatique, indiquez toujours si le mode global, la règle individuelle et la fermeture automatique étaient activés.

@@ -1,0 +1,259 @@
+# Cahier des charges — MultiInstance Guard
+
+**Version du document :** 1.0  
+**Version de l'application décrite :** 2.0.2  
+**Date :** 21 décembre 2026  
+**Statut :** application implémentée ; validation d'exécution Windows à compléter.
+
+## 1. Présentation du projet
+
+MultiInstance Guard est une application de bureau Windows destinée à détecter les instances multiples d'un même fichier exécutable. Elle permet de surveiller des programmes désignés par l'utilisateur ou, de façon facultative, un ensemble plus large de processus. L'application peut fonctionner en mode aperçu ou, après activation explicite, fermer les instances considérées comme supplémentaires.
+
+Le produit est réalisé en Windows PowerShell 5.1, avec une interface WPF et une icône de notification basée sur Windows Forms.
+
+## 2. Objectifs
+
+- Détecter les lancements multiples d'un même exécutable en s'appuyant sur son chemin complet.
+- Permettre une surveillance ciblée par règles et une surveillance globale facultative.
+- Réduire les risques de fermeture incorrecte grâce au mode aperçu, aux confirmations, aux exclusions et aux vérifications avant fermeture.
+- Fournir une interface centralisée pour consulter les processus, les règles, les détections et les paramètres.
+- Permettre un fonctionnement discret depuis la zone de notification Windows.
+- Conserver localement la configuration et l'historique d'activité.
+
+## 3. Périmètre fonctionnel
+
+### Inclus
+
+- Interface WPF en français organisée autour du tableau de bord, des règles/processus, du journal et des paramètres.
+- Analyse périodique et analyse manuelle des processus accessibles.
+- Règles de surveillance par chemin EXE.
+- Mode global avec exclusions intégrées et personnalisées.
+- Mode aperçu et fermeture automatique facultative.
+- Sélection d'une instance à conserver.
+- Notifications, journalisation, export et sauvegarde/restauration.
+- Réduction dans la zone de notification et menu contextuel.
+- Installation utilisateur, désinstallation et option de démarrage avec Windows.
+- Génération facultative d'un EXE via PS2EXE.
+
+### Hors périmètre actuel
+
+- Surveillance à distance d'autres ordinateurs.
+- Tableau de bord web, service Windows dédié ou agent en arrière-plan séparé.
+- Gestion centralisée multi-utilisateur ou synchronisation cloud.
+- Détection de doublons par arguments de ligne de commande, session utilisateur ou contenu mémoire : la logique actuelle regroupe selon le chemin de l'exécutable.
+- Garantie qu'une application donnée ne doit fonctionner qu'en une seule instance.
+- Signature numérique de l'EXE, système de mise à jour automatique et installateur MSI.
+
+## 4. Utilisateurs et scénarios
+
+**Utilisateur principal :** utilisateur Windows avancé souhaitant éviter des lancements multiples involontaires de certains logiciels.
+
+Scénarios typiques :
+
+1. L'utilisateur ajoute un exécutable précis à la liste de protection.
+2. Il observe les détections en mode aperçu.
+3. Il utilise l'explorateur de processus pour repérer et protéger un programme déjà lancé.
+4. Il active le mode global uniquement après avoir configuré les exclusions nécessaires.
+5. Il consulte ou exporte le journal pour comprendre les événements.
+6. Il réduit l'application dans la zone de notification et accède aux actions depuis son menu contextuel.
+7. Il sauvegarde sa configuration ou la restaure sur la même installation.
+
+## 5. Exigences fonctionnelles
+
+| ID | Exigence | Priorité | État dans la version 2.0.2 |
+|---|---|---:|---|
+| EF-01 | Lancer l'application en STA et demander l'élévation administrateur lorsque nécessaire. | Haute | Implémenté |
+| EF-02 | Afficher un tableau de bord avec règles actives, processus, doublons détectés et nombre d'analyses. | Haute | Implémenté |
+| EF-03 | Analyser périodiquement les processus accessibles. | Haute | Implémenté ; intervalle 2–30 s |
+| EF-04 | Permettre une analyse manuelle et la mise en pause/reprise. | Haute | Implémenté |
+| EF-05 | Gérer des règles individuelles par chemin complet d'exécutable, activables/désactivables/supprimables. | Haute | Implémenté |
+| EF-06 | Proposer un mode global facultatif indépendant des règles individuelles. | Haute | Implémenté |
+| EF-07 | Regrouper les instances par chemin complet, avec comparaison insensible à la casse. | Haute | Implémenté |
+| EF-08 | Choisir l'instance conservée, par défaut la plus ancienne lorsque l'option correspondante est active. | Haute | Implémenté |
+| EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
+| EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
+| EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
+| EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
+| EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
+| EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
+| EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
+| EF-16 | Afficher une icône de notification et un menu contextuel avec actions principales. | Haute | Implémenté ; validation Windows à compléter |
+| EF-17 | Envoyer les actions du menu natif vers le dispatcher WPF sans bloquer le callback de l'icône. | Haute | Implémenté dans le correctif 2.0.2 ; test terrain requis |
+| EF-18 | Afficher des notifications et sons configurables avec limitation des répétitions. | Moyenne | Implémenté |
+| EF-19 | Journaliser les événements et conserver un historique borné. | Haute | Implémenté ; 500 entrées par défaut |
+| EF-20 | Écrire le journal sur disque et limiter sa taille par rotation. | Moyenne | Implémenté ; rotation au-delà de 5 Mo |
+| EF-21 | Filtrer et exporter le journal en TXT ou CSV. | Moyenne | Implémenté |
+| EF-22 | Enregistrer la configuration localement au format JSON. | Haute | Implémenté |
+| EF-23 | Sauvegarder et restaurer la configuration avec confirmation avant remplacement. | Haute | Implémenté |
+| EF-24 | Proposer un démarrage avec Windows via une tâche planifiée. | Moyenne | Implémenté ; droits élevés |
+| EF-25 | Installer l'application dans le profil utilisateur et créer un raccourci du menu Démarrer. | Moyenne | Implémenté |
+| EF-26 | Désinstaller l'application sans supprimer les données utilisateur. | Moyenne | Implémenté |
+| EF-27 | Fournir un script facultatif de génération EXE via PS2EXE. | Basse | Implémenté ; build à valider sur Windows |
+
+## 6. Règles de gestion
+
+1. L'identité logique d'un programme surveillé est son chemin complet d'exécutable, et non son seul nom de processus.
+2. Une règle individuelle est appliquée indépendamment du mode global.
+3. Les exclusions configurées dans la section globale filtrent le mode global ; elles ne remplacent pas la gestion des règles individuelles.
+4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
+5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
+6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
+7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage lorsqu'elle est disponible.
+8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
+9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
+10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
+
+## 7. Paramètres initiaux
+
+| Paramètre | Valeur initiale |
+|---|---|
+| Mode global | Désactivé |
+| Fermeture automatique | Désactivée |
+| Surveillance en pause | Non |
+| Intervalle d'analyse | 3 secondes |
+| Délai anti-notification | 60 secondes |
+| Nombre maximal d'entrées en mémoire | 500 |
+| Réduction dans la zone de notification | Activée |
+| Notifications | Activées |
+| Sons | Activés |
+| Protection des processus critiques | Activée |
+| Exclusion du dossier Windows en mode global | Activée |
+| Exclusion de WindowsApps en mode global | Activée |
+| Exclusions intégrées | Activées |
+| Conservation de l'instance la plus ancienne | Activée |
+| Journal sur disque | Activé |
+
+Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persistées dans le fichier de configuration.
+
+## 8. Exigences non fonctionnelles
+
+### Compatibilité
+
+- Systèmes cibles : Windows 10 et Windows 11.
+- Environnement d'exécution : Windows PowerShell 5.1 en mode STA.
+- Interface : WPF / .NET Framework Windows.
+- Privilèges administrateur nécessaires pour certains accès aux processus et pour agir sur des processus élevés.
+
+### Ergonomie
+
+- Interface en français, organisée en espaces distincts.
+- Recherche dans les règles, processus et journaux.
+- Actions importantes disponibles depuis le menu de notification.
+- Les actions susceptibles d'arrêter un processus doivent rester visibles et compréhensibles.
+
+### Sécurité
+
+- Mode aperçu initial.
+- Fermeture automatique opt-in.
+- Confirmation d'activation configurable.
+- Vérification du processus juste avant fermeture.
+- Exclusions et protection supplémentaire de certains processus critiques.
+- Données conservées localement.
+
+### Performance et robustesse
+
+- Analyse initiale au démarrage si l'option est active, puis selon l'intervalle configuré.
+- Historique mémoire limité.
+- Journal sur disque soumis à rotation.
+- Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
+- Limite actuelle : l'énumération et une partie du traitement sont synchrones sur le thread UI, ce qui peut provoquer des ralentissements ponctuels.
+
+## 9. Données locales et fichiers
+
+| Donnée | Emplacement |
+|---|---|
+| Configuration principale | `%APPDATA%\MultiInstanceGuard\config.json` |
+| Sauvegarde précédente | `%APPDATA%\MultiInstanceGuard\config.backup.json` |
+| Journal d'activité | `%APPDATA%\MultiInstanceGuard\activity.log` |
+| Application installée | `%LOCALAPPDATA%\Programs\MultiInstanceGuard` |
+| Raccourci | Menu Démarrer de l'utilisateur, dossier `MultiInstance Guard` |
+| Démarrage automatique | Tâche planifiée `MultiInstanceGuard` |
+
+## 10. Architecture technique
+
+- **Script principal :** `MultiInstanceGuard.ps1`.
+- **UI :** fenêtre WPF construite depuis du XAML embarqué dans le script.
+- **Zone de notification :** `System.Windows.Forms.NotifyIcon` et menu `ContextMenuStrip`.
+- **Surveillance :** API .NET `System.Diagnostics.Process`.
+- **Persistance :** JSON pour la configuration, fichier texte pour le journal.
+- **Installation :** scripts PowerShell et lanceurs batch.
+- **Compilation facultative :** module communautaire PS2EXE.
+
+Le menu natif de la zone de notification reçoit des callbacks WinForms ; le correctif 2.0.2 route les actions vers le dispatcher WPF à l'aide d'une file d'actions. La fenêtre principale est non modale et la boucle de messages WPF est gérée explicitement.
+
+## 11. Installation, mise à jour et désinstallation
+
+- **Lancement portable :** `Launch-MultiInstanceGuard.bat`.
+- **Installation utilisateur :** `Install-MultiInstanceGuard.bat`.
+- **Désinstallation :** `Uninstall-MultiInstanceGuard.bat`.
+- **Build EXE :** `Build-EXE.ps1` (nécessite l'accès à PowerShell Gallery si PS2EXE n'est pas déjà installé).
+- Une mise à jour manuelle doit fermer l'application avant de remplacer les fichiers.
+- La désinstallation doit préserver le dossier de données utilisateur.
+
+## 12. Plan de tests et critères d'acceptation
+
+Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les essais destructifs, utiliser uniquement un petit exécutable de test sans données importantes, jamais un processus système ou une application critique.
+
+| ID | Essai | Critère d'acceptation | État actuel |
+|---|---|---|---|
+| T-01 | Lancer via le fichier BAT. | L'application démarre en STA et affiche la demande UAC. | À exécuter sur Windows |
+| T-02 | Ouvrir les quatre espaces de l'interface. | Chaque espace et chaque contrôle répond correctement. | Vérification statique partielle |
+| T-03 | Ajouter une règle EXE. | La règle apparaît, peut être activée/désactivée et supprimée. | À exécuter sur Windows |
+| T-04 | Lancer deux copies d'un EXE de test en mode aperçu. | Une détection apparaît ; aucun processus n'est fermé. | À exécuter sur Windows |
+| T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
+| T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
+| T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
+| T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
+| T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |
+| T-10 | Sauvegarder puis restaurer la configuration. | Les règles et paramètres sont restaurés après confirmation. | À exécuter sur Windows |
+| T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
+| T-12 | Fermer depuis le menu de notification. | Le processus applicatif et l'icône sont correctement libérés. | À exécuter sur Windows |
+| T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
+
+### Contrôles statiques déjà réalisés
+
+Le rapport de validation associé à la version 2.0.2 indique : XML WPF valide ; 66 noms `x:Name` uniques ; 64 références distinctes `Get-Control` présentes ; délimiteurs PowerShell équilibrés ; actions du menu de notification routées via `Queue-UiAction` ; absence des apostrophes/guillemets typographiques problématiques ; encodage UTF-8 avec BOM ; archive ZIP intègre.
+
+Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 ni les essais d'exécution sur Windows. Aucun test runtime WPF / shell ni build EXE n'est déclaré comme exécuté dans l'environnement de préparation.
+
+## 13. Risques et mesures de maîtrise
+
+| Risque | Impact potentiel | Mesure prévue ou existante |
+|---|---|---|
+| Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
+| Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
+| PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
+| Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
+| Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
+
+## 14. Évolutions recommandées
+
+Ces pistes ne sont pas annoncées comme déjà implémentées :
+
+1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
+2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
+3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
+4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.
+5. Ajouter des scénarios de tests dédiés pour l'icône de notification et les transitions réduire/restaurer/quitter.
+6. Ajouter une signature de code et un processus de publication versionné pour l'EXE.
+7. Étudier une installation MSIX/MSI et un mécanisme de mise à jour avec consentement.
+
+## 15. Livrables du projet
+
+- `MultiInstanceGuard.ps1` : application principale.
+- `Launch-MultiInstanceGuard.bat` : lancement portable.
+- `Install-MultiInstanceGuard.ps1` et `.bat` : installation utilisateur.
+- `Uninstall-MultiInstanceGuard.ps1` et `.bat` : désinstallation.
+- `Build-EXE.ps1` : génération facultative d'un EXE.
+- `MultiInstanceGuard.ico` : icône de l'application.
+- `README.md` : documentation GitHub et guide utilisateur.
+- `VALIDATION.txt` : relevé des contrôles statiques de la version packagée.
+
+## 16. Décisions restant à prendre avant publication publique
+
+- Choisir une licence et ajouter son fichier officiel au dépôt.
+- Définir les versions exactes de Windows prises en charge après essais.
+- Exécuter et consigner le plan de tests Windows, en particulier le menu de notification et les scénarios de fermeture.
+- Décider si le dépôt accepte les contributions et définir les règles de revue.
+- Ajouter des captures d'écran prises sur la version réellement publiée.

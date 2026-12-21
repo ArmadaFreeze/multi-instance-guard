@@ -140,6 +140,8 @@ Les paramètres utilisateur peuvent être modifiés dans l'interface et sont per
 
 - Interface en français, organisée en espaces distincts.
 - Recherche dans les règles, processus et journaux.
+- Dans l'explorateur de processus, conserver la sélection après actualisation uniquement si le PID et le chemin complet correspondent encore.
+- Afficher un retour de progression pendant l'inventaire asynchrone des processus.
 - Actions importantes disponibles depuis le menu de notification.
 - Les actions susceptibles d'arrêter un processus doivent rester visibles et compréhensibles.
 
@@ -206,7 +208,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-03 | Ajouter une règle EXE. | La règle apparaît, peut être activée/désactivée et supprimée. | À exécuter sur Windows |
 | T-04 | Lancer deux copies d'un EXE de test en mode aperçu. | Une détection apparaît ; aucun processus n'est fermé. | À exécuter sur Windows |
 | T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
-| T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
+| T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents ; la sélection est conservée après actualisation uniquement si PID + chemin correspondent toujours et disparaît si le processus a quitté la liste ou ne correspond plus au filtre. | Contrôle statique ajouté ; comportement réel à exécuter sur Windows |
 | T-07 | Réduire puis utiliser l'icône avec un clic gauche simple, un double-clic gauche et un clic droit. | Le clic simple attend le délai système ; un double-clic reconnu annule l'action simple en attente et applique uniquement sa préférence ; le clic droit affiche le menu sans restaurer. Le timer en attente est arrêté sur les trois chemins de sortie réels. | Décision pure et garde statique d'arrêt couvertes ; validation NotifyIcon réelle à exécuter sur Windows |
 | T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
 | T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé ; demander aussi une analyse manuelle pendant la pause depuis l'interface et le menu de notification. | Le résultat automatique antérieur est invalidé ; un scan manuel reste autorisé sans lever la pause ni réactiver les scans périodiques. | Tests de décision et garde statique ajoutés ; scénario WPF réel à exécuter sur Windows |

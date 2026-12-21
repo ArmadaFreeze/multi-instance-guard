@@ -4,6 +4,24 @@
 
 Dans `main`, le workflow **Windows static validation** (`.github/workflows/windows-static-validation.yml`) se déclenche sur les pushes vers `main`, les Pull Requests visant `main` et le déclenchement manuel. La définition présente dans `feature/async-process-inventory` ajoute les pushes vers `feature/**`, `fix/**` et `ci/**`. Le workflow **Installer contract validation** de cette branche suit désormais les mêmes familles de branches. Pour un événement `pull_request`, GitHub utilise la définition de workflow de la branche de base : ajouter des filtres `push` uniquement dans la branche de la PR ne change donc pas le déclencheur des Pull Requests. La version de base dans `main` déclenche le workflow installateur sur les pushes `main` et `feature/**`. La présence d'un workflow ne vaut pas preuve d'exécution : seul un run associé au SHA contrôlé confirme que les tests ont été lancés.
 
+## Déclencher la validation sur une branche de travail
+
+Pour obtenir un résultat CI sur une branche `feature/*`, `fix/*` ou `ci/*`, poussez un commit sur cette branche : les deux workflows présents dans cette branche déclarent un déclencheur `push` pour ces préfixes. Le commit doit contenir les fichiers de workflow et les tests correspondants.
+
+Pour un lancement manuel :
+
+1. Ouvrez l'onglet **Actions** du dépôt.
+2. Sélectionnez **Windows static validation**.
+3. Choisissez la branche exacte à contrôler dans le sélecteur de branche.
+4. Lancez **Run workflow**.
+5. Ouvrez l'exécution et vérifiez le commit SHA affiché, le job et son résultat final.
+
+Le workflow de validation statique existe également sur `main`, ce qui le rend disponible pour un lancement manuel. Le fichier du workflow dans la branche de travail ajoute ses déclencheurs `push` et doit être conservé cohérent avec les tests qu'il appelle.
+
+Pour une Pull Request vers `main`, GitHub utilise la définition de workflow de la branche de base pour décider du déclenchement. Les modifications de déclencheurs présentes uniquement dans la branche source n'activent pas à elles seules un nouveau déclencheur `pull_request`. C'est pourquoi la suite `Validate-Project.ps1` doit appeler directement les tests ajoutés dans la branche, afin qu'ils soient exécutés par le workflow de base qui valide la PR.
+
+Ne notez pas une validation comme réussie sur la seule présence du workflow : consignez le SHA réellement testé et le statut du run. Si aucun run n'est créé, classez le contrôle comme **non exécuté** et vérifiez les permissions GitHub Actions et les paramètres du dépôt.
+
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécute `tests/Validate-Project.ps1` (validation statique, invariants et décisions synthétiques de scan). À la fin, ce validateur appelle `tests/Test-GlobalExclusions.ps1` : 12 cas non destructifs couvrent les exclusions Windows, WindowsApps, intégrées et personnalisées, la comparaison insensible à la casse et les préférences d'activation ; une assertion AST vérifie que ce filtre ne court-circuite pas les règles individuelles. Il appelle ensuite `tests/Test-ProcessIdentity.ps1` dans le même job (39 cas non destructifs : 9 de comparaison d'identité, 19 de politique de fermeture, 4 de validation d'identité du keeper et 7 de sélection du keeper), puis `tests/Test-StartupTask.ps1` (8 cas de transitions d'état du démarrage avec commandes et réponses du Planificateur simulées). Il appelle également `tests/Validate-Installer.ps1`, qui vérifie statiquement les contrats d'installation/désinstallation et les empreintes des scripts concernés, puis `tests/Test-InstallerTransaction.ps1`, qui exécute quatre scénarios de déploiement sur des répertoires temporaires.
 
 - parsing de tous les fichiers PowerShell avec le parseur officiel ;

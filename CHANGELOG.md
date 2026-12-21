@@ -12,6 +12,7 @@
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité
+- Le smoke test Windows compile `NativeProcessSafety` et `ScanStopCallback` depuis le code de production et vérifie 15 assertions d'intégration, dont le type CLR `AsyncCallback` et la persistance du signalement du handle keeper après la sortie naturelle d'un processus enfant ; aucun processus n'est terminé par ce test.
 - Ajout d'un cas de régression pour un processus marqué critique par Windows : la suite d'identité passe à 40 cas non destructifs (9 comparaisons, 20 politiques, 4 identités keeper et 7 sélections keeper).
 - La validation statique vérifie les droits natifs minimaux, la vérification d'identité/criticité sur le même handle que TerminateProcess, la libération de ce handle et le refus lorsque Windows renvoie une erreur.
 

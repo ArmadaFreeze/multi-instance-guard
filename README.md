@@ -92,7 +92,7 @@ Le lancement normal de l'application ne requiert pas de connexion Internet. La g
 
 ## Installation rapide
 
-Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les prérequis, les chemins installés, les raccourcis du menu Démarrer, le rollback d'une première installation échouée et la conservation des données.
+Consultez le [guide d’installation et de désinstallation](docs/INSTALLATION.md) pour les prérequis, les chemins installés, les raccourcis du menu Démarrer et le retour arrière automatique d'une installation ou d'une mise à niveau interrompue.
 
 
 1. Téléchargez l'archive du projet et extrayez le dossier complet dans un emplacement permanent.
@@ -112,7 +112,7 @@ Les paramètres et journaux sont conservés séparément dans :
 %APPDATA%\MultiInstanceGuard
 ```
 
-L'installateur valide `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et la présence de Windows PowerShell 5.1 avant de créer des dossiers ou de copier le paquet. Le menu Démarrer contient les raccourcis **MultiInstance Guard** et **Désinstaller MultiInstance Guard**. Le détail des prérequis, de la mise à jour et de la désinstallation figure dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+L'installateur valide `SystemRoot`, `APPDATA`, `LOCALAPPDATA`, Windows PowerShell 5.1 et les fichiers requis avant toute copie. Avant de mettre à jour des fichiers, il sauvegarde les dossiers du programme et du menu Démarrer dans un dossier temporaire ; si le déploiement échoue, il tente de restaurer les contenus précédents. Si cette restauration échoue, il conserve la sauvegarde et signale son emplacement. Lors d'une première installation, il ne retire que les dossiers créés par l'appel qui a échoué. Les deux raccourcis **MultiInstance Guard** et **Désinstaller MultiInstance Guard** sont créés dans le menu Démarrer.
 
 ## Utilisation recommandée
 
@@ -172,6 +172,7 @@ Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est
 Le script `tests/Test-ProcessIdentity.ps1` définit 39 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
 Le script `tests/Test-StartupTask.ps1` ajoute 8 scénarios simulés : tâche déjà absente, suppression réussie, refus de suppression, tâche toujours présente, erreur de lecture du Planificateur, création réussie, code de création en échec et tâche non visible après création. Les appels au Planificateur et à `schtasks.exe` sont remplacés par des mocks ; aucune tâche réelle n'est manipulée.
+Les deux suites couvrent **47 scénarios unitaires simulés** au total. `tests/Validate-Installer.ps1` contrôle statiquement la sauvegarde et la restauration des dossiers lors d'une mise à niveau, le rollback d'une première installation, les prérequis, les raccourcis, le périmètre UAC, la conservation des données et les empreintes des scripts. Ces contrôles ne remplacent pas un essai d'installation sur Windows.
 
 **État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.
 

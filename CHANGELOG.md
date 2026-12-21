@@ -4,6 +4,7 @@
 
 ### Sécurité
 - La fermeture automatique exige une identité complète et revalidée : PID, chemin complet et heure de démarrage capturée pendant l'inventaire.
+- Avant toute fermeture, le keeper est revalidé par PID, chemin et heure de démarrage ; chaque cible est refusée si son handle indique que le keeper a quitté.
 - Toute donnée d'identité manquante, inaccessible ou incohérente bloque la fermeture.
 - La protection des processus Windows critiques est obligatoire et ne peut pas être désactivée par l'interface ou une ancienne configuration.
 - Les exécutables situés sous le dossier Windows, le PID courant de l'application et les instances utilisant le même EXE compilé sont protégés.
@@ -22,7 +23,7 @@
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation
-- Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture et 7 cas de sélection du keeper et 4 cas de validation du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
+- Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture, 7 cas de sélection du keeper et 4 cas de validation d'identité du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.

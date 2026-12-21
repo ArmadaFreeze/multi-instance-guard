@@ -528,34 +528,34 @@ $stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {', [System.Strin
 $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopScanStart -ge 0) -and ($stopScanEnd -gt $stopScanStart)) 'Fonction d’arrêt du worker isolée'
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)
-$stopCallbackStart = $stopScanBody.IndexOf('$stopCallback = [System.AsyncCallback]{', [System.StringComparison]::Ordinal)
-$stopScanBody = $stopScanBody.Replace(([string][char]13 + [string][char]10),[string][char]10)
-$stopCallbackEndMarker = [string][char]10 + '            }' + [string][char]10 + '            $null = $powerShellToStop.BeginStop'
-$stopCallbackEnd = $stopScanBody.IndexOf($stopCallbackEndMarker, $stopCallbackStart, [System.StringComparison]::Ordinal)
-$stopCallbackBody = if ($stopCallbackStart -ge 0 -and $stopCallbackEnd -gt $stopCallbackStart) { $stopScanBody.Substring($stopCallbackStart,$stopCallbackEnd-$stopCallbackStart) } else { '' }
-$stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop', [System.StringComparison]::Ordinal)
-$stopAsyncStatePassed = $stopScanBody.Contains('$powerShellToStop.BeginStop($stopCallback,$powerShellToStop)')
-$stopAsyncStateRead = $stopCallbackBody.Contains('$stoppedPowerShell = $stopResult.AsyncState')
-$stopEndIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.EndStop', [System.StringComparison]::Ordinal)
-$stopPowerShellDisposeIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.Dispose()', [System.StringComparison]::Ordinal)
-$stopRunspaceCloseIndex = $stopCallbackBody.IndexOf('$stoppedRunspace.Close()', [System.StringComparison]::Ordinal)
-$stopRunspaceDisposeIndex = $stopCallbackBody.IndexOf('$stoppedRunspace.Dispose()', [System.StringComparison]::Ordinal)
+$stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop([MultiInstanceGuard.ScanStopCallback]::Handler,$powerShellToStop)', [System.StringComparison]::Ordinal)
+$stopCallbackDelegateDeclared = $mainContent.Contains('public static readonly AsyncCallback Handler = CompleteStop;')
+$stopCallbackMethodDeclared = $mainContent.Contains('private static void CompleteStop(IAsyncResult stopResult)')
+$stopAsyncStateRead = $mainContent.Contains('stopResult.AsyncState as PowerShell')
+$stopEndIndex = $mainContent.IndexOf('stoppedPowerShell.EndStop(stopResult)', [System.StringComparison]::Ordinal)
+$stopPowerShellDisposeIndex = $mainContent.IndexOf('stoppedPowerShell.Dispose()', [System.StringComparison]::Ordinal)
+$stopRunspaceCloseIndex = $mainContent.IndexOf('stoppedRunspace.Close()', [System.StringComparison]::Ordinal)
+$stopRunspaceDisposeIndex = $mainContent.IndexOf('stoppedRunspace.Dispose()', [System.StringComparison]::Ordinal)
 $stopReferenceClearIndex = $stopScanBody.IndexOf('$script:ScanPowerShell = $null', $stopBeginIndex, [System.StringComparison]::Ordinal)
 $stopFallbackEndInvokeIndex = $stopScanBody.IndexOf('$powerShellToStop.EndInvoke($asyncResult)', [System.StringComparison]::Ordinal)
+$stopCallbackDoesNotUsePowerShellScriptBlock = (
+    -not $mainContent.Contains('$stopCallback = [System.AsyncCallback]{') -and
+    -not $stopScanBody.Contains('[System.AsyncCallback]')
+)
 Assert-Check (
-    $stopCallbackStart -ge 0 -and
-    $stopCallbackEnd -gt $stopCallbackStart -and
-    $stopAsyncStatePassed -and
+    $stopBeginIndex -ge 0 -and
+    $mainContent.Contains('public static class ScanStopCallback') -and
+    $stopCallbackDelegateDeclared -and
+    $stopCallbackMethodDeclared -and
     $stopAsyncStateRead -and
     $stopEndIndex -ge 0 -and
     $stopPowerShellDisposeIndex -gt $stopEndIndex -and
     $stopRunspaceCloseIndex -gt $stopPowerShellDisposeIndex -and
     $stopRunspaceDisposeIndex -gt $stopRunspaceCloseIndex -and
-    $stopBeginIndex -gt $stopCallbackEnd -and
+    $stopCallbackDoesNotUsePowerShellScriptBlock -and
     $stopReferenceClearIndex -gt $stopBeginIndex -and
-    $stopFallbackEndInvokeIndex -gt $stopBeginIndex -and
-    -not $stopCallbackBody.Contains('$stoppedPowerShell.Stop()')
-) 'BeginStop ne bloque pas l’interface et le callback termine puis libère PowerShell et Runspace'
+    $stopFallbackEndInvokeIndex -gt $stopBeginIndex
+) 'BeginStop utilise un callback CLR compilé, indépendant du runspace PowerShell, puis libère PowerShell et Runspace'
 
 $exitGuardStart = $mainContent.IndexOf('function Exit-Guard {', [System.StringComparison]::Ordinal)
 $exitGuardEnd = $mainContent.IndexOf('function Export-ActivityLog {', $exitGuardStart, [System.StringComparison]::Ordinal)

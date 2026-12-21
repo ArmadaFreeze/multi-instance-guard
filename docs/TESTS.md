@@ -48,7 +48,7 @@ Les **77 cas unitaires simulés** ci-dessus restent distincts des **16 assertion
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources ;
 - vérification de l'état réel de la tâche de démarrage, de la remontée des erreurs de suppression et de la restauration de la case UI en cas d'échec ;
 - vérification que les chemins de `schtasks.exe` et du PowerShell ciblé par le raccourci installateur proviennent de `[System.Environment]::SystemDirectory`, indépendamment de `SystemRoot` hérité et de `PATH` ;
-- comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
+- vérification des dix entrées SHA-256 de `SHA256SUMS.txt` : neuf fichiers texte avec normalisation des fins de ligne et préservation du BOM, plus l'icône binaire comparée octet par octet ;
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que le handle cible demande PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE, que le PID, le chemin, l'heure locale et IsProcessCritical sont lus sur ce handle et que TerminateProcess réutilise le même handle ;
 - vérification que le keeper est épinglé sur un autre handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, que PID/chemin/heure sont lus sur ce handle et que WaitForSingleObject vérifie le même objet noyau avant chaque TerminateProcess ;

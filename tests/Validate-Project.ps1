@@ -87,6 +87,31 @@ Assert-Check (
     $mainContent.Contains('$scanPowerShell.Stop()')
 ) 'Fermeture de processus reste côté UI et le worker est annulé à la fermeture'
 Assert-Check (
+    $mainContent.Contains('$script:ScanPollTimer.Interval = [TimeSpan]::FromMilliseconds(150)') -and
+    $mainContent.Contains('$script:ScanPollTimer.Start()') -and
+    $mainContent.Contains('$script:ScanPollTimer.Stop()')
+) 'Résultats asynchrones repris sur le Dispatcher WPF'
+$workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
+$workerEnd = -1
+if ($workerStart -ge 0) {
+    $workerEnd = $mainContent.IndexOf([Environment]::NewLine + "'@", $workerStart, [System.StringComparison]::Ordinal)
+}
+$workerBody = ''
+if ($workerStart -ge 0 -and $workerEnd -gt $workerStart) {
+    $workerBody = $mainContent.Substring($workerStart, $workerEnd - $workerStart)
+}
+Assert-Check (
+    $workerBody.Contains('[Diagnostics.Process]::GetProcesses()') -and
+    $workerBody.Contains('StartTime = $startTime') -and
+    -not $workerBody.Contains('Stop-GuardDuplicate') -and
+    -not $workerBody.Contains('Add-Log') -and
+    -not $workerBody.Contains('Refresh-ProcessGrid')
+) 'Worker limité à la collecte des métadonnées sans effet de bord UI ou fermeture'
+Assert-Check (
+    $mainContent.Contains('$script:MonitoringPaused -and -not $manual') -and
+    $mainContent.Contains('Stop-GuardScanWorker')
+) 'Pause et fermeture prises en compte pendant une collecte asynchrone'
+Assert-Check (
     $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
     $mainContent.Contains('$selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path') -and
     $mainContent.Contains('[string]::Equals([string]$_.Path,$selectedProcessPath') -and

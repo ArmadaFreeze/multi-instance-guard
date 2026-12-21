@@ -21,7 +21,7 @@ Le validateur `tests/Validate-Project.ps1` appelle également `tests/Validate-In
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
-La collecte des métadonnées de processus s'exécute dans un runspace PowerShell dédié. Le traitement des règles, les décisions de keeper, les journaux, les notifications et toute fermeture éventuelle restent sur le Dispatcher WPF. Lorsqu'une pause est activée pendant la collecte, les résultats du scan sont ignorés avant l'application des règles.
+La collecte des métadonnées de processus s'exécute dans un runspace PowerShell dédié. Le worker ne retourne que le PID, le nom, le chemin et la date de démarrage ; il libère les objets `Process` qu'il a ouverts. Le traitement des règles, les décisions de keeper, les journaux, les notifications et toute fermeture éventuelle restent sur le Dispatcher WPF. Lorsqu'une pause est activée pendant la collecte, les résultats du scan sont ignorés avant l'application des règles. À la fermeture, le pipeline de collecte est arrêté et son runspace est libéré.
 
 ## Essais fonctionnels Windows requis
 
@@ -33,6 +33,9 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
+| Réactivité asynchrone | Lancer une analyse pendant la navigation entre les onglets et la saisie dans les recherches. | La fenêtre reste interactive ; aucun contrôle WPF n'est modifié depuis le runspace de collecte. |
+| Pause pendant une collecte | Démarrer une analyse, activer Pause avant sa fin, puis attendre son résultat. | Le résultat en attente est ignoré ; aucune règle ni fermeture n'est appliquée après la pause. |
+| Arrêt pendant une collecte | Quitter l'application pendant une énumération en cours. | Le runspace et le pipeline sont arrêtés et libérés sans rappel UI tardif. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |

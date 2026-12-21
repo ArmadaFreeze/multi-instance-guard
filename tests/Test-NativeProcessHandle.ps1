@@ -214,7 +214,7 @@ try {
             [MultiInstanceGuard.ScanStopCallback]::Handler,
             $stopTestPowerShell
         )
-        $stopDeadline = [datetime]::UtcNow.AddSeconds(15000 / 1000)
+        $stopDeadline = [datetime]::UtcNow.AddSeconds(15)
         while (
             $stopTestRunspace.StateInfo.State.ToString() -ne 'Closed' -and
             [datetime]::UtcNow -lt $stopDeadline

@@ -2,7 +2,7 @@
 
 > Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
 
-**Version documentée :** `2.0.3`  
+**Version documentée :** `2.0.4`  
 **Plateforme :** Windows 10 / Windows 11  
 **Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
 
@@ -59,9 +59,9 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 
 - Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres.
 - Réduction dans la zone de notification.
-- Restauration de la fenêtre au clic gauche sur l'icône, configurable dans les paramètres ; le double-clic reste pris en charge.
+- Restauration de la fenêtre au clic gauche ou au double-clic sur l'icône ; chaque comportement possède son propre réglage dans les paramètres.
 - Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
-- Le double-clic conserve son comportement dédié, piloté par l'option persistante `RestoreOnTrayDoubleClick`.
+- Les deux préférences sont persistées dans le JSON et incluses dans les sauvegardes/restaurations de configuration.
 - Notifications Windows et sons configurables.
 
 ### Journal et configuration

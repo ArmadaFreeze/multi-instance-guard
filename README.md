@@ -163,7 +163,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 - Le résultat d'un scan automatique est rejeté après toute transition pause/reprise intervenue pendant le runspace ; les scans manuels restent explicites. Ce comportement et le cycle d'arrêt du worker doivent encore être exercés sur Windows PowerShell 5.1, ainsi que la réactivité réelle de WPF et de la zone de notification. Une validation statique ne remplace pas ces essais.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
-- Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.
+- Les gestes de restauration de la zone de notification (clic gauche et double-clic configurables séparément) sont présents en version 2.0.4 et vérifiés statiquement ; leur comportement réel doit encore être confirmé sur les versions de Windows visées.
 - La génération de l'EXE n'a pas été réalisée dans l'environnement de préparation.
 
 ## Validation et tests

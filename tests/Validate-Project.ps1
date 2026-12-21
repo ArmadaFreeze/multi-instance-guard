@@ -870,9 +870,14 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
     $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
     $nativeProcessHandleTestContent.Contains('$verificationHandle -ne [IntPtr]::Zero') -and
-    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 9') -and
+    $nativeProcessHandleTestContent.Contains('OpenProcessForVerification(') -and
+    $nativeProcessHandleTestContent.Contains('TryIsProcessRunning(') -and
+    $nativeProcessHandleTestContent.Contains('WaitForExit(15000)') -and
+    $nativeProcessHandleTestContent.Contains('$childVerificationHandle') -and
+    $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 14') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille neuf assertions sans terminer de processus'
+) 'La suite native compile le C# de production, teste le keeper synchronisé et verrouille quatorze assertions, y compris le keeper épinglé après sortie naturelle, sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

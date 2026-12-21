@@ -65,7 +65,7 @@ Scénarios typiques :
 | EF-01 | Lancer l'application en STA et demander l'élévation administrateur lorsque nécessaire. | Haute | Implémenté |
 | EF-02 | Afficher un tableau de bord avec règles actives, processus, doublons détectés et nombre d'analyses. | Haute | Implémenté |
 | EF-03 | Analyser périodiquement les processus accessibles. | Haute | Implémenté ; intervalle 2–30 s |
-| EF-04 | Permettre une analyse manuelle et la mise en pause/reprise. | Haute | Implémenté |
+| EF-04 | Permettre une analyse manuelle et la mise en pause/reprise. | Haute | Implémenté ; l'invalidation pause/reprise empêche l'application d'un résultat automatique devenu obsolète ; analyse manuelle distincte |
 | EF-05 | Gérer des règles individuelles par chemin complet d'exécutable, activables/désactivables/supprimables. | Haute | Implémenté |
 | EF-06 | Proposer un mode global facultatif indépendant des règles individuelles. | Haute | Implémenté |
 | EF-07 | Regrouper les instances par chemin complet, avec comparaison insensible à la casse. | Haute | Implémenté |
@@ -161,7 +161,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
 - L'inventaire des processus (énumération, lecture du chemin et de l'heure de démarrage) est déplacé dans un runspace PowerShell distinct ; le worker retourne uniquement des métadonnées et libère ses objets `Process`.
 - Le regroupement, l'évaluation des règles, les décisions de protection, les vérifications d'identité avant fermeture et les mises à jour WPF restent sur le thread UI / dispatcher.
-- Le chemin asynchrone est en attente de validation fonctionnelle Windows PowerShell 5.1 : réactivité UI, absence de chevauchement, pause pendant un scan, processus disparaissant pendant l'inventaire et fermeture pendant un scan.
+- Le chemin asynchrone capture une génération de surveillance au démarrage ; toute transition pause/reprise invalide un résultat automatique en cours, même si la surveillance a repris avant sa finalisation. L'analyse manuelle reste explicite. La validation fonctionnelle Windows PowerShell 5.1 reste requise pour la réactivité UI, l'absence de chevauchement, les processus qui disparaissent et la fermeture pendant un scan.
 
 ## 9. Données locales et fichiers
 
@@ -209,6 +209,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
 | T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
 | T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
+| T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé. | Le résultat du scan antérieur est invalidé ; aucune détection ni fermeture tardive n'est appliquée ; un scan manuel conserve son comportement explicite. | Tests purs ajoutés ; scénario WPF réel à exécuter sur Windows |
 | T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |
 | T-10 | Sauvegarder puis restaurer la configuration. | Les règles et paramètres sont restaurés après confirmation. | À exécuter sur Windows |
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
@@ -239,7 +240,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 
 Ces pistes ne sont pas annoncées comme déjà implémentées :
 
-1. Valider et mesurer l'inventaire asynchrone sur Windows ; ajouter des essais de charge, pause pendant scan, annulation à la fermeture et processus qui disparaissent pendant l'inventaire.
+1. Valider et mesurer l'inventaire asynchrone sur Windows ; exécuter le cycle pause→reprise pendant scan, la charge, l'annulation à la fermeture et les cas de processus qui disparaissent pendant l'inventaire.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Étendre les tests automatisés PowerShell et la CI Windows avec des scénarios de régression supplémentaires, notamment les événements de la zone de notification et les cycles de pause/arrêt.

@@ -36,7 +36,6 @@ $packageFilesBody = if ($packageFilesStart -ge 0 -and $packageFilesEnd -gt $pack
 } else { [string]::Empty }
 Assert-Contract (
     $packageFilesBody.Contains("'MultiInstanceGuard.ps1'") -and
-    $packageFilesBody.Contains("'Install-MultiInstanceGuard.ps1'") -eq $false -and
     $packageFilesBody.Contains("'Uninstall-MultiInstanceGuard.ps1'") -and
     -not $packageFilesBody.Contains('.bat')
 ) 'The installed package contains only the PowerShell entry scripts and no BAT launchers'

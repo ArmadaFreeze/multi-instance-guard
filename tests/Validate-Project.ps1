@@ -192,12 +192,18 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 
 # Selection-dependent action state must stay synchronized with the current
 # row/list selection, and an already-protected process cannot be added twice.
-Assert-Check ($selectionStart -ge 0 -and $selectionEnd -gt $selectionStart) 'Fonction de synchronisation des actions contextuelles trouvée'
+$selectionStart = $mainContent.IndexOf('function Sync-SelectionActions {', [System.StringComparison]::Ordinal)
+$selectionEnd = $mainContent.IndexOf('foreach ($entry in $script:LogEntries)', $selectionStart, [System.StringComparison]::Ordinal)
+$selectionFunction = ''
+if (($selectionStart -ge 0) -and ($selectionEnd -gt $selectionStart)) {
+    $selectionFunction = $mainContent.Substring($selectionStart, $selectionEnd - $selectionStart)
+}
+Assert-Check (($selectionStart -ge 0) -and ($selectionEnd -gt $selectionStart)) 'Fonction de synchronisation des actions contextuelles trouvée'
 Assert-Check (
-    $selectionFunction.Contains("$script:RulesGrid.Add_SelectionChanged") -and
-    $selectionFunction.Contains("$script:ExcludeList.Add_SelectionChanged") -and
-    $selectionFunction.Contains("$script:ProcessGrid.Add_SelectionChanged") -and
-    $selectionFunction.Contains("OrdinalIgnoreCase") -and
+    $selectionFunction.Contains('$script:RulesGrid.Add_SelectionChanged') -and
+    $selectionFunction.Contains('$script:ExcludeList.Add_SelectionChanged') -and
+    $selectionFunction.Contains('$script:ProcessGrid.Add_SelectionChanged') -and
+    $selectionFunction.Contains('OrdinalIgnoreCase') -and
     $selectionFunction.Contains('$protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)')
 ) 'Actions contextuelles synchronisées à la sélection et absence de doublon de règle'
 

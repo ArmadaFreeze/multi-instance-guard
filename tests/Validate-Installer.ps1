@@ -117,7 +117,7 @@ Assert-Contract (
 ) 'Concurrent installation attempts for one Windows user are serialized before destination checks and the mutex is released'
 
 $uninstallerMutexCreation = $uninstaller.IndexOf('[System.Threading.Mutex]::new($false, $uninstallerMutexName)',[System.StringComparison]::Ordinal)
-$uninstallerMutexName = $uninstaller.IndexOf("'Global\MultiInstanceGuardInstaller-' + $uninstallerUserSid",[System.StringComparison]::Ordinal)
+$uninstallerMutexName = $uninstaller.IndexOf("'Global\MultiInstanceGuardInstaller-' + `$uninstallerUserSid",[System.StringComparison]::Ordinal)
 $uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
 $uninstallerMutexBusyFailure = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
 $uninstallerTaskInspection = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)

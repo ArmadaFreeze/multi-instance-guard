@@ -5,6 +5,7 @@
 ### Sécurité
 - La décision de fermeture interroge le drapeau critique natif Windows avec `IsProcessCritical` en complément des protections par nom et chemin.
 - Toute erreur d'ouverture du handle ou de lecture du drapeau critique bloque la fermeture automatique.
+- La création et la suppression de la tâche de démarrage utilisent `SystemRoot\\System32\\schtasks.exe` par chemin explicite, sans résolution via `PATH`, y compris au premier essai du désinstalleur.
 - Le mode aperçu reste le comportement par défaut ; aucune fermeture automatique n'est activée implicitement.
 
 ### Tests de sécurité

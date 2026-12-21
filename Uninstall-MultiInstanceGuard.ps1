@@ -127,8 +127,8 @@ if ($taskStillExists) {
 # directory. Leave it in both PowerShell and the process before deleting it;
 # Windows may reject removal while the process still uses that directory.
 try {
-    Set-Location -LiteralPath $systemRoot -ErrorAction Stop
-    [System.IO.Directory]::SetCurrentDirectory($systemRoot)
+    Set-Location -LiteralPath $systemDirectory -ErrorAction Stop
+    [System.IO.Directory]::SetCurrentDirectory($systemDirectory)
 } catch {
     throw ("Could not leave the installation directory. No application files were removed: {0}" -f $_.Exception.Message)
 }

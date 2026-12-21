@@ -109,6 +109,8 @@ Les paramètres et journaux sont conservés séparément dans :
 %APPDATA%\MultiInstanceGuard
 ```
 
+L'installateur valide `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et la présence de Windows PowerShell 5.1 avant de créer des dossiers ou de copier le paquet. Le menu Démarrer contient les raccourcis **MultiInstance Guard** et **Désinstaller MultiInstance Guard**. Le détail des prérequis, de la mise à jour et de la désinstallation figure dans [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+
 ## Utilisation recommandée
 
 1. Lancez l'application et vérifiez que le tableau de bord indique le **mode aperçu**.
@@ -139,7 +141,7 @@ L'option correspondante crée une tâche dans le Planificateur de tâches Window
 
 ## Désinstallation
 
-Lancez `Uninstall-MultiInstanceGuard.bat`. Le désinstallateur supprime :
+Fermez d'abord l'application, puis lancez le raccourci **Désinstaller MultiInstance Guard** du menu Démarrer ou `Uninstall-MultiInstanceGuard.bat`. Le désinstallateur demande une confirmation `OUI`, vérifie la tâche planifiée et les chemins du profil d'origine ; si nécessaire, il demande l'UAC uniquement pour retirer la tâche. Une annulation ou un échec interrompt le retrait des fichiers. Il supprime :
 
 - le dossier d'installation utilisateur ;
 - le raccourci du menu Démarrer ;

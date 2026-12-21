@@ -27,7 +27,7 @@ class InstallerTransactionTestShortcut {
         if ([int]$this.Owner.FailOnSave -eq $this.Owner.SaveCalls) {
             throw 'Injected shortcut Save failure.'
         }
-        [System.IO.File]::WriteAllText($this.Path, 'test shortcut')
+        [System.IO.File]::WriteAllText($this.Path, [string]$this.TargetPath)
     }
 }
 
@@ -102,8 +102,10 @@ function New-InstallerTransactionFixture {
     $localAppDataRoot = Join-Path $root 'LocalAppData'
     $powerShellExe = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
-    New-Item -ItemType Directory -Path $systemRoot,$appDataRoot,$localAppDataRoot,(Split-Path -Parent $powerShellExe) -Force -ErrorAction Stop | Out-Null
-    [System.IO.File]::WriteAllText($powerShellExe, 'test powershell host')
+    # $env:SystemRoot will be pointed at this decoy directory. Do not place a
+    # PowerShell executable inside it: the installer must ignore the inherited
+    # value and resolve the real system executable through Environment.SystemDirectory.
+    New-Item -ItemType Directory -Path $systemRoot,$appDataRoot,$localAppDataRoot -Force -ErrorAction Stop | Out-Null
 
     return [pscustomobject]@{
         Root = $root
@@ -277,6 +279,13 @@ try {
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the application shortcut'
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the uninstaller shortcut'
     Assert-TransactionTest -Condition ($successfulUpgrade.Shell.SaveCalls -eq 2) -Description 'Both Start Menu shortcuts are saved on a successful upgrade'
+    $installedPowerShellTarget = [System.IO.File]::ReadAllText((Join-Path $successFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk'))
+    $trustedPowerShellTarget = Join-Path ([System.Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    Assert-TransactionTest -Condition (
+        ($env:SystemRoot -eq $successFixture.SystemRoot) -and
+        -not (Test-Path -LiteralPath $successFixture.PowerShellExe -PathType Leaf) -and
+        ($installedPowerShellTarget -eq $trustedPowerShellTarget)
+    ) -Description 'A spoofed inherited SystemRoot cannot redirect the uninstaller shortcut away from the OS SystemDirectory'
 
     # The installer and uninstaller share the same per-user mutex. Run each
     # contender on another thread so WaitOne(0) observes real contention.

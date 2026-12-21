@@ -38,8 +38,11 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Affichage du nom, du PID, du nombre d'instances et du chemin de l'exécutable.
 - Recherche par nom, PID ou chemin.
 - Ajout du processus sélectionné aux règles de protection.
-- La sélection reste conservée après une actualisation si le PID et le chemin de l'exécutable correspondent toujours ; un processus disparu ou un PID réutilisé n'est pas resélectionné.
-- Une barre de progression discrète signale l'inventaire asynchrone en cours.
+- La sélection reste conservée après une actualisation uniquement si le PID, le chemin complet et l'heure de démarrage vérifiable correspondent encore ; si l'heure est inconnue, si le processus a disparu ou si le PID a été réutilisé, la sélection est effacée.
+- Les actions qui dépendent d'une sélection sont désactivées tant qu'aucune ligne valide n'est choisie ; un processus déjà protégé est indiqué comme « Déjà dans les règles ».
+- Les tableaux et listes utilisent la virtualisation et le recyclage des conteneurs. Les champs et vues exposent des noms accessibles et des indicateurs de focus clavier.
+- Les règles, exclusions, processus et le journal affichent un état vide explicite, y compris lorsqu'une recherche ne renvoie aucun résultat.
+- Une barre de progression discrète signale l'inventaire asynchrone en cours, avec un nom accessible pour les lecteurs d'écran.
 - Ouverture de l'emplacement du fichier et copie du chemin.
 
 ### Exclusions et sécurité

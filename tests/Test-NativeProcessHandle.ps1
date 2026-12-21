@@ -34,7 +34,7 @@ if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
 # valid without relying on a PowerShell scriptblock/default runspace.
 $stopCallbackSourceMatch = [regex]::Match(
     $applicationContent,
-    '\\$scanStopCallbackSource\\s*=\\s*@''\\r?\\n(?<source>.*?)\\r?\\n''@',
+    '\$scanStopCallbackSource\s*=\s*@''\r?\n(?<source>.*?)\r?\n''@',
     [System.Text.RegularExpressions.RegexOptions]::Singleline
 )
 if (-not $stopCallbackSourceMatch.Success) {

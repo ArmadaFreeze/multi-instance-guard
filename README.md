@@ -185,9 +185,6 @@ MultiInstanceGuard/
 └── SHA256SUMS.txt
 ```
 
-## Licence
-
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
 
 ## Contributions et signalement de bugs
 

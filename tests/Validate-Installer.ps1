@@ -57,12 +57,15 @@ $mutexDispose = $installer.IndexOf('$installerMutex.Dispose()',[System.StringCom
 $installerAbandonedCatch = $installer.IndexOf('catch [System.Threading.AbandonedMutexException]',[System.StringComparison]::Ordinal)
 $installerAbandonedAbort = $installer.IndexOf('Installation aborted because the previous installer left an abandoned lock.',[System.StringComparison]::Ordinal)
 Assert-Contract (
-    $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
+    $installer.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
     $installer.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
-    $installer.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $installer.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
     $installer.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $installer.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
+    $installer.Contains('$powerShellExe = Join-Path $systemDirectory') -and
+    $installer.Contains('WindowsPowerShell\v1.0\powershell.exe') -and
+    -not $installer.Contains('$env:SystemRoot') -and
     $installer.Contains('$startMenu = Join-Path $appDataRoot') -and
     $installer.Contains('$installDir = Join-Path $localAppDataRoot') -and
     $systemRootValidation -ge 0 -and

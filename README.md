@@ -51,6 +51,8 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Le PID de MultiInstance Guard, les instances utilisant le même EXE compilé et les hôtes `powershell.exe` / `pwsh.exe` utilisés en mode script sont protégés.
 - Dans une version compilée, si le chemin de l'EXE applicatif ne peut pas être déterminé, toute fermeture automatique est refusée par sécurité.
 - Avant une fermeture, le PID, le chemin du fichier et l'heure de démarrage capturée pendant l'inventaire sont revalidés. Toute donnée absente, modifiée ou inaccessible bloque la fermeture.
+- La cible est ouverte une seule fois avec les droits natifs minimaux `PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE` ; PID, chemin, heure de création et `IsProcessCritical` sont interrogés sur ce handle, puis `TerminateProcess` utilise exactement le même handle. Aucun `Process.Handle` à droits étendus ni `Process.Kill()` n'est utilisé pour la cible.
+- L'heure de création native est convertie en heure locale, conformément à `System.Diagnostics.Process.StartTime`, pour préserver la comparaison d'identité sur les machines dont le fuseau horaire n'est pas UTC.
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. Les barrières Windows et d'identité réduisent les risques de fermeture incorrecte, mais ne remplacent pas les essais sur des processus de test contrôlés.

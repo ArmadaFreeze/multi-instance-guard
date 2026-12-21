@@ -1,5 +1,25 @@
 #requires -Version 5.1
+[CmdletBinding()]
+param([switch]$Elevated)
+
 $ErrorActionPreference = 'Stop'
+
+# Task Scheduler entries may require elevation to remove. Relaunch this script
+# once through UAC before making any changes to the installation.
+if (-not $Elevated) {
+    if ([string]::IsNullOrWhiteSpace($PSCommandPath)) {
+        throw 'Cannot determine the uninstaller script path for the elevated relaunch.'
+    }
+    $powerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Elevated'
+    try {
+        Start-Process -FilePath $powerShellExe -ArgumentList $arguments -Verb RunAs -Wait
+    } catch {
+        Write-Warning 'Administrator permission was not granted. No files were removed.'
+        exit 1
+    }
+    exit 0
+}
 
 Write-Host 'This will remove the MultiInstance Guard application and its Start Menu shortcuts.' -ForegroundColor Yellow
 Write-Host 'Your settings and activity log in %APPDATA%\MultiInstanceGuard will be preserved.' -ForegroundColor Green
@@ -15,7 +35,7 @@ $taskExists = ($LASTEXITCODE -eq 0)
 if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        throw 'Could not remove the MultiInstanceGuard scheduled task. Run this uninstaller as administrator and try again.'
+        throw 'Could not remove the MultiInstanceGuard scheduled task.'
     }
 }
 

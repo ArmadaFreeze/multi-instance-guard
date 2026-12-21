@@ -14,6 +14,7 @@
 ### Interface et configuration
 - Ajout d'un réglage visible et indépendant pour restaurer la fenêtre au double-clic sur l'icône de notification.
 - Les préférences clic gauche et double-clic sont chargées, enregistrées et restaurées avec la configuration JSON.
+- Le clic gauche simple attend le délai système de double-clic ; un double-clic gauche annule la restauration simple en attente et applique uniquement sa préférence. Le double-clic droit ne restaure pas la fenêtre.
 - La fermeture effective via la croix WPF marque aussi la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 
 ### Validation

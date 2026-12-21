@@ -48,13 +48,14 @@ foreach ($file in $powerShellFiles) {
         [ref]$parseErrors
     )
 
+    $relativePath = $file.FullName.Substring($RepositoryRoot.Length) -replace '^[\\/]+', ''
     if (@($parseErrors).Count -eq 0) {
-        Add-Check -Name ("PowerShell parse: {0}" -f $file.FullName.Substring($RepositoryRoot.Length).TrimStart('\\','/')) -Passed $true
+        Add-Check -Name ("PowerShell parse: {0}" -f $relativePath) -Passed $true
     } else {
         $details = (@($parseErrors) | ForEach-Object {
             "line $($_.Extent.StartLineNumber), column $($_.Extent.StartColumnNumber): $($_.Message)"
         }) -join '; '
-        Add-Check -Name ("PowerShell parse: {0}" -f $file.FullName) -Passed $false -Details $details
+        Add-Check -Name ("PowerShell parse: {0}" -f $relativePath) -Passed $false -Details $details
     }
 }
 
@@ -75,7 +76,7 @@ if (Test-Path -LiteralPath $mainScriptPath -PathType Leaf) {
             $xml.LoadXml($xamlMatch.Groups['markup'].Value)
             Add-Check -Name 'Embedded WPF XAML is well-formed XML' -Passed $true
 
-            $namespaces = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+            $namespaces = [System.Xml.XmlNamespaceManager]::new($xml.NameTable)
             $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
             $namedNodes = $xml.SelectNodes('//*[@x:Name]', $namespaces)
             $controlNames = @{}

@@ -239,6 +239,9 @@ try {
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'MultiInstanceGuard.ps1') -Content 'old application version'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'README.txt') -Content 'old package readme'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'user-preserved.txt') -Content 'existing unrelated file'
+    Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -Content 'old unsafe portable wrapper'
+    Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'Install-MultiInstanceGuard.bat') -Content 'old unsafe installer wrapper'
+    Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -Content 'old unsafe uninstaller wrapper'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'MultiInstance Guard.lnk') -Content 'old application shortcut'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -Content 'old uninstaller shortcut'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'old-shortcut-marker.txt') -Content 'old Start Menu content'
@@ -248,7 +251,12 @@ try {
     Assert-TransactionTest -Condition ($existingRollback.FailureMessage -like '*Injected shortcut Save failure*') -Description 'The original deployment error is propagated after successful rollback'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'MultiInstanceGuard.ps1')) -eq 'old application version') -Description 'The previous application script is restored after an upgrade failure'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'README.txt')) -eq 'old package readme') -Description 'The previous package readme is restored after an upgrade failure'
-    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -Description 'Unmanaged files in the existing installation survive rollback'
+    Assert-TransactionTest -Condition (
+        ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -and
+        ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'Launch-MultiInstanceGuard.bat')) -eq 'old unsafe portable wrapper') -and
+        ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'Install-MultiInstanceGuard.bat')) -eq 'old unsafe installer wrapper') -and
+        ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat')) -eq 'old unsafe uninstaller wrapper')
+    ) -Description 'Unmanaged files and legacy BAT wrappers are restored after rollback'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'MultiInstance Guard.lnk')) -eq 'old application shortcut') -Description 'The application shortcut overwritten before failure is restored'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk')) -eq 'old uninstaller shortcut') -Description 'The previous uninstaller shortcut is restored after the second shortcut save fails'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'old-shortcut-marker.txt')) -eq 'old Start Menu content') -Description 'Unrelated files in the previous Start Menu group survive rollback'
@@ -270,6 +278,9 @@ try {
     Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -Content 'powershell.exe legacy launcher'
     Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -Content 'powershell.exe legacy uninstaller'
     Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'user-preserved.txt') -Content 'existing unrelated file'
+    Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -Content 'old unsafe portable wrapper'
+    Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Install-MultiInstanceGuard.bat') -Content 'old unsafe installer wrapper'
+    Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -Content 'old unsafe uninstaller wrapper'
     Write-TransactionTestFile -Path (Join-Path $successFixture.StartMenu 'old-shortcut-marker.txt') -Content 'old Start Menu content'
 
     $successfulUpgrade = Invoke-InstallerTransactionFixture -Fixture $successFixture -FailOnSave 0
@@ -281,7 +292,12 @@ try {
         -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -PathType Leaf) -and
         -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -PathType Leaf)
     ) -Description 'A successful upgrade removes legacy BAT wrappers that could resolve a lookalike PowerShell host'
-    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -Description 'A successful upgrade preserves unrelated files in the installation directory'
+    Assert-TransactionTest -Condition (
+        ([System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -and
+        -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -PathType Leaf) -and
+        -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Install-MultiInstanceGuard.bat') -PathType Leaf) -and
+        -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -PathType Leaf)
+    ) -Description 'A successful upgrade preserves user data and removes all legacy BAT wrappers'
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the application shortcut'
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the uninstaller shortcut'
     Assert-TransactionTest -Condition ($successfulUpgrade.Shell.SaveCalls -eq 2) -Description 'Both Start Menu shortcuts are saved on a successful upgrade'

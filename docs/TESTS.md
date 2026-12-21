@@ -37,7 +37,7 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill(), keeper vivant revalidé avant les deux parcours de fermeture ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée sur le handle natif à droits minimaux avant TerminateProcess(), keeper vivant revalidé avant les deux parcours de fermeture ;
 - vérification que `MouseClick` démarre un délai égal à `SystemInformation.DoubleClickTime` au lieu de restaurer immédiatement ;
 - vérification que `MouseDoubleClick` annule le clic simple en attente, ne restaure qu'à gauche et passe par le Dispatcher WPF ;
 - vérification des deux préférences indépendantes et de leur synchronisation au chargement, à l'enregistrement et après restauration JSON ;
@@ -45,6 +45,8 @@ Le workflow utilise un runner Windows 2022 et Windows PowerShell 5.1. Il exécut
 - vérification de l'état réel de la tâche de démarrage, de la remontée des erreurs de suppression et de la restauration de la case UI en cas d'échec ;
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
+- vérification que le handle cible demande PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE, que le PID, le chemin, l'heure locale et IsProcessCritical sont lus sur ce handle et que TerminateProcess réutilise le même handle ;
+- vérification que FILETIME est converti en heure locale pour correspondre à Process.StartTime ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation des prérequis `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;
 - vérification statique que l'installateur et le désinstalleur partagent le même mutex global par SID, que les opérations concurrentes s'arrêtent avant les modifications et que le verrou est libéré après le traitement ;

@@ -59,7 +59,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 
 - Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres.
 - Réduction dans la zone de notification.
-- Restauration de la fenêtre au clic gauche ou au double-clic sur l'icône ; chaque comportement possède son propre réglage dans les paramètres.
+- Restauration au clic gauche simple après le délai système de reconnaissance du double-clic, ou au double-clic gauche ; chaque comportement possède son propre réglage. Un double-clic annule le clic simple en attente et le clic droit conserve le menu contextuel sans restaurer la fenêtre.
 - Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
 - Les deux préférences sont persistées dans le JSON et incluses dans les sauvegardes/restaurations de configuration.
 - Notifications Windows et sons configurables.

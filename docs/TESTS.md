@@ -14,6 +14,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection obligatoire des noms critiques et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill(), keeper vivant revalidé avant les deux parcours de fermeture ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
+- vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
 
@@ -27,7 +28,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 
 | Domaine | Vérification |
 |---|---|
-| Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. |
+| Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC ; activation/désactivation de la tâche planifiée et remontée d'un échec de suppression. |
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |

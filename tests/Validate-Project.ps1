@@ -239,6 +239,45 @@ Assert-Check (
     $mainContent.Contains("'Aucun événement ne correspond à cette recherche.'")
 ) 'États vides explicites pour règles, exclusions, processus et journal'
 
+# Every refresh must update its empty-state overlay and refresh action availability.
+$ruleRefreshStart = $mainContent.IndexOf('function Refresh-RuleList {',[System.StringComparison]::Ordinal)
+$exclusionRefreshStart = $mainContent.IndexOf('function Refresh-ExclusionList {',$ruleRefreshStart,[System.StringComparison]::Ordinal)
+$processRefreshStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',$exclusionRefreshStart,[System.StringComparison]::Ordinal)
+$scanStart = $mainContent.IndexOf('function Invoke-GuardScan {',$processRefreshStart,[System.StringComparison]::Ordinal)
+$ruleRefreshBody = $mainContent.Substring($ruleRefreshStart,$exclusionRefreshStart - $ruleRefreshStart)
+$exclusionRefreshBody = $mainContent.Substring($exclusionRefreshStart,$processRefreshStart - $exclusionRefreshStart)
+$processRefreshBody = $mainContent.Substring($processRefreshStart,$scanStart - $processRefreshStart)
+Assert-Check (
+    $ruleRefreshBody.Contains("Get-Control 'RulesEmptyState'") -and
+    $ruleRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $ruleRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $ruleRefreshBody.Contains('Update-SelectionActions') -and
+    $exclusionRefreshBody.Contains("Get-Control 'ExclusionsEmptyState'") -and
+    $exclusionRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $exclusionRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $exclusionRefreshBody.Contains('Update-SelectionActions') -and
+    $processRefreshBody.Contains("Get-Control 'ProcessesEmptyState'") -and
+    $processRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $processRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $processRefreshBody.Contains('Update-SelectionActions')
+) 'Chaque actualisation synchronise l’état vide et les actions contextuelles'
+
+$activityStateStart = $mainContent.IndexOf('function Update-ActivityEmptyState {',[System.StringComparison]::Ordinal)
+$saveConfigurationStart = $mainContent.IndexOf('function Save-Configuration {',$activityStateStart,[System.StringComparison]::Ordinal)
+$activityStateBody = $mainContent.Substring($activityStateStart,$saveConfigurationStart - $activityStateStart)
+$activityFilterStart = $mainContent.IndexOf("$script:ActivitySearch.Add_TextChanged({",[System.StringComparison]::Ordinal)
+$activityFilterEnd = $mainContent.IndexOf('})',$activityFilterStart,[System.StringComparison]::Ordinal)
+$activityFilterBody = $mainContent.Substring($activityFilterStart,$activityFilterEnd - $activityFilterStart)
+Assert-Check (
+    $activityStateBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $activityStateBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $activityFilterBody.Contains('Update-ActivityEmptyState') -and
+    $mainContent.Contains('Update-ActivityEmptyState' + [Environment]::NewLine + '$script:Timer = New-Object System.Windows.Threading.DispatcherTimer')
+) 'L’état vide du journal suit les recherches et l’initialisation'
+Assert-Check (
+    [regex]::Matches($xamlMatch.Groups['xml'].Value,'x:Name="(?:RulesEmptyState|ExclusionsEmptyState|ProcessesEmptyState|ActivityEmptyState)"[^>]*IsHitTestVisible="False"').Count -eq 4
+) 'Les messages d’état vide ne bloquent pas les interactions avec les listes'
+
 # The user must receive a visible, accessible progress cue while the existing
 # background inventory is active, and that cue must clear on every completion.
 $invokeScanStart = $mainContent.IndexOf('function Invoke-GuardScan {',[System.StringComparison]::Ordinal)

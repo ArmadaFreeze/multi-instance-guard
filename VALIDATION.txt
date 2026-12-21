@@ -28,6 +28,10 @@ exécutés sur un environnement Windows.
   critiques et des exécutables situés sous le dossier Windows.
 - Interrogation du drapeau critique natif Windows via IsProcessCritical ; toute
   erreur d'accès ou de requête bloque la fermeture automatique.
+- Ouverture de la cible avec les seuls droits PROCESS_QUERY_LIMITED_INFORMATION et
+  PROCESS_TERMINATE ; PID, chemin, FILETIME et criticité sont interrogés sur ce
+  même handle, utilisé ensuite par TerminateProcess puis fermé dans finally.
+- Conversion de FILETIME en heure locale pour correspondre à Process.StartTime.
 - Protection des processus PowerShell hébergeant le mode script ; en mode compilé,
   refus de fermeture si l'image de l'application ne peut pas être identifiée.
 
@@ -37,7 +41,8 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 2022 et Windows PowerShell 5.1. Il exécute tests/Validate-Project.ps1, qui vérifie :
 - le parsing des scripts PowerShell ;
 - le XAML embarqué, l'unicité des noms x:Name et les références Get-Control ;
-- les valeurs de sécurité par défaut, l'appel natif IsProcessCritical et les barrières fail-closed avant Kill() ;
+- les valeurs de sécurité par défaut, l'appel natif IsProcessCritical et les barrières fail-closed avant TerminateProcess() ;
+- les droits minimaux du handle natif, la liaison identité/criticité/terminaison au même handle et sa libération ;
 - le keeper vivant et son handle lié (PID, chemin, heure de démarrage) avant les parcours global et individuel ;
 - l'exclusion du PID applicatif et de son image compilée ;
 - le cycle de vie du runspace et l'absence de transfert d'objets Process ;

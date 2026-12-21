@@ -8,7 +8,11 @@
 
 ### Validation
 - Extension du validateur statique pour vérifier le contrôle WPF, le branchement de l'événement double-clic et la synchronisation avec les paramètres enregistrés.
+- La fermeture directe de la fenêtre marque l'arrêt avant l'arrêt des timers ; les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
+- `tests/Test-ExitLifecycle.ps1` comporte huit contrôles non destructifs reliant ces protections aux points d'entrée de production.
 - Les essais interactifs WPF/NotifyIcon restent à exécuter sur Windows ; aucun résultat runtime n'est présumé.
+
+
 
 
 ## [2.0.3] - 2026-12-21
@@ -43,7 +47,6 @@
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation
-- Ajout de `tests/Test-ExitLifecycle.ps1` : six vérifications non destructives couvrent l'admission des scans, l'exécution différée des callbacks et la présence des gardes avant création du runspace.
 - Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture, 7 cas de sélection du keeper et 4 cas de validation d'identité du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.

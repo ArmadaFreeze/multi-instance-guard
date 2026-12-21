@@ -42,7 +42,23 @@ Assert-Contract (
 Assert-Contract ($uninstaller.Contains('$startMenu = Join-Path $env:APPDATA') -and $uninstaller.Contains('$installDir = Join-Path $env:LOCALAPPDATA')) 'Profile-specific paths are resolved in the original user session'
 Assert-Contract ($uninstaller.Contains('Administrator permission was not granted') -and $uninstaller.Contains('application and user files were left in place')) 'Cancelling task-removal UAC leaves application files intact'
 Assert-Contract ($uninstaller.Contains("Read-Host 'Type OUI to continue'")) 'Uninstallation requires explicit confirmation'
-Assert-Contract ($uninstaller.Contains('schtasks.exe /Query') -and $uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is checked and removed'
+Assert-Contract (
+    $uninstaller.Contains("New-Object -ComObject 'Schedule.Service'") -and
+    $uninstaller.Contains('$taskService.Connect()') -and
+    $uninstaller.Contains('$taskFolder.GetTasks(1)') -and
+    $uninstaller.Contains('[StringComparison]::OrdinalIgnoreCase')
+) 'Scheduled task inventory uses the Task Scheduler COM API'
+Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is removed'
+
+$taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
+$taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
+$taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $taskInventoryStart -ge 0 -and
+    $taskInventoryFailure -gt $taskInventoryStart -and
+    $taskDeleteStart -gt $taskInventoryFailure
+) 'Task Scheduler query failures abort before attempting task or file removal'
+Assert-Contract ($uninstaller.Contains('ReleaseComObject($comObject)')) 'Task Scheduler COM references are released'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'
 Assert-Contract ($uninstaller.Contains('Programs\MultiInstanceGuard') -and $uninstaller.Contains('Remove-Item -LiteralPath $installDir')) 'The current-user application folder is removed'
 Assert-Contract ($uninstaller.Contains('%APPDATA%\MultiInstanceGuard') -and $uninstaller -notmatch 'Remove-Item\s+.*\$env:APPDATA') 'User settings and activity logs are preserved'

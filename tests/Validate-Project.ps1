@@ -131,6 +131,10 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
+Assert-Check (
+    ($mainContent -match "\`$script:AppVersion\s*=\s*'(?<version>[^']+)'") -and
+    $mainContent.Contains(('TextBlock Text="VERSION ' + $Matches['version'] + '"'))
+) 'Version affichée dans l’en-tête alignée sur la version applicative'
 Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)

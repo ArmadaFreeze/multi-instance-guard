@@ -126,6 +126,27 @@ Assert-Check (
     $mainContent.Contains('[System.Windows.Threading.Dispatcher]::Run()')
 ) 'Fenêtre WPF non modale et boucle Dispatcher explicite'
 
+
+# UI quality regression guards: keyboard feedback, truthful versioning and
+# selection-dependent actions should stay predictable after process refreshes.
+Assert-Check (
+    $mainContent.Contains('Property="IsKeyboardFocused"') -and
+    $mainContent.Contains('Value="#8DB8FF"')
+) 'États de focus clavier visibles sur les contrôles principaux'
+Assert-Check (
+    $mainContent.Contains('Text="VERSION 2.0.2"') -and
+    $mainContent.Contains("$script:AppVersion = '2.0.2'")
+) 'Version affichée synchronisée avec la version de l’application'
+Assert-Check (
+    $mainContent.Contains('ToolTipService.ShowOnDisabled="True"') -and
+    $mainContent.Contains('IsEnabled = $hasProcessSelection')
+) 'Actions de processus indisponibles sans sélection et expliquées'
+Assert-Check (
+    $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
+    $mainContent.Contains('[string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
+) 'Sélection de processus conservée pendant le rafraîchissement si le processus existe toujours'
+
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job
 # so the new installer workflow does not need to exist on main before the PR.

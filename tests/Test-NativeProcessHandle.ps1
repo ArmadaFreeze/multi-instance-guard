@@ -40,8 +40,37 @@ $stopCallbackSourceMatch = [regex]::Match(
 if (-not $stopCallbackSourceMatch.Success) {
     throw 'The embedded ScanStopCallback C# source was not found.'
 }
-if (-not ('MultiInstanceGuard.ScanStopCallback' -as [type])) {
-    Add-Type -TypeDefinition $stopCallbackSourceMatch.Groups['source'].Value -ErrorAction Stop | Out-Null
+# A test-only CLR wrapper signals after the production callback has returned.
+# This lets the test wait for complete cleanup, not merely Runspace.State == Closed.
+$stopCallbackProbeSource = @'
+namespace MultiInstanceGuard
+{
+    public static class ScanStopCallbackTestProbe
+    {
+        private static readonly System.Threading.ManualResetEvent Completed =
+            new System.Threading.ManualResetEvent(false);
+
+        public static readonly System.AsyncCallback Handler = CompleteStop;
+
+        private static void CompleteStop(System.IAsyncResult stopResult)
+        {
+            try { ScanStopCallback.Handler(stopResult); }
+            finally { Completed.Set(); }
+        }
+
+        public static bool Wait(int millisecondsTimeout)
+        {
+            return Completed.WaitOne(millisecondsTimeout);
+        }
+    }
+}
+'@
+if (-not ('MultiInstanceGuard.ScanStopCallbackTestProbe' -as [type])) {
+    if ('MultiInstanceGuard.ScanStopCallback' -as [type]) {
+        throw 'The production callback was preloaded without its test completion probe; run this isolated test in a fresh PowerShell process.'
+    }
+    $stopCallbackCompilationSource = $stopCallbackSourceMatch.Groups['source'].Value + [Environment]::NewLine + $stopCallbackProbeSource
+    Add-Type -TypeDefinition $stopCallbackCompilationSource -ErrorAction Stop | Out-Null
 }
 
 function Assert-NativeProcessHandleCase {
@@ -210,26 +239,23 @@ try {
     $stopPipelineStarted = ($stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Running')
     $callbackClosedRunspace = $false
     $callbackStoppedPipeline = $false
+    $callbackCompleted = $false
     if ($stopPipelineStarted) {
         $null = $stopTestPowerShell.BeginStop(
-            [MultiInstanceGuard.ScanStopCallback]::Handler,
+            [MultiInstanceGuard.ScanStopCallbackTestProbe]::Handler,
             $stopTestPowerShell
         )
-        $stopDeadline = [datetime]::UtcNow.AddSeconds(15)
-        while (
-            $stopTestRunspace.StateInfo.State.ToString() -ne 'Closed' -and
-            [datetime]::UtcNow -lt $stopDeadline
-        ) {
-            [System.Threading.Thread]::Sleep(20)
-        }
+        # The probe signals only after ScanStopCallback.Handler returns, so the
+        # production EndStop/Dispose/Close/Dispose sequence is fully complete.
+        $callbackCompleted = [MultiInstanceGuard.ScanStopCallbackTestProbe]::Wait(15000)
         $callbackClosedRunspace = ($stopTestRunspace.StateInfo.State.ToString() -eq 'Closed')
         $callbackStoppedPipeline = (
             $stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Stopped'
         )
     }
     Assert-NativeProcessHandleCase (
-        $stopPipelineStarted -and $callbackStoppedPipeline -and $callbackClosedRunspace
-    ) 'The compiled BeginStop callback stops a running pipeline and closes its runspace'
+        $stopPipelineStarted -and $callbackCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace
+    ) 'The compiled BeginStop callback stops a running pipeline and completes runspace cleanup'
 }
 finally {
     if ($null -ne $stopTestPowerShell) {

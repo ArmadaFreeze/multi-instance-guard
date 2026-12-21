@@ -61,6 +61,9 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
+$requiredUiNames = @('RulesEmptyState','ExclusionsEmptyState','ProcessesEmptyState')
+$missingUiNames = @($requiredUiNames | Where-Object { $controlNames -cnotcontains $_ })
+Assert-Check ($missingUiNames.Count -eq 0) 'États vides présents dans les trois listes principales'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)
@@ -94,6 +97,20 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
+Assert-Check (
+    $mainContent.Contains('Property="IsKeyboardFocused"') -and
+    $mainContent.Contains('Value="#A8C7FF"')
+) 'Repères de focus clavier visibles sur les contrôles interactifs'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActions') -and
+    $mainContent.Contains('Add_SelectionChanged({ Update-SelectionActions })') -and
+    $mainContent.Contains('$toggleButton.IsEnabled = $hasRule') -and
+    $mainContent.Contains('$openProcessButton.IsEnabled = $hasProcess')
+) 'Actions contextuelles activées uniquement quand une sélection valide existe'
+Assert-Check (
+    $mainContent.Contains('$program.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('$proc.Path.IndexOf($filter,[StringComparison]::OrdinalIgnoreCase)')
+) 'Recherche textuelle littérale et insensible à la casse dans les règles et processus'
 Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)

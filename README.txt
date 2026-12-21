@@ -60,9 +60,9 @@ SÉCURITÉ / LIMITES
   plusieurs instances. Conservez le mode aperçu au départ et ajoutez des exclusions si besoin.
 - L'exclusion intégrée évite plusieurs navigateurs, suites bureautiques, launchers de jeux,
   utilitaires et hôtes courants. Elle ne constitue pas une garantie exhaustive.
-- La protection des processus critiques est une seconde barrière, pas une garantie absolue.
+- La protection des processus critiques, du dossier Windows, de l'EXE MultiInstance Guard et des hôtes PowerShell du mode script est permanente et ne peut pas être désactivée. Cette liste statique reste une barrière supplémentaire, pas une garantie absolue.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
-- L’inventaire des processus et la lecture de leurs métadonnées sont exécutés dans un runspace PowerShell séparé. Le regroupement, l’évaluation des règles et les mises à jour WPF restent sur le Dispatcher. Les scans sont sérialisés ; un résultat automatique est ignoré si la surveillance est mise en pause avant sa finalisation.
+- L’inventaire des processus et la lecture de leurs métadonnées sont exécutés dans un runspace PowerShell séparé. Le regroupement, l’évaluation des règles et les mises à jour WPF restent sur le Dispatcher. Les scans sont sérialisés ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant le scan, même si la surveillance a repris avant sa finalisation. Les analyses manuelles restent explicites.
 - L'application ne désactive pas de services Windows, ne modifie pas les exécutables surveillés
   et ne collecte aucune donnée réseau.
 - Les paramètres et journaux sont stockés dans : %APPDATA%\MultiInstanceGuard

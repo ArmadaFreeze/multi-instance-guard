@@ -83,9 +83,11 @@ namespace MultiInstanceGuard.Threading
     public sealed class ProcessSnapshotEntry
     {
         public int Id { get; private set; }
+        public int PID { get { return Id; } }
         public string Name { get; private set; }
         public string Path { get; private set; }
         public DateTime StartTime { get; private set; }
+        public int Instances { get; private set; }
 
         public ProcessSnapshotEntry(int id, string name, string path, DateTime startTime)
         {
@@ -93,23 +95,44 @@ namespace MultiInstanceGuard.Threading
             Name = name;
             Path = path;
             StartTime = startTime;
+            Instances = 1;
+        }
+
+        public void SetInstanceCount(int count)
+        {
+            Instances = count;
+        }
+    }
+
+    public sealed class ProcessSnapshotResult
+    {
+        public ProcessSnapshotEntry[] Entries { get; private set; }
+        public Dictionary<string, ProcessSnapshotEntry[]> Groups { get; private set; }
+
+        public ProcessSnapshotResult(
+            ProcessSnapshotEntry[] entries,
+            Dictionary<string, ProcessSnapshotEntry[]> groups)
+        {
+            Entries = entries;
+            Groups = groups;
         }
     }
 
     public static class ProcessSnapshotReader
     {
-        public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId, CancellationToken cancellationToken)
+        public static Task<ProcessSnapshotResult> Start(int excludedProcessId, CancellationToken cancellationToken)
         {
-            return Task.Factory.StartNew<ProcessSnapshotEntry[]>(
+            return Task.Factory.StartNew<ProcessSnapshotResult>(
                 delegate { return Read(excludedProcessId, cancellationToken); },
                 cancellationToken,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
         }
 
-        private static ProcessSnapshotEntry[] Read(int excludedProcessId, CancellationToken cancellationToken)
+        private static ProcessSnapshotResult Read(int excludedProcessId, CancellationToken cancellationToken)
         {
             var entries = new List<ProcessSnapshotEntry>();
+            var mutableGroups = new Dictionary<string, List<ProcessSnapshotEntry>>(StringComparer.OrdinalIgnoreCase);
             cancellationToken.ThrowIfCancellationRequested();
             Process[] processes = Process.GetProcesses();
             try
@@ -132,7 +155,16 @@ namespace MultiInstanceGuard.Threading
                         try { startTime = process.StartTime; }
                         catch { startTime = DateTime.MaxValue; }
 
-                        entries.Add(new ProcessSnapshotEntry(process.Id, name, path, startTime));
+                        var entry = new ProcessSnapshotEntry(process.Id, name, path, startTime);
+                        entries.Add(entry);
+
+                        List<ProcessSnapshotEntry> group;
+                        if (!mutableGroups.TryGetValue(path, out group))
+                        {
+                            group = new List<ProcessSnapshotEntry>();
+                            mutableGroups.Add(path, group);
+                        }
+                        group.Add(entry);
                     }
                     catch
                     {
@@ -149,7 +181,26 @@ namespace MultiInstanceGuard.Threading
                 }
             }
 
-            return entries.ToArray();
+            cancellationToken.ThrowIfCancellationRequested();
+            var groups = new Dictionary<string, ProcessSnapshotEntry[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, List<ProcessSnapshotEntry>> pair in mutableGroups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ProcessSnapshotEntry[] groupEntries = pair.Value.ToArray();
+                foreach (ProcessSnapshotEntry entry in groupEntries)
+                    entry.SetInstanceCount(groupEntries.Length);
+                groups.Add(pair.Key, groupEntries);
+            }
+
+            // Sorting is pure snapshot work: do it off the WPF dispatcher.
+            entries.Sort(delegate(ProcessSnapshotEntry left, ProcessSnapshotEntry right)
+            {
+                int nameOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+                return nameOrder != 0 ? nameOrder : left.Id.CompareTo(right.Id);
+            });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return new ProcessSnapshotResult(entries.ToArray(), groups);
         }
     }
 }
@@ -562,17 +613,37 @@ function Stop-GuardDuplicate {
 
 function Select-Keeper {
     param([object[]]$Processes,[hashtable]$KeeperTable,[string]$Key)
-    $keeper = $null
+
+    # Reuse a still-running keeper without invoking a pipeline or sorting.
     $keeperId = $KeeperTable[$Key]
-    if ($keeperId) { $keeper = $Processes | Where-Object { $_.Id -eq $keeperId } | Select-Object -First 1 }
-    if (-not $keeper) {
-        if ($script:Options.KeepOldestInstance) {
-            $keeper = $Processes | Sort-Object @{Expression={ Get-ProcessStartTime $_ }},Id | Select-Object -First 1
-        } else {
-            $keeper = $Processes | Sort-Object Id | Select-Object -First 1
+    if ($null -ne $keeperId) {
+        foreach ($candidate in $Processes) {
+            if ([int]$candidate.Id -eq [int]$keeperId) { return $candidate }
         }
-        if ($keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
     }
+
+    # A single pass selects the oldest (or lowest PID) deterministically.
+    $keeper = $null
+    foreach ($candidate in $Processes) {
+        if ($null -eq $keeper) {
+            $keeper = $candidate
+            continue
+        }
+
+        if ($script:Options.KeepOldestInstance) {
+            $candidateStart = Get-ProcessStartTime $candidate
+            $keeperStart = Get-ProcessStartTime $keeper
+            $startOrder = [datetime]::Compare($candidateStart,$keeperStart)
+            if (($startOrder -lt 0) -or
+                (($startOrder -eq 0) -and ([int]$candidate.Id -lt [int]$keeper.Id))) {
+                $keeper = $candidate
+            }
+        } elseif ([int]$candidate.Id -lt [int]$keeper.Id) {
+            $keeper = $candidate
+        }
+    }
+
+    if ($null -ne $keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
     return $keeper
 }
 
@@ -637,13 +708,19 @@ function Refresh-ProcessGrid {
 
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
-    $rows = @(
-        foreach ($proc in $script:ProcessSnapshot) {
-            if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path; StartTime=$proc.StartTime }
+    if (-not $filter) {
+        # Snapshot entries already expose the DataGrid's binding properties.
+        # Reuse those immutable records instead of cloning every row per scan.
+        $rows = $script:ProcessSnapshot
+    } else {
+        $rows = @(
+            foreach ($proc in $script:ProcessSnapshot) {
+                if ($proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
+                    $proc
+                }
             }
-        }
-    )
+        )
+    }
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
 
@@ -683,21 +760,17 @@ function Complete-GuardScan {
         if ($scanTask.IsCanceled) { throw 'L’analyse des processus a été annulée.' }
         if ($scanTask.IsFaulted) { throw $scanTask.Exception.GetBaseException() }
 
-        # The worker returns detached metadata records, not Process handles.
-        # All state changes and destructive decisions remain on the UI thread.
-        $processes = @($scanTask.Result)
-        $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($item in $processes) {
-            if (-not $groups.ContainsKey($item.Path)) {
-                $groups.Add($item.Path,(New-Object 'System.Collections.Generic.List[object]'))
-            }
-            $groups[$item.Path].Add($item)
-        }
+        # Enumeration, path grouping, instance counts and display ordering have
+        # already been computed from detached metadata by the background worker.
+        # Rule decisions and enforcement remain serialized on this UI dispatcher.
+        $snapshot = $scanTask.Result
+        $processes = @($snapshot.Entries)
+        $groups = $snapshot.Groups
 
         $detectedIds = New-Object 'System.Collections.Generic.HashSet[int]'
         $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
         foreach ($path in $groups.Keys) {
-            $items = @($groups[$path].ToArray())
+            $items = @($groups[$path])
             $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
             if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
             if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
@@ -721,7 +794,7 @@ function Complete-GuardScan {
         foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
             $path = [IO.Path]::GetFullPath($rule.Path)
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
-            $items = @($groups[$path].ToArray())
+            $items = @($groups[$path])
             if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
             $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
             foreach ($item in $items) {
@@ -737,21 +810,9 @@ function Complete-GuardScan {
         foreach ($key in @($script:Keepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:Keepers.Remove($key) } }
 
         $script:DetectedDuplicates = $detectedIds.Count
-        $snapshotRows = @(
-            foreach ($path in $groups.Keys) {
-                $items = @($groups[$path].ToArray())
-                foreach ($item in $items) {
-                    [pscustomobject]@{
-                        Name = $item.Name
-                        Id = $item.Id
-                        Instances = $items.Count
-                        Path = $path
-                        StartTime = $item.StartTime
-                    }
-                }
-            }
-        ) | Sort-Object Name,Id
-        $script:ProcessSnapshot = $snapshotRows
+        # The worker has already sorted this array by name and PID, and each
+        # entry carries its precomputed group size for direct WPF binding.
+        $script:ProcessSnapshot = $processes
         Refresh-ProcessGrid
         $script:ScanCount++
         $script:LastScan = Get-Date

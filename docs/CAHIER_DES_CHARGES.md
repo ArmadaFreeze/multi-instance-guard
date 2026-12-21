@@ -159,7 +159,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- L'énumération des processus et la lecture des métadonnées sont exécutées sur une tâche .NET dédiée et annulable ; une mise en pause ou une fermeture rejette tout résultat en vol avant l'application des règles. Le regroupement, l'application des règles, les décisions de fermeture et les mises à jour WPF restent sur le Dispatcher afin de préserver la sérialisation des actions sensibles ; l'application d'un snapshot volumineux peut encore entraîner un travail UI ponctuel.
+- L'énumération, le regroupement par chemin, le calcul du nombre d'instances et le tri d'affichage sont exécutés sur une tâche .NET dédiée et annulable. Une mise en pause ou une fermeture rejette tout résultat en vol avant l'application des règles. Le Dispatcher conserve les décisions de fermeture et les mises à jour WPF ; il réutilise directement les enregistrements du snapshot et sélectionne l'instance à conserver en un passage linéaire.
 
 ## 9. Données locales et fichiers
 
@@ -226,7 +226,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
 | PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
-| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Lecture des métadonnées déplacée sur un worker .NET dédié ; l'application du snapshot reste sur le Dispatcher et doit être observée sur des machines chargées. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Énumération, regroupement et tri déplacés sur le worker ; application des règles et rendu WPF restent sur le Dispatcher et doivent être mesurés sur des machines chargées. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
 

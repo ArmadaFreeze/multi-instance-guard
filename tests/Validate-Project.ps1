@@ -93,11 +93,14 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 
 # Asynchronous process-enumeration regression guards.
 Assert-Check (
-    $mainContent.Contains('public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId, CancellationToken cancellationToken)') -and
+    $mainContent.Contains('public static Task<ProcessSnapshotResult> Start(int excludedProcessId, CancellationToken cancellationToken)') -and
     $mainContent.Contains('TaskCreationOptions.LongRunning') -and
     $mainContent.Contains('cancellationToken.ThrowIfCancellationRequested()') -and
-    $mainContent.Contains('Process.GetProcesses()')
-) 'Énumération des processus effectuée par une tâche .NET dédiée et annulable'
+    $mainContent.Contains('Process.GetProcesses()') -and
+    $mainContent.Contains('mutableGroups') -and
+    $mainContent.Contains('entries.Sort(') -and
+    $mainContent.Contains('entry.SetInstanceCount(groupEntries.Length)')
+) 'Énumération, regroupement et tri effectués par la tâche .NET dédiée'
 Assert-Check (
     $mainContent.Contains('function Complete-GuardScan') -and
     $mainContent.Contains('$scanTask.Result') -and
@@ -107,6 +110,40 @@ Assert-Check (
     $mainContent.Contains('Stop-GuardDuplicate $item $path') -and
     -not $mainContent.Contains('Stop-GuardDuplicate $item.Process $path')
 ) 'Décisions de protection basées sur les métadonnées détachées'
+
+# Grouping and sorting are precomputed by the worker; no process-group
+# materialization or sorting remains in the completion callback.
+$completeStart = $mainContent.IndexOf('function Complete-GuardScan {',[System.StringComparison]::Ordinal)
+$completeEnd = $mainContent.IndexOf('function Invoke-GuardScan {',$completeStart,[System.StringComparison]::Ordinal)
+if (($completeStart -lt 0) -or ($completeEnd -le $completeStart)) {
+    throw 'La fonction Complete-GuardScan est introuvable ou mal délimitée.'
+}
+$completeBody = $mainContent.Substring($completeStart,$completeEnd-$completeStart)
+Assert-Check (
+    $completeBody.Contains('$groups = $snapshot.Groups') -and
+    $completeBody.Contains('$processes = @($snapshot.Entries)') -and
+    -not $completeBody.Contains('foreach ($item in $processes)') -and
+    -not $completeBody.Contains('Sort-Object Name,Id') -and
+    -not $completeBody.Contains('New-Object ''System.Collections.Generic.Dictionary[string,object]''')
+) 'Callback UI limité à la consommation des groupes déjà calculés'
+
+$keeperStart = $mainContent.IndexOf('function Select-Keeper {',[System.StringComparison]::Ordinal)
+$keeperEnd = $mainContent.IndexOf('function Refresh-Dashboard {',$keeperStart,[System.StringComparison]::Ordinal)
+if (($keeperStart -lt 0) -or ($keeperEnd -le $keeperStart)) {
+    throw 'La fonction Select-Keeper est introuvable ou mal délimitée.'
+}
+$keeperBody = $mainContent.Substring($keeperStart,$keeperEnd-$keeperStart)
+Assert-Check (
+    $keeperBody.Contains('foreach ($candidate in $Processes)') -and
+    -not $keeperBody.Contains('Sort-Object') -and
+    -not $keeperBody.Contains('Where-Object')
+) 'Sélection du processus conservé réalisée en un seul passage'
+Assert-Check (
+    $mainContent.Contains('public int PID { get { return Id; } }') -and
+    $mainContent.Contains('public int Instances { get; private set; }') -and
+    $mainContent.Contains('$rows = $script:ProcessSnapshot')
+) 'Enregistrements de snapshot réutilisés directement par la grille des processus'
+
 
 # Process explorer responsiveness and stable selection.
 Assert-Check (
@@ -196,6 +233,52 @@ Assert-Check (
     $mainContent.Contains('$menuPause.Checked = $script:MonitoringPaused') -and
     $mainContent.Contains('if ($script:MonitoringPaused) { Cancel-GuardScan }')
 ) 'Restauration de configuration synchronise le menu et annule une analyse si nécessaire'
+
+# Exercise the real keeper-selection function using detached metadata records.
+$parseTokens = $null
+$parseErrors = $null
+$functionAst = [System.Management.Automation.Language.Parser]::ParseInput(
+    $mainContent,[ref]$parseTokens,[ref]$parseErrors
+)
+$keeperFunctionAst = $functionAst.Find({
+    param($node)
+    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+    ($node.Name -eq 'Select-Keeper')
+}, $false)
+$startTimeFunctionAst = $functionAst.Find({
+    param($node)
+    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+    ($node.Name -eq 'Get-ProcessStartTime')
+}, $false)
+Assert-Check (($null -ne $keeperFunctionAst) -and ($null -ne $startTimeFunctionAst)) 'Fonctions de sélection et d’horodatage extraites pour test unitaire'
+Invoke-Expression $startTimeFunctionAst.Extent.Text
+Invoke-Expression $keeperFunctionAst.Extent.Text
+
+$sampleProcesses = @(
+    [pscustomobject]@{ Id=42; StartTime=[datetime]'2026-01-03T10:00:00' }
+    [pscustomobject]@{ Id=7; StartTime=[datetime]'2026-01-01T10:00:00' }
+    [pscustomobject]@{ Id=19; StartTime=[datetime]'2026-01-02T10:00:00' }
+)
+$script:Options = [pscustomobject]@{ KeepOldestInstance = $true }
+$sampleKeeperTable = @{}
+$oldest = Select-Keeper -Processes $sampleProcesses -KeeperTable $sampleKeeperTable -Key 'sample'
+Assert-Check ($oldest.Id -eq 7) 'Sélection linéaire de l’instance la plus ancienne'
+
+$sampleProcesses[0].StartTime = [datetime]'2026-01-01T10:00:00'
+$sampleProcesses[1].StartTime = [datetime]'2026-01-04T10:00:00'
+$sampleProcesses[2].StartTime = [datetime]'2026-01-01T10:00:00'
+$oldestTie = Select-Keeper -Processes $sampleProcesses -KeeperTable @{} -Key 'tie'
+Assert-Check ($oldestTie.Id -eq 19) 'Départage déterministe par PID en cas d’heure identique'
+
+$sampleKeeperTable['sample'] = 42
+$retained = Select-Keeper -Processes $sampleProcesses -KeeperTable $sampleKeeperTable -Key 'sample'
+Assert-Check ($retained.Id -eq 42) 'Conservation du keeper existant tant qu’il est présent'
+
+$script:Options.KeepOldestInstance = $false
+$lowestPid = Select-Keeper -Processes $sampleProcesses -KeeperTable @{} -Key 'lowest'
+Assert-Check ($lowestPid.Id -eq 7) 'Sélection linéaire du PID le plus faible lorsque l’option ancienneté est désactivée'
+$emptyKeeper = Select-Keeper -Processes @() -KeeperTable @{} -Key 'empty'
+Assert-Check ($null -eq $emptyKeeper) 'Absence de keeper pour un groupe vide'
 
 # Compile the embedded C# process reader with the .NET compiler available to
 # Windows PowerShell 5.1. This validates the actual worker source without

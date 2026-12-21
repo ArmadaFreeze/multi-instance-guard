@@ -150,7 +150,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération des processus et la lecture des métadonnées sont exécutées sur un worker .NET dédié ; le regroupement, l'application des règles et les mises à jour WPF restent sur le Dispatcher. Une machine très chargée peut donc encore entraîner un bref travail sur le thread UI lors de l'application d'un grand snapshot.
+- L'énumération, le regroupement par chemin, le calcul du nombre d'instances et le tri du tableau sont exécutés sur un worker .NET dédié. Le Dispatcher conserve les décisions de protection et les mises à jour WPF ; il réutilise directement les enregistrements du snapshot sans recopier ni retrier chaque ligne.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.
@@ -158,7 +158,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-L'énumération des processus est maintenant effectuée sur une tâche .NET dédiée ; les résultats détachés sont appliqués par le Dispatcher WPF. La suite de validation statique couvre également les invariants de ce cycle asynchrone.
+L'énumération, le regroupement et le tri des processus sont désormais calculés dans une tâche .NET dédiée. La validation couvre aussi le choix fonctionnel de l'instance conservée.
 
 - XML WPF valide ;
 - 68 noms de contrôles WPF uniques ;

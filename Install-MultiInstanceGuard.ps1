@@ -54,8 +54,13 @@ function Copy-DirectoryContents {
     }
 }
 
-$hadExistingInstallDir = Test-Path -LiteralPath $installDir -PathType Container
-$hadExistingStartMenu = Test-Path -LiteralPath $startMenu -PathType Container
+# Serialize installation and upgrade attempts for this Windows user. The SID-based
+# global mutex also covers multiple interactive sessions for the same profile.
+$installerMutex = $null
+$installerMutexName = $null
+$ownsInstallerMutex = $false
+$hadExistingInstallDir = $false
+$hadExistingStartMenu = $false
 $createdInstallDir = $false
 $createdStartMenu = $false
 $installBackupComplete = $false
@@ -64,8 +69,30 @@ $transactionStarted = $false
 $backupRoot = Join-Path ([IO.Path]::GetTempPath()) ('MultiInstanceGuard-Install-' + [Guid]::NewGuid().ToString('N'))
 $installBackup = Join-Path $backupRoot 'Install'
 $startMenuBackup = Join-Path $backupRoot 'StartMenu'
-$wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
+$wsh = $null
 try {
+    $installerUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $installerMutexName = 'Global\MultiInstanceGuardInstaller-' + $installerUserSid
+    $installerMutex = [System.Threading.Mutex]::new($false, $installerMutexName)
+    try {
+        $ownsInstallerMutex = $installerMutex.WaitOne(0)
+    } catch [System.Threading.AbandonedMutexException] {
+        # WaitOne grants ownership before reporting that the previous installer
+        # terminated without releasing the mutex.
+        $ownsInstallerMutex = $true
+        Write-Warning 'A previous installation ended unexpectedly. No new installation changes will be made.'
+        throw 'Installation aborted because the previous installer left an abandoned lock. Inspect %TEMP%\MultiInstanceGuard-Install-* for a recovery backup before retrying.'
+    }
+    if (-not $ownsInstallerMutex) {
+        throw 'Another MultiInstance Guard installation or upgrade is already running. No files were changed.'
+    }
+
+    $hadExistingInstallDir = Test-Path -LiteralPath $installDir -PathType Container
+    $hadExistingStartMenu = Test-Path -LiteralPath $startMenu -PathType Container
+
+    # Initialize Windows Script Host before the first filesystem mutation.
+    $wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
+
     # Back up both existing destinations before changing either one. A failed
     # backup therefore leaves the current installation and shortcuts untouched.
     New-Item -ItemType Directory -Path $backupRoot -Force -ErrorAction Stop | Out-Null
@@ -202,6 +229,12 @@ catch {
 finally {
     if ($null -ne $wsh) {
         try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wsh) } catch { }
+    }
+    if ($ownsInstallerMutex) {
+        try { $installerMutex.ReleaseMutex() } catch { }
+    }
+    if ($null -ne $installerMutex) {
+        try { $installerMutex.Dispose() } catch { }
     }
 }
 

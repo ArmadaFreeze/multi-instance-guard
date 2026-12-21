@@ -308,10 +308,10 @@ $pauseSetterStart = $mainContent.IndexOf('function Set-MonitoringPaused {', [Sys
 $pauseValidityStart = $mainContent.IndexOf('function Test-ScanResultValidity {', $pauseSetterStart, [System.StringComparison]::Ordinal)
 $pauseSetterBody = $mainContent.Substring($pauseSetterStart, $pauseValidityStart - $pauseSetterStart)
 $pauseSetterConnected = (
+    $pauseSetterBody.Contains('$script:MonitoringPaused = [bool]$Paused') -and
     $pauseSetterBody.Contains('$script:MonitoringStateVersion++') -and
     $mainContent.Contains('Set-MonitoringPaused -Paused (-not [bool]$script:MonitoringPaused)') -and
     $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$script:PauseCheck.IsChecked)') -and
-    $mainContent.Contains('Set-MonitoringPaused -Paused $false') -and
     $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$menuPause.Checked)') -and
     $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$Data.MonitoringPaused)')
 )

@@ -741,6 +741,13 @@ Assert-Check (
 ) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 23 assertions, dont la restauration des deux raccourcis après un échec au second enregistrement'
 & $installerTransactionTestPath
 
+# Verify that global exclusions do not suppress individually configured rules.
+$globalExclusionTestPath = Join-Path $PSScriptRoot 'Test-GlobalExclusions.ps1'
+if (-not (Test-Path -LiteralPath $globalExclusionTestPath -PathType Leaf)) {
+    throw 'tests/Test-GlobalExclusions.ps1 was not found.'
+}
+& $globalExclusionTestPath
+
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
 }

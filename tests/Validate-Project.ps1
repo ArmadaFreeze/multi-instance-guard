@@ -642,6 +642,15 @@ Assert-Check (
 ) 'La suite de démarrage utilise des mocks et verrouille les 8 scénarios attendus'
 & $startupTaskTestPath
 
+# Run installation/uninstallation contracts in the same Windows PowerShell 5.1
+# job. This checks profile-scoped paths, shortcut creation, UAC-only task
+# elevation, task postconditions and the installer/uninstaller SHA manifest.
+$installerContractTestPath = Join-Path $PSScriptRoot 'Validate-Installer.ps1'
+if (-not (Test-Path -LiteralPath $installerContractTestPath -PathType Leaf)) {
+    throw 'tests/Validate-Installer.ps1 was not found.'
+}
+& $installerContractTestPath
+
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
 }

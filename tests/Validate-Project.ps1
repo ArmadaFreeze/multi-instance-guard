@@ -224,7 +224,7 @@ Assert-Check (
 ) 'Noms accessibles présents sur les principaux champs et vues de listes'
 Assert-Check (
     $xamlMatch.Groups['xml'].Value.Contains('x:Name="VersionText"') -and
-    $mainContent.Contains("$versionText.Text = 'VERSION ' + $script:AppVersion")
+    $mainContent.Contains('$versionText.Text = ''VERSION '' + $script:AppVersion')
 ) 'Badge de version lié à la constante applicative'
 
 # Empty-state text must track each filtered list rather than showing a blank panel.

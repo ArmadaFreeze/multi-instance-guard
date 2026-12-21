@@ -815,8 +815,11 @@ $trayGestureCaseCount = [regex]::Matches(
 Assert-Check (
     $trayGestureTestContent.Contains("'Test-TrayRestoreGesture'") -and
     $trayGestureTestContent.Contains('$script:TrayGestureTestCount -ne 8') -and
+    $trayGestureTestContent.Contains('The pending single-click timer must stop in Exit-Guard, accepted Closing and Closed.') -and
+    $trayGestureTestContent.Contains('$script:Window.Add_Closing({') -and
+    $trayGestureTestContent.Contains('$script:Window.Add_Closed({') -and
     $trayGestureCaseCount -eq 8
-) 'La suite NotifyIcon verrouille les huit combinaisons de geste, bouton et préférence'
+) 'La suite NotifyIcon verrouille les huit combinaisons et la libération du timer sur les trois chemins de sortie'
 & $trayGestureTestPath
 
 # Run mocked startup-task behavior tests. Their command shims guarantee that

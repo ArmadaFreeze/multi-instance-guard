@@ -11,7 +11,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID et de l'EXE applicatif, transmission de l'heure de démarrage capturée, refus fail-closed si l'identité est inaccessible ou modifiée, et deny-list critique indépendante des anciennes options ;
-- tests de comportement non destructifs de `Test-ProcessIdentity` et `Test-CriticalProcessName`, exécutés sous Windows PowerShell 5.1 ;
+- exécution de `tests/Test-ProcessSafety.ps1`, qui teste sans lancer ni terminer de processus réel les décisions de `Test-ProcessIdentity` et `Test-CriticalProcessName`, y compris avec une ancienne configuration simulée `ProtectCriticalProcesses=false` ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.

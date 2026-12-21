@@ -111,6 +111,16 @@ Assert-Check (
     ($killIndex -gt $startTimeCheckIndex)
 ) 'Identité du processus revalidée avant Kill()'
 
+# A single left-click on NotifyIcon must restore the window through the dispatcher.
+$trayMouseClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseClick({', [System.StringComparison]::Ordinal)
+$trayMouseClickEnd = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', $trayMouseClickStart, [System.StringComparison]::Ordinal)
+Assert-Check (($trayMouseClickStart -ge 0) -and ($trayMouseClickEnd -gt $trayMouseClickStart)) 'Gestionnaire de clic gauche de la zone de notification trouvé'
+$trayMouseClickBody = $mainContent.Substring($trayMouseClickStart, $trayMouseClickEnd - $trayMouseClickStart)
+Assert-Check (
+    $trayMouseClickBody.Contains('[System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseClickBody.Contains('Queue-UiAction { Show-MainWindow }')
+) 'Clic gauche restaure la fenêtre via le Dispatcher WPF'
+
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (
     $mainContent.Contains('function Queue-UiAction') -and

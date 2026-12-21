@@ -10,7 +10,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection obligatoire des noms critiques et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill() ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles.
@@ -49,4 +49,4 @@ Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WP
 
 ## Tests d'identité et de décision de fermeture
 
-Le workflow exécute `tests/Test-ProcessIdentity.ps1` sous Windows PowerShell 5.1. Le script extrait les fonctions pures de l'AST PowerShell et exécute 9 cas de comparaison d'identité et 16 cas de politique de fermeture : PID de l'application, PID relu différent, chemins absents ou modifiés, heures de démarrage manquantes ou différentes, noms de processus Windows critiques, tout chemin sous le dossier Windows et toutes les instances de l'EXE MultiInstance Guard compilé. Ces tests ne démarrent pas WPF et ne ferment aucun processus réel.
+Le workflow exécute `tests/Test-ProcessIdentity.ps1` sous Windows PowerShell 5.1. Le script extrait les fonctions pures de l'AST PowerShell et exécute 9 cas de comparaison d'identité et 17 cas de politique de fermeture : PID de l'application, PID relu différent, chemins absents ou modifiés, heures de démarrage manquantes ou différentes, noms de processus Windows critiques, tout chemin sous le dossier Windows, la distinction avec un dossier voisin nommé `Windows.old` et toutes les instances de l'EXE MultiInstance Guard compilé. Ces tests ne démarrent pas WPF et ne ferment aucun processus réel.

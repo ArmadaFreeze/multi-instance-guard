@@ -44,7 +44,7 @@ function Test-ScheduledTaskExists {
     try {
         $taskService = New-Object -ComObject 'Schedule.Service' -ErrorAction Stop
         $taskService.Connect()
-        $taskFolder = $taskService.GetFolder('\\')
+        $taskFolder = $taskService.GetFolder('\')
         $taskCollection = $taskFolder.GetTasks(1)
         for ($index = 1; $index -le [int]$taskCollection.Count; $index++) {
             $taskItem = $null

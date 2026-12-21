@@ -523,6 +523,23 @@ function Test-PathInList {
     return $false
 }
 
+# These exclusions belong to global monitoring only. Individual executable
+# rules are evaluated independently later in Complete-GuardScan.
+function Test-GlobalPathExcluded {
+    param([AllowNull()][string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $true }
+    if ($script:Options.ExcludeWindowsFolder -and $script:WindowsRoot -and
+        $Path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { return $true }
+    if ($script:Options.ExcludeWindowsApps -and $Path -match '\\WindowsApps\\') { return $true }
+    if (Test-PathInList $script:ExcludedPaths $Path) { return $true }
+
+    $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
+    if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { return $true }
+
+    return $false
+}
+
 function Get-ProcessPath {
     param($Process)
     try { return [IO.Path]::GetFullPath($Process.MainModule.FileName) } catch { return $null }
@@ -916,13 +933,9 @@ function Complete-GuardScan {
         $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
         foreach ($path in $groups.Keys) {
             $items = @($groups[$path].ToArray())
-            $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
-            if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
-            if (Test-PathInList $script:ExcludedPaths $path) { continue }
-            if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
+            $globalPathExcluded = Test-GlobalPathExcluded -Path $path
 
-            if ($script:GlobalEnabled -and $items.Count -gt 1) {
+            if ($script:GlobalEnabled -and -not $globalPathExcluded -and $items.Count -gt 1) {
                 $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
                 $keeperProcess = $null
                 $keeperVerificationFailed = $false

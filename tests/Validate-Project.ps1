@@ -61,6 +61,10 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
+Assert-Check ($mainContent.Contains('function Set-AdaptiveLayout') -and $mainContent.Contains('$script:Window.Add_SizeChanged({ Set-AdaptiveLayout })')) 'Disposition WPF adaptative recalculée au redimensionnement'
+Assert-Check ($mainContent.Contains('DashboardCardsGrid') -and $mainContent.Contains('ProtectionPanelsGrid') -and $mainContent.Contains('SettingsColumnsGrid')) 'Grilles principales préparées pour les fenêtres compactes'
+Assert-Check ($mainContent.Contains('IsKeyboardFocused') -and $mainContent.Contains('VirtualizationMode') -and $mainContent.Contains('EnableRowVirtualization')) 'Focus clavier et virtualisation WPF activés'
+Assert-Check ($mainContent.Contains('VERSION 2.0.2')) 'Version affichée synchronisée avec la version de l’application'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)

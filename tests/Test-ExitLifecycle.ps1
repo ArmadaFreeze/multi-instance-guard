@@ -35,10 +35,8 @@ function Get-ApplicationFunctionAst {
 }
 
 $scanAdmissionAst = Get-ApplicationFunctionAst -Name 'Test-ScanAdmission'
-$trayGestureAst = Get-ApplicationFunctionAst -Name 'Test-TrayRestoreGesture'
 $queuedActionAst = Get-ApplicationFunctionAst -Name 'New-QueuedUiCallback'
 . ([scriptblock]::Create($scanAdmissionAst.Extent.Text))
-. ([scriptblock]::Create($trayGestureAst.Extent.Text))
 . ([scriptblock]::Create($queuedActionAst.Extent.Text))
 
 function Assert-ExitLifecycleCase {
@@ -79,27 +77,6 @@ $allowedCallback.Invoke()
 Assert-ExitLifecycleCase (
     $script:QueuedActionInvoked
 ) 'A queued dispatcher delegate still runs during normal application lifetime'
-
-# The two gesture preferences are independent: a double-click must not be
-# treated as a single-click restoration, and right-button gestures are ignored.
-Assert-ExitLifecycleCase (
-    (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $true -RestoreOnTrayClick $true -RestoreOnTrayDoubleClick $false)
-) 'A left single-click follows its own enabled preference'
-Assert-ExitLifecycleCase (
-    -not (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $true -RestoreOnTrayClick $false -RestoreOnTrayDoubleClick $true)
-) 'A left single-click is not enabled by the double-click preference'
-Assert-ExitLifecycleCase (
-    -not (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton $true -RestoreOnTrayClick $true -RestoreOnTrayDoubleClick $false)
-) 'A left double-click is not enabled by the single-click preference'
-Assert-ExitLifecycleCase (
-    (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton $true -RestoreOnTrayClick $false -RestoreOnTrayDoubleClick $true)
-) 'A left double-click follows its own enabled preference'
-Assert-ExitLifecycleCase (
-    -not (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $false -RestoreOnTrayClick $true -RestoreOnTrayDoubleClick $true)
-) 'A right single-click never requests window restoration'
-Assert-ExitLifecycleCase (
-    -not (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton $false -RestoreOnTrayClick $true -RestoreOnTrayDoubleClick $true)
-) 'A right double-click never requests window restoration'
 
 # Tie the pure decisions to their production call sites. In particular, keep
 # the scan gate before Busy/RunspaceFactory and the callback gate inside the

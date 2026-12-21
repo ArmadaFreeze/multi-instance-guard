@@ -1,4 +1,4 @@
-﻿MULTIINSTANCE GUARD 2.0.2
+﻿MULTIINSTANCE GUARD 2.0.3
 =======================
 
 Une application Windows pour surveiller les instances multiples d'un même fichier EXE.
@@ -43,7 +43,7 @@ FONCTIONS
 - Mode aperçu : les doublons sont journalisés, mais aucun processus n'est fermé.
 - Fermeture automatique disponible uniquement après activation explicite et confirmation.
 - Conservation de préférence de l'instance la plus ancienne.
-- Protection supplémentaire des noms de processus Windows critiques.
+- Protection permanente et non désactivable d'une liste de processus Windows critiques ; les anciennes configurations ne peuvent pas l'assouplir.
 - Notifications, sons, réduction dans la zone de notification et menu contextuel. Les actions du menu sont remises au dispatcher WPF pour éviter de bloquer le callback natif de l’icône.
 - Lancement avec Windows via le Planificateur de tâches (privilèges élevés).
 - Journal d'activité exportable en TXT ou CSV.
@@ -57,7 +57,7 @@ SÉCURITÉ / LIMITES
   plusieurs instances. Conservez le mode aperçu au départ et ajoutez des exclusions si besoin.
 - L'exclusion intégrée évite plusieurs navigateurs, suites bureautiques, launchers de jeux,
   utilitaires et hôtes courants. Elle ne constitue pas une garantie exhaustive.
-- La protection des processus critiques est une seconde barrière, pas une garantie absolue.
+- Une liste de refus des processus système connus est toujours appliquée, indépendamment des paramètres utilisateur.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
 - L’énumération des processus reste synchrone sur le thread UI ; un très grand nombre de processus ou des accès bloqués peuvent encore retarder brièvement l’interface.
 - L'application ne désactive pas de services Windows, ne modifie pas les exécutables surveillés
@@ -86,3 +86,14 @@ CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
 - Destruction propre du NotifyIcon et du ContextMenuStrip à la fermeture.
 - Pour mettre à jour une installation existante, fermez l’ancienne version puis relancez
   Install-MultiInstanceGuard.bat depuis cette archive.
+CORRECTIF 2.0.3 — IDENTITÉ ET PROTECTION DES PROCESSUS
+-----------------------------------------------------
+- Le chemin et l'heure de démarrage capturés pendant le scan doivent correspondre
+  aux informations relues juste avant la fermeture ; toute donnée manquante ou
+  incohérente entraîne un refus de fermeture.
+- Le PID de l'application et le chemin de son EXE compilé sont protégés.
+- La liste de refus des processus Windows critiques est permanente et ne peut
+  pas être désactivée par l'interface ni par une ancienne configuration.
+- Les tests de décision sont non destructifs : aucun processus réel n'est fermé.
+- Cette version n'est pas déclarée stable avant la validation WPF / tray / processus
+  sur un poste Windows 10/11 interactif.

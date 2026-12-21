@@ -36,7 +36,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Identité processus | Vérifier PID, chemin et heure de démarrage avant fermeture ; si l'heure de démarrage est inaccessible ou change, la fermeture automatique doit être refusée. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
-| Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |
+| Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, synchronisation de la tâche de démarrage Windows, configuration corrompue, export TXT/CSV et rotation du journal. |
 | Installation | Installation propre, mise à jour, conservation des données, désinstallation et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 

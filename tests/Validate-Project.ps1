@@ -723,8 +723,8 @@ Assert-Check (
     $installerTransactionTestContent.Contains('InstallerTransactionUninstallerPath') -and
     $installerTransactionTestContent.Contains('function Invoke-InstallerTransactionMutexProbe') -and
     $installerTransactionTestContent.Contains('BeginInvoke()') -and
-    $transactionAssertionCount -eq 21
-) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 21 assertions avec des runspaces concurrents'
+    $transactionAssertionCount -eq 23
+) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 23 assertions, dont la restauration des deux raccourcis après un échec au second enregistrement'
 & $installerTransactionTestPath
 
 foreach ($check in $script:PassedChecks) {

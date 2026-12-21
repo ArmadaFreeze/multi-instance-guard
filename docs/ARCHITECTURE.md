@@ -42,6 +42,9 @@ Dans la version décrite ici, `Invoke-GuardScan` est appelé par le timer WPF et
 
 Le drapeau `$script:Busy` empêche le lancement d'une seconde analyse pendant qu'une première est en cours. Les handles `System.Diagnostics.Process` récupérés pour le scan sont libérés dans le bloc `finally`.
 
+Le scan ignore le PID du processus courant, mais le code présent sur `main` ne filtre pas systématiquement les autres processus dont l'image exécutable est celle de MultiInstance Guard. Cette protection de toutes les instances de l'image applicative doit être traitée comme un invariant lors de l'évolution du moteur.
+
+
 **Limite importante de cette version :** le drapeau anti-chevauchement ne déplace pas le travail hors du thread UI. L'énumération, la lecture des métadonnées et le traitement des groupes peuvent donc retarder la réponse de WPF lorsque le système est chargé ou qu'un accès processus prend du temps.
 
 ### Règles individuelles et mode global

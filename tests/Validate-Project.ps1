@@ -325,7 +325,9 @@ $startMenuPathAssignment = $uninstallerContent.IndexOf('$startMenu = Join-Path $
 $installPathAssignment = $uninstallerContent.IndexOf('$installDir = Join-Path $localAppDataRoot', [System.StringComparison]::Ordinal)
 $taskInventoryStart = $uninstallerContent.IndexOf('$taskFolder.GetTasks(1)', [System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstallerContent.IndexOf('Could not inspect scheduled task', [System.StringComparison]::Ordinal)
-$taskDeleteStart = $uninstallerContent.IndexOf('& schtasks.exe /Delete', [System.StringComparison]::Ordinal)
+$taskExeAssignment = $uninstallerContent.IndexOf('$taskExe = Join-Path $systemRoot', [System.StringComparison]::Ordinal)
+$taskExeValidation = $uninstallerContent.IndexOf('Test-Path -LiteralPath $taskExe -PathType Leaf', $taskExeAssignment, [System.StringComparison]::Ordinal)
+$taskDeleteStart = $uninstallerContent.IndexOf('& $taskExe /Delete', [System.StringComparison]::Ordinal)
 $elevationStart = $uninstallerContent.IndexOf('Start-Process -FilePath $taskExe', [System.StringComparison]::Ordinal)
 $uacFailureExit = $uninstallerContent.IndexOf('exit 1', $elevationStart, [System.StringComparison]::Ordinal)
 $taskExitCodeCheck = $uninstallerContent.IndexOf('$taskProcess.ExitCode -ne 0', [System.StringComparison]::Ordinal)
@@ -345,7 +347,9 @@ Assert-Check (
     $installPathAssignment -gt $startMenuPathAssignment -and
     $taskInventoryStart -gt $installPathAssignment -and
     $taskInventoryFailure -gt $taskInventoryStart -and
-    $taskDeleteStart -gt $taskInventoryFailure -and
+    $taskExeAssignment -gt $taskInventoryFailure -and
+    $taskExeValidation -gt $taskExeAssignment -and
+    $taskDeleteStart -gt $taskExeValidation -and
     $elevationStart -gt $taskDeleteStart -and
     $uacFailureExit -gt $elevationStart -and
     $taskExitCodeCheck -gt $elevationStart -and
@@ -362,8 +366,10 @@ Assert-Check (
     $uninstallerContent.Contains("New-Object -ComObject 'Schedule.Service'") -and
     $uninstallerContent.Contains('$taskFolder.GetTasks(1)') -and
     $uninstallerContent.Contains('ReleaseComObject($comObject)') -and
-    $uninstallerContent.Contains("'System32\schtasks.exe'") -and
-    -not $uninstallerContent.Contains("'System32\\schtasks.exe'") -and
+    $uninstallerContent.Contains('$taskExe = Join-Path $systemRoot') -and
+    $uninstallerContent.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
+    $uninstallerContent.Contains('& $taskExe /Delete') -and
+    -not $uninstallerContent.Contains('& schtasks.exe') -and
     $uninstallerContent.Contains('-Verb RunAs -Wait -PassThru') -and
     $uninstallerContent.Contains('Administrator permission was not granted') -and
     $uninstallerContent.Contains('%APPDATA%\MultiInstanceGuard') -and
@@ -723,7 +729,7 @@ Assert-Check (($startupCommandStart -ge 0) -and ($startupCommandEnd -gt $startup
 $startupCommandBody = $mainContent.Substring($startupCommandStart, $startupCommandEnd - $startupCommandStart)
 Assert-Check (
     $startupCommandBody.Contains('$systemRoot = [string]$env:SystemRoot') -and
-    $startupCommandBody.Contains("Join-Path $systemRoot 'System32\\schtasks.exe'") -and
+    $startupCommandBody -match 'Join-Path \$systemRoot ''System32\\schtasks\.exe''' -and
     $startupCommandBody.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
     $startupCommandBody.Contains('& $taskExe @Arguments') -and
     -not $startupCommandBody.Contains('& schtasks.exe') -and

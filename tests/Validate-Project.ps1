@@ -164,7 +164,7 @@ Assert-Check (
     $refreshBody.Contains('[datetime]$_.StartTime -eq $selectedProcessStartTime') -and
     $refreshBody.Contains('$script:ProcessGrid.SelectedItem = $selectedRow') -and
     $refreshBody.Contains('Update-SelectionActions')
-) 'Sélection du processus conservée lorsque son PID et son chemin restent identiques'
+) 'Sélection du processus conservée lorsque PID, chemin et heure de démarrage restent identiques'
 
 # UI feedback and accessibility regression guards.
 Assert-Check (

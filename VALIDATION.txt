@@ -1,6 +1,12 @@
 ﻿VALIDATION — MULTIINSTANCE GUARD 2.0.2
 ======================================
 
+Améliorations UI/UX et accessibilité :
+- Le badge de version est relié à la constante applicative et affiche la version complète.
+- Les commandes de modification/suppression et les actions de l’explorateur sont désactivées jusqu’à la sélection d’un élément ; leur disponibilité suit les événements de sélection.
+- Les boutons, champs, onglets, cellules de tableau et éléments de liste exposent des états visuels de survol, pression, sélection et focus clavier.
+- Les boutons d’action contextuelle indiquent dans leur info-bulle la sélection nécessaire.
+
 Correctif du blocage du menu de zone de notification :
 - La fenêtre principale n’utilise plus ShowDialog() : elle est désormais lancée avec
   Show(), puis la boucle de messages WPF est gérée par Dispatcher.Run().
@@ -13,8 +19,8 @@ Correctif du blocage du menu de zone de notification :
 
 Contrôles statiques effectués dans l’environnement de préparation :
 - XAML WPF embarqué valide en XML : OK.
-- Noms x:Name uniques : OK (66 contrôles).
-- Tous les noms Get-Control existent dans le XAML : OK (64 références distinctes).
+- Noms x:Name uniques : 67 contrôles (à confirmer par la validation Windows CI).
+- Tous les noms Get-Control existent dans le XAML : 65 références distinctes (à confirmer par la validation Windows CI).
 - Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
   chaînes littérales : OK.
 - Fenêtre principale ShowDialog() supprimée ; les ShowDialog() restants concernent

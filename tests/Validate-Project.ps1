@@ -91,6 +91,35 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+# UI feedback and accessibility regression guards.
+Assert-Check (
+    $mainContent.Contains('x:Name="VersionText"') -and
+    $mainContent.Contains("Get-Control 'VersionText'") -and
+    $mainContent.Contains('$versionText.Text = ''VERSION '' + $script:AppVersion')
+) 'Badge de version lié à la version applicative'
+
+$selectionActionNames = @(
+    'ToggleRuleButton','RemoveRuleButton','RemoveExcludeButton',
+    'ProtectSelectedProcessButton','OpenSelectedProcessButton','CopySelectedProcessButton'
+)
+$disabledSelectionActions = @(
+    foreach ($actionName in $selectionActionNames) {
+        $buttonPattern = '<Button(?=[^>]*x:Name="' + [regex]::Escape($actionName) + '")(?=[^>]*IsEnabled="False")[^>]*/>'
+        if ([regex]::IsMatch($mainContent,$buttonPattern)) { $actionName }
+    }
+)
+Assert-Check ($disabledSelectionActions.Count -eq $selectionActionNames.Count) 'Actions contextuelles désactivées sans sélection initiale'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActions') -and
+    $mainContent.Contains('$script:RulesGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ExcludeList.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ProcessGrid.Add_SelectionChanged')
+) 'Actions contextuelles réactivées selon la sélection courante'
+Assert-Check (
+    $mainContent.Contains('Property="IsKeyboardFocused"') -and
+    $mainContent.Contains('Property="IsKeyboardFocusWithin"')
+) 'États de focus clavier visibles sur les contrôles interactifs'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'

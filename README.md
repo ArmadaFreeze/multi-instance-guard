@@ -51,7 +51,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 
 ### Interface et zone de notification
 
-- Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres.
+- Interface WPF sombre organisée en quatre espaces : tableau de bord, protection et processus, journal d'activité, paramètres ; états de focus clavier visibles, sélections contrastées et actions contextuelles indisponibles tant qu'aucun élément n'est sélectionné.
 - Réduction dans la zone de notification.
 - Menu contextuel de l'icône : ouvrir, analyser, mettre en pause/reprendre, activer/désactiver le mode global, activer/désactiver la fermeture automatique et quitter.
 - Double-clic sur l'icône pour restaurer la fenêtre (selon le réglage).
@@ -157,11 +157,11 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La validation statique de la version 2.0.2 a relevé :
+La suite de validation statique couvre notamment :
 
 - XML WPF valide ;
-- 66 noms de contrôles WPF uniques ;
-- 64 références distinctes `Get-Control` résolues ;
+- 67 noms de contrôles WPF uniques ;
+- 65 références distinctes `Get-Control` résolues ;
 - délimiteurs PowerShell équilibrés ;
 - actions du menu de notification envoyées au dispatcher WPF ;
 - intégrité de l'archive ZIP vérifiée.

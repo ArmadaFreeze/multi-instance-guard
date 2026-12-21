@@ -14,11 +14,12 @@
 - L'inventaire des processus et la lecture de leurs métadonnées s'effectuent dans un runspace PowerShell dédié.
 - Les handles des objets Process sont libérés dans le worker ; seules les métadonnées sont transmises à l'interface.
 - Les scans sont sérialisés ; les mises à jour WPF restent sur le Dispatcher.
+- Le keeper mémorisé associe désormais le PID à l'heure de démarrage ; un PID réutilisé n'est plus reconnu comme l'ancienne instance.
 - Un compteur d'état invalide tout résultat de scan automatique si une pause puis une reprise survient avant sa finalisation ; les scans manuels restent explicitement séparés.
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation
-- Ajout de 9 cas de comparaison d'identité et de 19 cas de politique de fermeture non destructifs (28 cas au total), dont la distinction entre `C:\Windows\` et `C:\Windows.old\`.
+- Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture et 6 cas de sélection du keeper (34 cas non destructifs au total), dont la distinction entre `C:\Windows\` et `C:\Windows.old\`, la réutilisation d'un PID et les heures de démarrage inconnues.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.

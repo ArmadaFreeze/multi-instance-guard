@@ -42,7 +42,7 @@ FONCTIONS
   aux règles, ouverture de l'emplacement et copie du chemin.
 - Mode aperçu : les doublons sont journalisés, mais aucun processus n'est fermé.
 - Fermeture automatique disponible uniquement après activation explicite et confirmation.
-- Conservation de préférence de l'instance la plus ancienne.
+- Conservation de préférence de l'instance la plus ancienne ; l'identité du keeper associe PID et heure de démarrage pour écarter les PID réutilisés.
 - Protection obligatoire et non désactivable des processus Windows critiques.
 - Aucun exécutable situé sous le dossier Windows ne peut être fermé.
 - Le PID et l'image EXE de MultiInstance Guard sont protégés.
@@ -86,7 +86,7 @@ CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 --------------------------------------
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.
-- Vingt-huit cas de test non destructifs couvrent l'identité des processus et les barrières de fermeture ; leur exécution Windows doit être confirmée sur le commit de la PR.
+- Trente-quatre cas de test non destructifs couvrent l'identité des processus, les barrières de fermeture et la sélection du keeper face aux PID réutilisés ; leur exécution Windows doit être confirmée sur le commit de la PR.
 - L’inventaire de processus est réalisé en arrière-plan ; les handles `Process` sont libérés dans le worker, sans transférer d’objets `Process` vers l’interface.
 - La fermeture de l’application demande l’arrêt asynchrone du worker ; les résultats obsolètes ne sont pas appliqués après une mise en pause.
 

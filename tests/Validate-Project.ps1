@@ -333,6 +333,19 @@ Assert-Check (
     $ruleStopCall
 ) 'Heure de démarrage capturée au scan et transmise aux deux chemins de fermeture'
 
+
+$keeperStart = $mainContent.IndexOf('function Select-Keeper {', [System.StringComparison]::Ordinal)
+$keeperEnd = $mainContent.IndexOf('function Refresh-Dashboard {', $keeperStart, [System.StringComparison]::Ordinal)
+Assert-Check (($keeperStart -ge 0) -and ($keeperEnd -gt $keeperStart)) 'Fonction de sélection du keeper présente'
+$keeperBody = $mainContent.Substring($keeperStart, $keeperEnd - $keeperStart)
+Assert-Check (
+    $keeperBody.Contains('$storedIdentity.StartTime') -and
+    $keeperBody.Contains('Test-ProcessIdentity') -and
+    $keeperBody.Contains('StartTime = [datetime]$keeper.StartTime') -and
+    -not $mainContent.Contains('$script:GlobalKeepers[$path] = [int]$items[0].Id') -and
+    -not $mainContent.Contains('$script:Keepers[$path] = [int]$items[0].Id')
+) 'Identité du keeper revalidée par PID et heure de démarrage ; PID seul refusé'
+
 # The source checksum manifest must describe the exact checked-in application script.
 $manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {

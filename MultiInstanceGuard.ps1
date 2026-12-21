@@ -595,15 +595,39 @@ function Stop-GuardDuplicate {
 function Select-Keeper {
     param([object[]]$Processes,[hashtable]$KeeperTable,[string]$Key)
     $keeper = $null
-    $keeperId = $KeeperTable[$Key]
-    if ($keeperId) { $keeper = $Processes | Where-Object { $_.Id -eq $keeperId } | Select-Object -First 1 }
+    $storedIdentity = $KeeperTable[$Key]
+
+    # A PID can be reused after the original process exits. Keep the existing
+    # keeper only when both its PID and its captured start time still match.
+    if ($null -ne $storedIdentity -and
+        $null -ne $storedIdentity.PSObject.Properties['Id'] -and
+        $null -ne $storedIdentity.PSObject.Properties['StartTime']) {
+        try {
+            $storedId = [int]$storedIdentity.Id
+            $storedStartTime = [datetime]$storedIdentity.StartTime
+            if ($storedStartTime -ne [datetime]::MaxValue) {
+                $keeper = $Processes | Where-Object {
+                    ([int]$_.Id -eq $storedId) -and
+                    (Test-ProcessIdentity -ExpectedPath $Key -ActualPath ([string]$_.Path) -ExpectedStartTime $storedStartTime -ActualStartTime ([datetime]$_.StartTime))
+                } | Select-Object -First 1
+            }
+        } catch {
+            $keeper = $null
+        }
+    }
+
     if (-not $keeper) {
         if ($script:Options.KeepOldestInstance) {
-            $keeper = $Processes | Sort-Object @{Expression={ Get-ProcessStartTime $_ }},Id | Select-Object -First 1
+            $keeper = $Processes | Sort-Object @{Expression={ $_.StartTime }},Id | Select-Object -First 1
         } else {
             $keeper = $Processes | Sort-Object Id | Select-Object -First 1
         }
-        if ($keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
+    }
+    if ($keeper) {
+        $KeeperTable[$Key] = [pscustomobject]@{
+            Id = [int]$keeper.Id
+            StartTime = [datetime]$keeper.StartTime
+        }
     }
     return $keeper
 }
@@ -792,7 +816,7 @@ function Complete-GuardScan {
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
-                $script:GlobalKeepers[$path] = [int]$items[0].Id
+                $null = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
             }
         }
 
@@ -802,7 +826,9 @@ function Complete-GuardScan {
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
             $items = @($groups[$path].ToArray())
             if ($items.Count -lt 2) {
-                if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }
+                if ($items.Count -eq 1) {
+                    $null = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
+                }
                 continue
             }
             $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path

@@ -45,6 +45,16 @@ if ($null -eq $policyFunction) {
 }
 
 . ([scriptblock]::Create($identityFunction.Extent.Text))
+
+$keeperFunction = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Select-Keeper'
+}, $true)
+if ($null -eq $keeperFunction) {
+    throw 'Select-Keeper function was not found in MultiInstanceGuard.ps1.'
+}
+. ([scriptblock]::Create($keeperFunction.Extent.Text))
 . ([scriptblock]::Create($policyFunction.Extent.Text))
 
 $startTime = [datetime]::Parse('2026-01-02T03:04:05Z').ToUniversalTime()
@@ -279,5 +289,68 @@ foreach ($case in $policyCases) {
     Write-Host ("PASS: {0}" -f $case.Name)
 }
 
-$totalCases = $identityCases.Count + $policyCases.Count
-Write-Host ("All {0} process identity and termination policy tests passed." -f $totalCases) -ForegroundColor Green
+$keeperTestCount = 0
+$script:Options = [pscustomobject]@{ KeepOldestInstance = $true }
+$keeperPath = 'C:\Tools\Sample.exe'
+$earlierStartTime = $startTime.AddSeconds(5)
+$laterStartTime = $startTime.AddSeconds(10)
+
+$initialKeeperTable = @{}
+$initialCandidates = @(
+    [pscustomobject]@{ Id = 401; Path = $keeperPath; StartTime = $laterStartTime }
+    [pscustomobject]@{ Id = 402; Path = $keeperPath; StartTime = $earlierStartTime }
+)
+$initialKeeper = Select-Keeper -Processes $initialCandidates -KeeperTable $initialKeeperTable -Key $keeperPath
+$storedKeeper = $initialKeeperTable[$keeperPath]
+if ($initialKeeper.Id -ne 402 -or $storedKeeper.Id -ne 402 -or $storedKeeper.StartTime -ne $earlierStartTime) {
+    throw 'FAIL: The oldest process was not stored with its complete PID/start-time identity.'
+}
+Write-Host 'PASS: The oldest keeper is stored with PID and start time.'
+$keeperTestCount++
+
+$script:Options.KeepOldestInstance = $false
+$stableKeeperTable = @{ $keeperPath = [pscustomobject]@{ Id = 402; StartTime = $earlierStartTime } }
+$stableCandidates = @(
+    [pscustomobject]@{ Id = 401; Path = $keeperPath; StartTime = $laterStartTime }
+    [pscustomobject]@{ Id = 402; Path = $keeperPath; StartTime = $earlierStartTime }
+)
+$stableKeeper = Select-Keeper -Processes $stableCandidates -KeeperTable $stableKeeperTable -Key $keeperPath
+if ($stableKeeper.Id -ne 402) { throw 'FAIL: A still-identical keeper was not retained.' }
+Write-Host 'PASS: A keeper is retained when its PID and start time still match.'
+$keeperTestCount++
+
+$script:Options.KeepOldestInstance = $true
+$reusedKeeperTable = @{ $keeperPath = [pscustomobject]@{ Id = 401; StartTime = $earlierStartTime } }
+$reusedPidCandidates = @(
+    [pscustomobject]@{ Id = 401; Path = $keeperPath; StartTime = $laterStartTime }
+    [pscustomobject]@{ Id = 402; Path = $keeperPath; StartTime = $earlierStartTime.AddSeconds(1) }
+)
+$reusedPidKeeper = Select-Keeper -Processes $reusedPidCandidates -KeeperTable $reusedKeeperTable -Key $keeperPath
+if ($reusedPidKeeper.Id -ne 402) { throw 'FAIL: A recycled PID was incorrectly treated as the original keeper.' }
+Write-Host 'PASS: A recycled PID does not retain the old keeper identity.'
+$keeperTestCount++
+
+$unknownKeeperTable = @{ $keeperPath = [pscustomobject]@{ Id = 401; StartTime = $unknownTime } }
+$unknownKeeper = Select-Keeper -Processes $reusedPidCandidates -KeeperTable $unknownKeeperTable -Key $keeperPath
+if ($unknownKeeper.Id -ne 402) { throw 'FAIL: An unknown keeper start time was trusted.' }
+Write-Host 'PASS: An unknown keeper start time is not trusted.'
+$keeperTestCount++
+
+$unknownCurrentTable = @{ $keeperPath = [pscustomobject]@{ Id = 401; StartTime = $earlierStartTime } }
+$unknownCurrentCandidates = @(
+    [pscustomobject]@{ Id = 401; Path = $keeperPath; StartTime = $unknownTime }
+    [pscustomobject]@{ Id = 402; Path = $keeperPath; StartTime = $laterStartTime }
+)
+$unknownCurrentKeeper = Select-Keeper -Processes $unknownCurrentCandidates -KeeperTable $unknownCurrentTable -Key $keeperPath
+if ($unknownCurrentKeeper.Id -ne 402) { throw 'FAIL: An unknown current start time was accepted as the remembered keeper.' }
+Write-Host 'PASS: An unknown current start time invalidates a remembered keeper.'
+$keeperTestCount++
+
+$legacyKeeperTable = @{ $keeperPath = [int]401 }
+$legacyKeeper = Select-Keeper -Processes $reusedPidCandidates -KeeperTable $legacyKeeperTable -Key $keeperPath
+if ($legacyKeeper.Id -ne 402) { throw 'FAIL: A PID-only keeper entry was trusted without process identity.' }
+Write-Host 'PASS: A PID-only keeper entry is discarded.'
+$keeperTestCount++
+
+$totalCases = $identityCases.Count + $policyCases.Count + $keeperTestCount
+Write-Host ("All {0} process identity, termination policy and keeper-selection tests passed." -f $totalCases) -ForegroundColor Green

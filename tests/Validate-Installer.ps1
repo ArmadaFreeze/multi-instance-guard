@@ -116,6 +116,24 @@ Assert-Contract (
     $mutexDispose -gt $mutexRelease
 ) 'Concurrent installation attempts for one Windows user are serialized before destination checks and the mutex is released'
 
+$uninstallerMutexCreation = $uninstaller.IndexOf('[System.Threading.Mutex]::new($false, $uninstallerMutexName)',[System.StringComparison]::Ordinal)
+$uninstallerMutexName = $uninstaller.IndexOf("'Global\MultiInstanceGuardInstaller-' + $uninstallerUserSid",[System.StringComparison]::Ordinal)
+$uninstallerMutexAcquire = $uninstaller.IndexOf('$uninstallerMutex.WaitOne(0)',[System.StringComparison]::Ordinal)
+$uninstallerMutexBusyFailure = $uninstaller.IndexOf('Another MultiInstance Guard installation, upgrade or uninstallation is already running.',[System.StringComparison]::Ordinal)
+$uninstallerTaskInspection = $uninstaller.IndexOf('$taskExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
+$uninstallerMutexRelease = $uninstaller.IndexOf('$uninstallerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
+$uninstallerMutexDispose = $uninstaller.IndexOf('$uninstallerMutex.Dispose()',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $uninstaller.Contains('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value') -and
+    $uninstallerMutexName -ge 0 -and
+    $uninstallerMutexCreation -gt $uninstallerMutexName -and
+    $uninstallerMutexAcquire -gt $uninstallerMutexCreation -and
+    $uninstallerMutexBusyFailure -gt $uninstallerMutexAcquire -and
+    $uninstallerTaskInspection -gt $uninstallerMutexBusyFailure -and
+    $uninstallerMutexRelease -gt $uninstallerTaskInspection -and
+    $uninstallerMutexDispose -gt $uninstallerMutexRelease
+) 'Installer and uninstaller share the same per-user mutex; uninstallation checks lock ownership before Task Scheduler inspection and releases it afterwards'
+
 Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'

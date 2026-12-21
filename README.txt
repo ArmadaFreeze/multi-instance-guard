@@ -98,6 +98,7 @@ AJOUT 2.0.4 — ZONE DE NOTIFICATION ET ARRÊT
 AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
 ------------------------------------------------------
 - Le clic gauche simple et le double-clic gauche disposent de réglages indépendants pour restaurer la fenêtre. Le clic simple attend le délai système de double-clic ; un double-clic annule sa restauration en attente et le clic droit conserve le menu sans restaurer.
+- Le timer du clic simple en attente est arrêté lors d'une sortie réelle, y compris par la croix WPF, et lors de la destruction de la fenêtre.
 - Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
 - La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 - Les cinq suites automatisées comportent 76 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 8 transitions simulées de tâche planifiée et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.

@@ -72,8 +72,28 @@ function Test-ScheduledTaskExists {
     }
 }
 
-$task = 'MultiInstanceGuard'
-$taskExists = Test-ScheduledTaskExists -TaskName $task
+# Use the same per-user lock as the installer. This prevents uninstall from
+# deleting profile files while an installation or upgrade is replacing them.
+$uninstallerUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$uninstallerMutexName = 'Global\MultiInstanceGuardInstaller-' + $uninstallerUserSid
+$uninstallerMutex = $null
+$ownsUninstallerMutex = $false
+try {
+    $uninstallerMutex = [System.Threading.Mutex]::new($false, $uninstallerMutexName)
+    try {
+        $ownsUninstallerMutex = $uninstallerMutex.WaitOne(0)
+    } catch [System.Threading.AbandonedMutexException] {
+        # WaitOne grants ownership before reporting that the previous process exited.
+        $ownsUninstallerMutex = $true
+        Write-Warning 'A previous installation or uninstallation ended unexpectedly. No removal changes will be made.'
+        throw 'Uninstallation aborted because the previous operation left an abandoned lock. Inspect %TEMP%\MultiInstanceGuard-Install-* for a recovery backup before retrying.'
+    }
+    if (-not $ownsUninstallerMutex) {
+        throw 'Another MultiInstance Guard installation, upgrade or uninstallation is already running. No files were removed.'
+    }
+
+    $task = 'MultiInstanceGuard'
+    $taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -83,7 +103,7 @@ if ($taskExists) {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
             Write-Warning 'Administrator permission was not granted. The application and user files were left in place.'
-            exit 1
+            throw 'Uninstallation cancelled because scheduled-task removal was not authorized.'
         }
         if ($taskProcess.ExitCode -ne 0) {
             throw ("Could not remove the MultiInstanceGuard scheduled task (exit code {0}). No application files were removed." -f $taskProcess.ExitCode)
@@ -117,5 +137,14 @@ if (Test-Path -LiteralPath $installDir -PathType Container) {
     Remove-Item -LiteralPath $installDir -Recurse -Force
 }
 
-Write-Host 'MultiInstance Guard was removed.' -ForegroundColor Green
-Write-Host 'Your settings and activity log remain in %APPDATA%\MultiInstanceGuard.' -ForegroundColor Green
+    Write-Host 'MultiInstance Guard was removed.' -ForegroundColor Green
+    Write-Host 'Your settings and activity log remain in %APPDATA%\MultiInstanceGuard.' -ForegroundColor Green
+}
+finally {
+    if ($ownsUninstallerMutex) {
+        try { $uninstallerMutex.ReleaseMutex() } catch { }
+    }
+    if ($null -ne $uninstallerMutex) {
+        try { $uninstallerMutex.Dispose() } catch { }
+    }
+}

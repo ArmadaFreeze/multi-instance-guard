@@ -156,7 +156,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- Limite actuelle : l'énumération et une partie du traitement sont synchrones sur le thread UI, ce qui peut provoquer des ralentissements ponctuels.
+- L'énumération des processus et la lecture de leurs métadonnées sont exécutées dans un runspace séparé. Le regroupement, l'application des règles et les mises à jour WPF restent sur le dispatcher. La revalidation et la fermeture d'un processus en mode automatique restent synchrones et peuvent encore ralentir ponctuellement l'interface si Windows bloque l'accès au processus.
 
 ## 9. Données locales et fichiers
 
@@ -223,7 +223,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
 | PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
-| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse ou une action de fermeture. | Énumération exécutée dans un runspace séparé ; regroupement et revalidation de fermeture encore synchrones sur le dispatcher. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
 
@@ -231,7 +231,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 
 Ces pistes ne sont pas annoncées comme déjà implémentées :
 
-1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
+1. Étendre le traitement hors thread UI (regroupement, comparaison et préparation des décisions) en transmettant au dispatcher des résultats immuables ; conserver une revalidation sûre juste avant toute fermeture.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.

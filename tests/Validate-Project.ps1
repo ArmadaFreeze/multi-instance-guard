@@ -481,7 +481,7 @@ Assert-Check (($startupQueryStart -ge 0) -and ($startupQueryEnd -gt $startupQuer
 $startupQueryBody = $mainContent.Substring($startupQueryStart, $startupQueryEnd - $startupQueryStart)
 Assert-Check (
     $startupQueryBody.Contains("New-Object -ComObject 'Schedule.Service'") -and
-    $startupQueryBody.Contains("$rootFolder.GetTasks(1)") -and
+    $startupQueryBody.Contains('$rootFolder.GetTasks(1)') -and
     $startupQueryBody.Contains('[System.Runtime.InteropServices.Marshal]::FinalReleaseComObject') -and
     $startupQueryBody.Contains("Impossible de vérifier l'état de la tâche de démarrage")
 ) 'Inspection exacte de la tâche de démarrage et libération des objets COM'
@@ -495,6 +495,7 @@ $deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', [
 $disabledStateUpdate = $startupTaskBody.IndexOf('$script:StartWithWindows = $false', [System.StringComparison]::Ordinal)
 Assert-Check (
     $startupTaskBody.Contains('$taskExists = Test-StartupTaskExists') -and
+    $startupTaskBody.Contains('if ($taskExists)') -and
     $startupTaskBody.Contains('$createExitCode = $LASTEXITCODE') -and
     $startupTaskBody.Contains('if ($createExitCode -ne 0)') -and
     $startupTaskBody.Contains('if (-not (Test-StartupTaskExists))') -and

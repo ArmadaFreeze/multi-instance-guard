@@ -22,7 +22,7 @@
 - La restauration d'une configuration synchronise l'intervalle réel du timer, les états du menu de notification et la tâche planifiée de démarrage Windows.
 - L'état de la tâche de démarrage est inspecté via l'API du Planificateur ; la suppression par `Unregister-ScheduledTask` propage les erreurs et confirme l'absence avant d'enregistrer « désactivé ».
 - En cas d'échec d'application, les paramètres et la case UI sont réconciliés avec l'état réel vérifié de la tâche, ou conservent la dernière valeur connue si l'inspection échoue.
-- Le désinstallateur retire et vérifie la tâche planifiée avant d'effacer les fichiers ; un échec d'inspection ou de suppression interrompt la désinstallation pour éviter une tâche orpheline.
+- Le désinstallateur demande une confirmation explicite, valide les chemins du profil d'origine, limite l'UAC à la suppression de la tâche, confirme son absence et quitte son dossier courant avant d'effacer les fichiers ; toute erreur interrompt le retrait.
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation

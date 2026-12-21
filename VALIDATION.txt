@@ -81,10 +81,8 @@ cas couvrent notamment la réutilisation d'un PID, les heures de démarrage
 indisponibles et le partage du keeper entre les deux parcours. Ils utilisent des
 valeurs synthétiques ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
-Le script tests/Test-StartupTask.ps1 ajoute 8 cas simulés : tâche déjà absente,
-suppression réussie, refus de suppression, tâche toujours présente, erreur de
-lecture du Planificateur, création réussie, code de création en échec et tâche
-non visible après création. Les appels au Planificateur et au wrapper Invoke-Schtasks sont simulés ; aucune tâche réelle ni aucun binaire schtasks.exe n'est lancé. En production, le wrapper appelle explicitement SystemRoot\System32\schtasks.exe et ne résout jamais la commande via PATH.
+Le script tests/Test-StartupTask.ps1 ajoute 9 cas simulés : tâche déjà absente, suppression réussie, refus de suppression, tâche toujours présente, erreur de lecture du Planificateur, création réussie, code de création en échec, tâche non visible après création et rejet d'un faux SystemRoot contenant un faux schtasks.exe.
+Les appels au Planificateur et au wrapper Invoke-Schtasks sont simulés ; aucune tâche réelle ni aucun binaire schtasks.exe n'est lancé. En production, Get-WindowsSystemExecutablePath utilise [System.Environment]::SystemDirectory pour obtenir le chemin de schtasks.exe, indépendamment de SystemRoot hérité et de PATH.
 
 État d'exécution
 ----------------

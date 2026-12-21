@@ -61,6 +61,9 @@ $xamlDocument = New-Object System.Xml.XmlDocument
 $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
+Assert-Check ($mainContent.Contains('Property="IsKeyboardFocused" Value="True"')) 'États de focus clavier visibles sur les contrôles de saisie et boutons'
+Assert-Check ($mainContent.Contains('<Style TargetType="DataGridRow">') -and $mainContent.Contains('<Style TargetType="ListBoxItem">')) 'États de survol et de sélection cohérents dans les listes'
+Assert-Check ($mainContent.Contains('VERSION 2.0.2')) 'Version affichée cohérente avec la version applicative'
 
 $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 $namespaceManager = New-Object System.Xml.XmlNamespaceManager($xamlDocument.NameTable)
@@ -125,6 +128,16 @@ Assert-Check (
     $mainContent.Contains('[void]$script:Window.Show()') -and
     $mainContent.Contains('[System.Windows.Threading.Dispatcher]::Run()')
 ) 'Fenêtre WPF non modale et boucle Dispatcher explicite'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActions') -and
+    $mainContent.Contains('$script:ProcessGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ToggleRuleButton.IsEnabled = $hasRule') -and
+    $mainContent.Contains('$script:ProtectSelectedProcessButton.IsEnabled = $hasProcess')
+) 'Actions contextuelles activées uniquement avec une sélection valide'
+Assert-Check (
+    $mainContent.Contains('$selectedId = [int]$script:ProcessGrid.SelectedItem.PID') -and
+    $mainContent.Contains('$script:ProcessGrid.SelectedItem = ($rows | Where-Object')
+) 'Sélection du processus conservée pendant le rafraîchissement périodique'
 
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job

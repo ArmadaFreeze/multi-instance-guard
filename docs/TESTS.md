@@ -11,6 +11,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
+- vérification statique des états de focus clavier, des états de sélection, de l'activation contextuelle des actions et de la conservation de la sélection du processus pendant les scans ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 
 Le validateur `tests/Validate-Project.ps1` appelle également `tests/Validate-Installer.ps1` dans le même job Windows PowerShell 5.1. Cette suite vérifie statiquement les points d'entrée et raccourcis d'installation/désinstallation, la confirmation explicite, la découverte de la tâche planifiée en échec fermé, la vérification de son absence après suppression, l'élévation UAC limitée à la suppression de cette tâche, la validation préalable des chemins du profil d'origine, la conservation de `%APPDATA%\\MultiInstanceGuard` et les empreintes SHA-256 des scripts d'installation et de désinstallation. Elle ne lance pas ces scripts et ne remplace donc pas un essai d'installation ou de désinstallation sur Windows.

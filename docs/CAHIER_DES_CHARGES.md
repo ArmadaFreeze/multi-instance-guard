@@ -201,7 +201,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 
 | ID | Essai | Critère d'acceptation | État actuel |
 |---|---|---|---|
-| T-01 | Lancer via le fichier BAT. | L'application démarre en STA et affiche la demande UAC. | À exécuter sur Windows |
+| T-01 | Depuis Windows PowerShell 5.1 ouvert depuis le menu Démarrer, exécuter `MultiInstanceGuard.ps1`. | L'application démarre en STA et affiche elle-même la demande UAC. | À exécuter sur Windows |
 | T-02 | Ouvrir les quatre espaces de l'interface. | Chaque espace et chaque contrôle répond correctement. | Vérification statique partielle |
 | T-03 | Ajouter une règle EXE. | La règle apparaît, peut être activée/désactivée et supprimée. | À exécuter sur Windows |
 | T-04 | Lancer deux copies d'un EXE de test en mode aperçu. | Une détection apparaît ; aucun processus n'est fermé. | À exécuter sur Windows |

@@ -10,10 +10,11 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - extraction et validation XML du XAML embarqué ;
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
-- vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
+- vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif, protection critique non désactivable et garde d'identité exécutée avant Kill() ;
+- tests isolés de la fonction de décision couvrant les PID incohérents, les chemins modifiés ou inaccessibles, les heures de démarrage inconnues ou modifiées, les processus critiques et les exécutables sous Windows ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
 
-Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
+Les scénarios de décision exécutent uniquement une fonction pure avec des valeurs de test ; aucun processus Windows n'est créé ou terminé. Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
 ## Essais fonctionnels Windows requis
 

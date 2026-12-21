@@ -63,8 +63,11 @@ $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 Assert-Check (
     $mainContent.Contains('HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"') -and
-    $mainContent.Contains('VerticalAlignment="{TemplateBinding VerticalContentAlignment}"')
-) 'Alignement du contenu des boutons respecte les propriétés WPF'
+    $mainContent.Contains('VerticalAlignment="{TemplateBinding VerticalContentAlignment}"') -and
+    $mainContent.Contains('x:Name="AddRuleQuickButton" Content="+ Ajouter un programme à protéger" HorizontalContentAlignment="Left"') -and
+    $mainContent.Contains('x:Name="ExportLogQuickButton" Content="Exporter le journal dʼactivité" HorizontalContentAlignment="Left"') -and
+    $mainContent.Contains('x:Name="OpenDataFolderButton" Content="Ouvrir le dossier de lʼapplication" HorizontalContentAlignment="Left"')
+) 'Template WPF et boutons rapides conservent leur alignement gauche déclaré'
 Assert-Check (
     $mainContent.Contains('IsKeyboardFocused') -and
     $mainContent.Contains('StaticResource Focus') -and

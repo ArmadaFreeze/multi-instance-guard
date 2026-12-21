@@ -31,6 +31,7 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 |---|---|---|
 | Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. | L'application s'ouvre en mode élevé et STA ; une annulation UAC interrompt le lancement proprement. |
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. | Tous les onglets restent accessibles ; les contrôles essentiels ne sont pas coupés. |
+| Actions rapides | Examiner les trois actions rapides du tableau de bord à la taille minimale et à la taille standard. | Les libellés restent alignés à gauche, lisibles et accessibles au clavier. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. | Chaque commande déclenche l'action correspondante sans bloquer le shell ni laisser d'icône résiduelle. |
 | Libellé de pause | Mettre en pause, puis reprendre depuis le bouton de la fenêtre et depuis le menu de notification. | Le libellé et l'info-bulle indiquent toujours l'action suivante (Pause ou Reprendre). |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. | Aucun scan ne se chevauche ; un processus terminé pendant la collecte n'interrompt pas l'analyse. |

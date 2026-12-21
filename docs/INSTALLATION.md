@@ -35,7 +35,7 @@ Les paramètres et le journal sont stockés séparément des fichiers du program
 
 Le désinstalleur ne supprime pas ce dossier. Les données restent disponibles après désinstallation et peuvent être réutilisées lors d'une réinstallation.
 
-L'option **Démarrer avec Windows** de l'application gère une tâche planifiée nommée MultiInstanceGuard. Elle peut être supprimée pendant la désinstallation. Si Windows refuse la suppression de cette tâche, relancez le désinstalleur avec élévation administrateur.
+L'option **Démarrer avec Windows** de l'application gère une tâche planifiée nommée MultiInstanceGuard. Elle peut être supprimée pendant la désinstallation. Si Windows refuse la suppression depuis la session courante, le désinstalleur demande l'UAC uniquement pour retirer cette tâche ; les raccourcis et fichiers du programme sont ensuite supprimés dans le profil de l'utilisateur initial.
 
 ## Désinstallation
 
@@ -43,7 +43,7 @@ Fermez d'abord MultiInstance Guard depuis le menu **Quitter** de l'icône de not
 
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-MultiInstanceGuard.ps1
 
-Le désinstalleur demande l'élévation UAC, puis la saisie de OUI avant de continuer. Il retire :
+Le désinstalleur demande d'abord la saisie de OUI. Si la tâche planifiée ne peut pas être supprimée avec les droits courants, il demande l'UAC uniquement pour cette opération ; les variables APPDATA et LOCALAPPDATA restent celles du processus de désinstallation initial. Il retire :
 - la tâche planifiée MultiInstanceGuard, lorsqu'elle existe ;
 - le groupe de raccourcis du menu Démarrer ;
 - le dossier du programme sous %LOCALAPPDATA%\Programs.

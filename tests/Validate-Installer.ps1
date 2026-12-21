@@ -42,6 +42,7 @@ Assert-Contract (
 Assert-Contract ($uninstaller.Contains('$startMenu = Join-Path $env:APPDATA') -and $uninstaller.Contains('$installDir = Join-Path $env:LOCALAPPDATA')) 'Profile-specific paths are resolved in the original user session'
 Assert-Contract ($uninstaller.Contains('Administrator permission was not granted') -and $uninstaller.Contains('application and user files were left in place')) 'Cancelling task-removal UAC leaves application files intact'
 Assert-Contract ($uninstaller.Contains("Read-Host 'Type OUI to continue'")) 'Uninstallation requires explicit confirmation'
+Assert-Contract ($uninstaller.Contains("`$taskFolder = `$taskService.GetFolder('\')")) 'The Task Scheduler root folder is resolved with a single separator'
 Assert-Contract (
     $uninstaller.Contains("New-Object -ComObject 'Schedule.Service'") -and
     $uninstaller.Contains('$taskService.Connect()') -and
@@ -71,14 +72,7 @@ Assert-Contract (
     $startMenuRemoval -gt $moveProcessWorkingDirectory -and
     $installFolderRemoval -gt $moveProcessWorkingDirectory
 ) 'The uninstaller leaves its installed working directory before removing profile folders'
-$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
-$moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
-Assert-Contract (
-    $leaveInstallDir -gt $uacFailureExit -and
-    $moveProcessWorkingDirectory -gt $leaveInstallDir -and
-    $startMenuRemoval -gt $moveProcessWorkingDirectory -and
-    $installFolderRemoval -gt $moveProcessWorkingDirectory
-) 'The uninstaller leaves its installed working directory before removing profile folders'
+
 Assert-Contract ($uninstaller.Contains('%APPDATA%\MultiInstanceGuard') -and $uninstaller -notmatch 'Remove-Item\s+.*\$env:APPDATA') 'User settings and activity logs are preserved'
 
 

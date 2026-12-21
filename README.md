@@ -155,7 +155,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La validation automatisée de la version 2.0.3 est exécutée par GitHub Actions sous **Windows PowerShell 5.1**. Elle vérifie la syntaxe des scripts, le XML WPF embarqué, les noms et références des contrôles, ainsi que plusieurs invariants de sécurité et de gestion de la zone de notification.
+La validation automatisée de la version 2.0.3 est configurée pour être exécutée par GitHub Actions sous **Windows PowerShell 5.1**. Elle vérifie la syntaxe des scripts, le XML WPF embarqué, les noms et références des contrôles, ainsi que plusieurs invariants de sécurité et de gestion de la zone de notification.
 
 Le test `tests/Test-ProcessIdentity.ps1` vérifie la fonction de comparaison d'identité sans démarrer l'application et sans terminer de processus réel. Le garde-fou de fermeture n'autorise une action que si le PID recherché, le chemin du fichier et l'heure de démarrage capturée pendant le scan permettent de confirmer la même identité. Une donnée inaccessible ou incohérente entraîne un refus.
 

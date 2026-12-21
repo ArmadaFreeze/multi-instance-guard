@@ -361,6 +361,19 @@ Assert-Check (
     (Test-ScanResultValidity -ManualScan $true -MonitoringPaused $true -ScanStateVersion 4 -CurrentStateVersion 6) -eq $true
 ) 'Analyse manuelle explicitement indépendante des transitions de pause'
 
+# A tray-triggered manual scan is allowed during pause but must not resume
+# automatic monitoring as a side effect of the one-shot request.
+$trayScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', [System.StringComparison]::Ordinal)
+$trayPauseStart = $mainContent.IndexOf('$menuPause.Add_Click({', $trayScanStart, [System.StringComparison]::Ordinal)
+Assert-Check (($trayScanStart -ge 0) -and ($trayPauseStart -gt $trayScanStart)) 'Action Analyser de la zone de notification trouvée'
+$trayScanBody = $mainContent.Substring($trayScanStart, $trayPauseStart - $trayScanStart)
+Assert-Check (
+    $trayScanBody.Contains('Invoke-GuardScan -Manual') -and
+    -not $trayScanBody.Contains('Set-MonitoringPaused') -and
+    -not $trayScanBody.Contains('$script:MonitoringPaused =')
+) 'Analyse manuelle depuis la zone de notification sans reprise automatique de la surveillance'
+
+
 # Verify the scan-time identity is carried into both enforcement paths.
 $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')
 $stopIdentityRead = $stopBody.Contains('$expectedStart = Get-ProcessStartTime $Process')

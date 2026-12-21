@@ -95,6 +95,19 @@ Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlRefere
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
 Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
+Assert-Check (
+    $mainContent.Contains('$script:ProtectedApplicationImagePath = $null') -and
+    $mainContent.Contains('$currentProcess = [Diagnostics.Process]::GetCurrentProcess()') -and
+    $mainContent.Contains('$script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)')
+) 'Chemin de l’EXE MultiInstance Guard identifié pour protection'
+
+$scanStart = $mainContent.IndexOf('function Invoke-GuardScan {', [System.StringComparison]::Ordinal)
+$scanEnd = $mainContent.IndexOf('function Queue-UiAction {', $scanStart, [System.StringComparison]::Ordinal)
+Assert-Check (($scanStart -ge 0) -and ($scanEnd -gt $scanStart)) 'Fonction de scan isolée trouvée'
+$scanBody = $mainContent.Substring($scanStart, $scanEnd - $scanStart)
+$ownImageFilterIndex = $scanBody.IndexOf('$script:ProtectedApplicationImagePath', [System.StringComparison]::Ordinal)
+$processSnapshotIndex = $scanBody.IndexOf('$processes.Add([pscustomobject]@{', [System.StringComparison]::Ordinal)
+Assert-Check (($ownImageFilterIndex -ge 0) -and ($processSnapshotIndex -gt $ownImageFilterIndex)) 'EXE applicatif exclu du snapshot avant regroupement'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
@@ -110,6 +123,21 @@ Assert-Check (
     ($startTimeCheckIndex -gt $pathCheckIndex) -and
     ($killIndex -gt $startTimeCheckIndex)
 ) 'Identité du processus revalidée avant Kill()'
+Assert-Check (
+    $stopBody.Contains('[datetime]$ExpectedStartTime') -and
+    $stopBody.Contains('$ExpectedStartTime -eq [datetime]::MaxValue') -and
+    $stopBody.Contains('$actualStart -eq [datetime]::MaxValue') -and
+    $stopBody.Contains('$ExpectedStartTime -ne $actualStart')
+) 'Heure de démarrage obligatoire et échec fermé si indisponible'
+Assert-Check (
+    $stopBody.Contains('if ([int]$Process.Id -eq $PID)') -and
+    $stopBody.Contains('if ([int]$fresh.Id -eq $PID)') -and
+    $stopBody.Contains('$script:ProtectedApplicationImagePath')
+) 'Processus courant et EXE applicatif protégés avant fermeture'
+Assert-Check (
+    $mainContent.Contains("Stop-GuardDuplicate $item.Process $path 'GLOBAL' ([datetime]$item.StartTime)") -and
+    $mainContent.Contains("Stop-GuardDuplicate $item.Process $path 'RÈGLE' ([datetime]$item.StartTime)")
+) 'Horodatage capturé transmis aux deux modes de surveillance'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

@@ -85,7 +85,8 @@ try {
     } catch [System.Threading.AbandonedMutexException] {
         # WaitOne grants ownership before reporting that the previous process exited.
         $ownsUninstallerMutex = $true
-        Write-Warning 'A previous installation or uninstallation ended unexpectedly; continuing while holding the profile lock.'
+        Write-Warning 'A previous installation or uninstallation ended unexpectedly. No removal changes will be made.'
+        throw 'Uninstallation aborted because the previous operation left an abandoned lock. Inspect %TEMP%\MultiInstanceGuard-Install-* for a recovery backup before retrying.'
     }
     if (-not $ownsUninstallerMutex) {
         throw 'Another MultiInstance Guard installation, upgrade or uninstallation is already running. No files were removed.'
@@ -102,7 +103,7 @@ if ($taskExists) {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
             Write-Warning 'Administrator permission was not granted. The application and user files were left in place.'
-            exit 1
+            throw 'Uninstallation cancelled because scheduled-task removal was not authorized.'
         }
         if ($taskProcess.ExitCode -ne 0) {
             throw ("Could not remove the MultiInstanceGuard scheduled task (exit code {0}). No application files were removed." -f $taskProcess.ExitCode)

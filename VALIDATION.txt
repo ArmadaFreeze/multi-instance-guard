@@ -59,7 +59,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - un mutex global dérivé du SID du compte sérialise les installations et mises à niveau du même profil, y compris entre sessions ; une seconde exécution est arrêtée avant toute mutation et le verrou est libéré en fin de traitement ;
 - la réconciliation de l'état de démarrage et de la case UI après échec d'application, avec conservation de la dernière valeur connue si l'inspection elle-même échoue ;
 - la désactivation du démarrage n'ignore pas un échec du planificateur : une tâche absente est un succès idempotent, mais un refus d'accès ou une erreur du service est propagé ;
-- la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
+- la vérification des dix entrées SHA-256 de SHA256SUMS.txt : neuf fichiers texte après normalisation des fins de ligne et préservation du BOM, et l'icône binaire octet par octet.
 - la racine Windows protégée est dérivée du parent du répertoire système fourni par `[System.Environment]::SystemDirectory`, après validation qu'il est absolu et existe ; aucune valeur héritée de `WINDIR` n'est utilisée.
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
 Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 40 cas non destructifs (9 comparaisons d'identité, 20 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.

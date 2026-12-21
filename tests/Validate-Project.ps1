@@ -400,9 +400,9 @@ $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart,
 Assert-Check (($stopScanStart -ge 0) -and ($stopScanEnd -gt $stopScanStart)) 'Fonction d’arrêt du worker isolée'
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)
 $stopCallbackStart = $stopScanBody.IndexOf('$stopCallback = [System.AsyncCallback]{', [System.StringComparison]::Ordinal)
-$stopCallbackEnd = $stopScanBody.IndexOf("
-            }
-            $null = $powerShellToStop.BeginStop", $stopCallbackStart, [System.StringComparison]::Ordinal)
+$stopScanBody = $stopScanBody.Replace(([string][char]13 + [string][char]10),[string][char]10)
+$stopCallbackEndMarker = [string][char]10 + '            }' + [string][char]10 + '            $null = $powerShellToStop.BeginStop'
+$stopCallbackEnd = $stopScanBody.IndexOf($stopCallbackEndMarker, $stopCallbackStart, [System.StringComparison]::Ordinal)
 $stopCallbackBody = if ($stopCallbackStart -ge 0 -and $stopCallbackEnd -gt $stopCallbackStart) { $stopScanBody.Substring($stopCallbackStart,$stopCallbackEnd-$stopCallbackStart) } else { '' }
 $stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop', [System.StringComparison]::Ordinal)
 $stopEndIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.EndStop', [System.StringComparison]::Ordinal)

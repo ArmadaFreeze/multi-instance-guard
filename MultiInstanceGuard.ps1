@@ -718,20 +718,33 @@ function Test-StartupTaskExists {
     }
 }
 
+function Get-WindowsSystemExecutablePath {
+    param([Parameter(Mandatory=$true)][string]$FileName)
+
+    # Accept only a leaf name; callers cannot smuggle an alternate directory.
+    if ([string]::IsNullOrWhiteSpace($FileName) -or [IO.Path]::GetFileName($FileName) -cne $FileName) {
+        throw 'Nom de fichier système invalide.'
+    }
+    # Environment.SystemDirectory calls the OS API. Unlike $env:SystemRoot, it
+    # cannot be redirected by an inherited environment block.
+    $systemDirectory = [string][System.Environment]::SystemDirectory
+    if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
+        throw 'Impossible de déterminer le dossier système Windows.'
+    }
+
+    $executablePath = Join-Path $systemDirectory $FileName
+    if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+        throw ("Exécutable système introuvable : {0}" -f $executablePath)
+    }
+    return $executablePath
+}
+
 function Invoke-Schtasks {
     param([Parameter(Mandatory=$true)][string[]]$Arguments)
 
-    # Do not resolve a system utility through PATH or an inherited environment
-    # variable. Ask the OS/.NET for this process' actual system directory.
-    $systemDirectory = [string][System.Environment]::SystemDirectory
-    if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
-        throw 'Impossible de déterminer le dossier système pour schtasks.exe.'
-    }
-    $taskExe = Join-Path $systemDirectory 'schtasks.exe'
-    if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
-        throw ("schtasks.exe est introuvable : {0}" -f $taskExe)
-    }
-
+    # This helper anchors the executable to the OS-returned system directory,
+    # never to PATH or the inherited SystemRoot environment variable.
+    $taskExe = Get-WindowsSystemExecutablePath -FileName 'schtasks.exe'
     & $taskExe @Arguments | Out-Null
     return [int]$LASTEXITCODE
 }

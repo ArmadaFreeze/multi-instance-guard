@@ -209,6 +209,7 @@ try {
     }
     $stopPipelineStarted = ($stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Running')
     $callbackClosedRunspace = $false
+    $callbackStoppedPipeline = $false
     if ($stopPipelineStarted) {
         $null = $stopTestPowerShell.BeginStop(
             [MultiInstanceGuard.ScanStopCallback]::Handler,
@@ -222,10 +223,13 @@ try {
             [System.Threading.Thread]::Sleep(20)
         }
         $callbackClosedRunspace = ($stopTestRunspace.StateInfo.State.ToString() -eq 'Closed')
+        $callbackStoppedPipeline = (
+            $stopTestPowerShell.InvocationStateInfo.State.ToString() -eq 'Stopped'
+        )
     }
     Assert-NativeProcessHandleCase (
-        $stopPipelineStarted -and $callbackClosedRunspace
-    ) 'The compiled BeginStop callback completes a running pipeline and closes its runspace'
+        $stopPipelineStarted -and $callbackStoppedPipeline -and $callbackClosedRunspace
+    ) 'The compiled BeginStop callback stops a running pipeline and closes its runspace'
 }
 finally {
     if ($null -ne $stopTestPowerShell) {

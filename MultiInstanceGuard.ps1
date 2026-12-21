@@ -1283,12 +1283,14 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    Update-SelectionActions
 }
 
 function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    Update-SelectionActions
 }
 
 function Refresh-ProcessGrid {
@@ -1338,6 +1340,7 @@ function Refresh-ProcessGrid {
             $script:ProcessGrid.SelectedItem = $selectedRow
         }
     }
+    Update-SelectionActions
 }
 
 function Invoke-GuardScan {
@@ -1829,7 +1832,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock x:Name="VersionText" Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -1923,8 +1926,8 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
                 </DataGrid>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
-                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
-                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A"/>
+                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état."/>
+                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une règle à supprimer."/>
                 </WrapPanel>
               </Grid>
             </Border>
@@ -1932,7 +1935,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1"/>
-                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
           </Grid>
@@ -1943,7 +1946,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
               <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
-              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
+              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus non protégé dans le tableau."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/></WrapPanel>
             </Grid>
           </Border>
         </Grid>
@@ -2016,6 +2019,38 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Get-Control([string]$Name) { return $script:Window.FindName($Name) }
+
+# Keep the visible version label tied to the single application version constant.
+$versionText = Get-Control 'VersionText'
+$versionText.Text = 'VERSION ' + $script:AppVersion
+
+function Update-SelectionActions {
+    $hasRuleSelection = ($null -ne $script:RulesGrid -and $null -ne $script:RulesGrid.SelectedItem)
+    $hasExclusionSelection = ($null -ne $script:ExcludeList -and $null -ne $script:ExcludeList.SelectedItem)
+    $hasProcessSelection = ($null -ne $script:ProcessGrid -and $null -ne $script:ProcessGrid.SelectedItem)
+
+    $alreadyProtected = $false
+    if ($hasProcessSelection) {
+        $selectedPath = [string]$script:ProcessGrid.SelectedItem.Path
+        foreach ($rule in $script:Rules) {
+            if ([string]::Equals([string]$rule.Path,$selectedPath,[StringComparison]::OrdinalIgnoreCase)) {
+                $alreadyProtected = $true
+                break
+            }
+        }
+    }
+
+    (Get-Control 'ToggleRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveExcludeButton').IsEnabled = $hasExclusionSelection
+
+    $protectButton = Get-Control 'ProtectSelectedProcessButton'
+    $protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)
+    $protectButton.Content = if ($alreadyProtected) { 'Déjà dans les règles' } else { 'Protéger le processus sélectionné' }
+    (Get-Control 'OpenSelectedProcessButton').IsEnabled = $hasProcessSelection
+    (Get-Control 'CopySelectedProcessButton').IsEnabled = $hasProcessSelection
+}
+
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
 $script:RulesGrid = Get-Control 'RulesGrid'
@@ -2032,6 +2067,10 @@ $script:StatRules = Get-Control 'StatRules'
 $script:StatProcesses = Get-Control 'StatProcesses'
 $script:StatDuplicates = Get-Control 'StatDuplicates'
 $script:StatScans = Get-Control 'StatScans'
+$script:RulesGrid.Add_SelectionChanged({ Update-SelectionActions })
+$script:ExcludeList.Add_SelectionChanged({ Update-SelectionActions })
+$script:ProcessGrid.Add_SelectionChanged({ Update-SelectionActions })
+Update-SelectionActions
 foreach ($entry in $script:LogEntries) {
     [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
 }

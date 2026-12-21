@@ -198,7 +198,10 @@ Assert-Contract (
     $localAppDataValidation -gt $appDataValidation -and
     $startMenuPathAssignment -gt $localAppDataValidation -and
     $installPathAssignment -gt $startMenuPathAssignment -and
-    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $uninstaller.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
+    $uninstaller.Contains('Test-Path -LiteralPath $systemDirectory -PathType Container') -and
+    -not $uninstaller.Contains('$env:SystemRoot') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $taskInventoryStart -gt $installPathAssignment -and

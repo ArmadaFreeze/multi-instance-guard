@@ -24,7 +24,8 @@ if (-not $nativeSourceMatch.Success) {
 }
 
 # Compile the exact native helper from production. The test never invokes its
-# termination method; it only opens a minimal-rights handle to this test process.
+# termination method; it opens handles only to this test process and a child
+# PowerShell process created here, which exits naturally.
 if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
     Add-Type -TypeDefinition $nativeSourceMatch.Groups['source'].Value -ErrorAction Stop | Out-Null
 }
@@ -42,6 +43,8 @@ $script:NativeProcessHandleTestCount = 0
 $currentProcess = [System.Diagnostics.Process]::GetCurrentProcess()
 $targetHandle = [IntPtr]::Zero
 $verificationHandle = [IntPtr]::Zero
+$childVerificationHandle = [IntPtr]::Zero
+$childProcess = $null
 
 try {
     $expectedId = [int]$PID
@@ -123,8 +126,58 @@ try {
         [IO.Path]::IsPathRooted($keeperPath) -and
         ($keeperStartTime -eq $expectedStartTime)
     ) 'The pinned keeper handle reports the expected PID, path and local creation time'
+
+    # Keep a handle open on a short-lived child. After it exits, that same
+    # handle must remain signaled; a reused PID cannot make the old handle live.
+    $childProcess = New-Object System.Diagnostics.Process
+    $childProcess.StartInfo.FileName = Join-Path $PSHOME 'powershell.exe'
+    $childProcess.StartInfo.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Start-Sleep -Seconds 2"'
+    $childProcess.StartInfo.UseShellExecute = $false
+    $childProcess.StartInfo.CreateNoWindow = $true
+    $childStarted = $childProcess.Start()
+    Assert-NativeProcessHandleCase $childStarted 'A controlled child PowerShell process starts for the keeper-exit check'
+
+    $childNativeError = 0
+    $childVerificationHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForVerification(
+        [int]$childProcess.Id,
+        [ref]$childNativeError
+    )
+    Assert-NativeProcessHandleCase (
+        ($childVerificationHandle -ne [IntPtr]::Zero) -and ($childNativeError -eq 0)
+    ) 'A query-and-synchronize handle opens on the controlled child process'
+
+    $childRunning = $false
+    $childWaitError = 0
+    $childWaitSucceeded = [MultiInstanceGuard.NativeProcessSafety]::TryIsProcessRunning(
+        $childVerificationHandle,
+        [ref]$childRunning,
+        [ref]$childWaitError
+    )
+    Assert-NativeProcessHandleCase (
+        $childWaitSucceeded -and $childRunning -and ($childWaitError -eq 0)
+    ) 'The child keeper handle initially reports the process as running'
+
+    $childExited = $childProcess.WaitForExit(15000)
+    Assert-NativeProcessHandleCase $childExited 'The controlled child exits naturally within the timeout'
+
+    $childRunningAfterExit = $true
+    $childWaitError = 0
+    $childWaitSucceeded = [MultiInstanceGuard.NativeProcessSafety]::TryIsProcessRunning(
+        $childVerificationHandle,
+        [ref]$childRunningAfterExit,
+        [ref]$childWaitError
+    )
+    Assert-NativeProcessHandleCase (
+        $childWaitSucceeded -and (-not $childRunningAfterExit) -and ($childWaitError -eq 0)
+    ) 'The same pinned keeper handle remains signaled after the original PID exits'
 }
 finally {
+    if ($childVerificationHandle -ne [IntPtr]::Zero) {
+        [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($childVerificationHandle)
+    }
+    if ($null -ne $childProcess) {
+        $childProcess.Dispose()
+    }
     if ($verificationHandle -ne [IntPtr]::Zero) {
         [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($verificationHandle)
     }
@@ -136,7 +189,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 9) {
-    throw ("Expected 9 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 14) {
+    throw ("Expected 14 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 9 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 14 native process handle integration tests passed.' -ForegroundColor Green

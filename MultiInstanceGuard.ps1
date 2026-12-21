@@ -499,6 +499,21 @@ function Test-ProcessIdentity {
     return ($ExpectedStartTime -eq $ActualStartTime)
 }
 
+# Keeper identity is checked independently from duplicate identity. A remembered
+# PID is not sufficient: the exact image and process start time must still match.
+function Test-KeeperProcessIdentity {
+    param(
+        [int]$ExpectedId,
+        [int]$ActualId,
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ($ExpectedId -le 0 -or $ExpectedId -ne $ActualId) { return $false }
+    return (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)
+}
+
 function Get-GuardTerminationBlockReason {
     param(
         [int]$ExpectedId,
@@ -556,8 +571,40 @@ function Get-GuardTerminationBlockReason {
     return $null
 }
 
+# Open and verify a live handle to the selected keeper before closing any
+# duplicate. The Process handle remains bound to that process instance, so a
+# recycled PID cannot silently become the survivor while this group is handled.
+function Get-VerifiedKeeperProcess {
+    param($Keeper,[string]$ExpectedPath)
+
+    $keeperProcess = $null
+    try {
+        if ($null -eq $Keeper -or [int]$Keeper.Id -le 0) { return $null }
+        $keeperProcess = [Diagnostics.Process]::GetProcessById([int]$Keeper.Id)
+        if ($keeperProcess.HasExited) {
+            $keeperProcess.Dispose()
+            $keeperProcess = $null
+            return $null
+        }
+
+        $actualPath = Get-ProcessPath $keeperProcess
+        $actualStartTime = Get-ProcessStartTime $keeperProcess
+        $identityMatches = Test-KeeperProcessIdentity -ExpectedId ([int]$Keeper.Id) -ActualId ([int]$keeperProcess.Id) -ExpectedPath $ExpectedPath -ActualPath $actualPath -ExpectedStartTime ([datetime]$Keeper.StartTime) -ActualStartTime $actualStartTime
+        if (-not $identityMatches -or $keeperProcess.HasExited) {
+            $keeperProcess.Dispose()
+            $keeperProcess = $null
+            return $null
+        }
+
+        return $keeperProcess
+    } catch {
+        if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
+        return $null
+    }
+}
+
 function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode)
+    param($Process,[string]$Path,[string]$Mode,[System.Diagnostics.Process]$KeeperProcess)
     if (-not $script:EnforcementEnabled) {
         $detectionKey = '{0}|{1}|{2}' -f $Mode,$Path,$Process.Id
         $now = Get-Date
@@ -571,8 +618,16 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
+    if ($null -eq $KeeperProcess) {
+        Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver n’est pas vérifiée." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
+        return
+    }
     $fresh = $null
     try {
+        if ($KeeperProcess.HasExited) {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
+            return
+        }
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
         $freshPath = Get-ProcessPath $fresh
         $expectedStart = Get-ProcessStartTime $Process
@@ -580,6 +635,11 @@ function Stop-GuardDuplicate {
         $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId ([int]$fresh.Id) -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired
         if ($blockReason) {
             Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
+            return
+        }
+        # Recheck the process-bound handle immediately before the destructive call.
+        if ($KeeperProcess.HasExited) {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
             return
         }
         $fresh.Kill()
@@ -809,11 +869,26 @@ function Complete-GuardScan {
 
             if ($script:GlobalEnabled -and $items.Count -gt 1) {
                 $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
-                foreach ($item in $items) {
-                    if ($keeper -and $item.Id -ne $keeper.Id) {
-                        [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'GLOBAL' }
+                $keeperProcess = $null
+                $keeperVerificationFailed = $false
+                if ($script:EnforcementEnabled) {
+                    $keeperProcess = Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path
+                    if ($null -eq $keeperProcess) {
+                        $keeperVerificationFailed = $true
+                        Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (GLOBAL) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
                     }
+                }
+                try {
+                    foreach ($item in $items) {
+                        if ($keeper -and $item.Id -ne $keeper.Id) {
+                            [void]$detectedIds.Add([int]$item.Id)
+                            if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
+                                Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperProcess $keeperProcess
+                            }
+                        }
+                    }
+                } finally {
+                    if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
                 $null = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
@@ -835,11 +910,26 @@ function Complete-GuardScan {
                 continue
             }
             $keeper = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
-            foreach ($item in $items) {
-                if ($keeper -and $item.Id -ne $keeper.Id) {
-                    [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'RÈGLE' }
+            $keeperProcess = $null
+            $keeperVerificationFailed = $false
+            if ($script:EnforcementEnabled) {
+                $keeperProcess = Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path
+                if ($null -eq $keeperProcess) {
+                    $keeperVerificationFailed = $true
+                    Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (RÈGLE) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
                 }
+            }
+            try {
+                foreach ($item in $items) {
+                    if ($keeper -and $item.Id -ne $keeper.Id) {
+                        [void]$detectedIds.Add([int]$item.Id)
+                        if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
+                            Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperProcess $keeperProcess
+                        }
+                    }
+                }
+            } finally {
+                if ($null -ne $keeperProcess) { try { $keeperProcess.Dispose() } catch { } }
             }
         }
 

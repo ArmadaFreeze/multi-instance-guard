@@ -28,6 +28,7 @@
 - Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture, 7 cas de sélection du keeper et 4 cas de validation d'identité du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
+- Ajout de 8 cas non destructifs simulant l'activation/désactivation de la tâche planifiée, les erreurs de lecture/suppression et la vérification d'état après création.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.
 
 Les tests Windows, les scénarios réels WPF/zone de notification, l'installateur, le désinstallateur et la génération EXE doivent encore être confirmés sur une machine Windows ; aucun résultat n'est présumé par ce changelog.

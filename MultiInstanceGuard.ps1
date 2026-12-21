@@ -295,24 +295,65 @@ namespace MultiInstanceGuard
 {
     public static class ScanStopCallback
     {
+        // The WPF dispatcher may return before a queued thread-pool callback runs.
+        // Keep the PowerShell host alive briefly after the window closes so the
+        // pipeline and runspace can finish their cleanup before process exit.
+        private static readonly System.Threading.ManualResetEvent StopCompleted =
+            new System.Threading.ManualResetEvent(true);
+
         public static readonly AsyncCallback Handler = CompleteStop;
+
+        public static void BeginStopPipeline(PowerShell pipeline)
+        {
+            BeginStopPipeline(pipeline, Handler);
+        }
+
+        public static void BeginStopPipeline(PowerShell pipeline, AsyncCallback callback)
+        {
+            if (pipeline == null) throw new ArgumentNullException("pipeline");
+            if (callback == null) throw new ArgumentNullException("callback");
+
+            StopCompleted.Reset();
+            try { pipeline.BeginStop(callback, pipeline); }
+            catch
+            {
+                StopCompleted.Set();
+                throw;
+            }
+        }
+
+        public static bool WaitForCompletion(int millisecondsTimeout)
+        {
+            return StopCompleted.WaitOne(millisecondsTimeout);
+        }
 
         private static void CompleteStop(IAsyncResult stopResult)
         {
             PowerShell stoppedPowerShell = stopResult == null
                 ? null
                 : stopResult.AsyncState as PowerShell;
-            if (stoppedPowerShell == null) return;
-
-            Runspace stoppedRunspace = null;
-            try { stoppedRunspace = stoppedPowerShell.Runspace; } catch { }
-            try { stoppedPowerShell.EndStop(stopResult); } catch { }
-            try { stoppedPowerShell.Dispose(); } catch { }
-
-            if (stoppedRunspace != null)
+            if (stoppedPowerShell == null)
             {
-                try { stoppedRunspace.Close(); } catch { }
-                try { stoppedRunspace.Dispose(); } catch { }
+                StopCompleted.Set();
+                return;
+            }
+
+            try
+            {
+                Runspace stoppedRunspace = null;
+                try { stoppedRunspace = stoppedPowerShell.Runspace; } catch { }
+                try { stoppedPowerShell.EndStop(stopResult); } catch { }
+                try { stoppedPowerShell.Dispose(); } catch { }
+
+                if (stoppedRunspace != null)
+                {
+                    try { stoppedRunspace.Close(); } catch { }
+                    try { stoppedRunspace.Dispose(); } catch { }
+                }
+            }
+            finally
+            {
+                StopCompleted.Set();
             }
         }
     }
@@ -1495,7 +1536,7 @@ function Stop-GuardScan {
         try {
             # Stop the background pipeline asynchronously so application shutdown
             # never waits on a slow or inaccessible process.
-            $null = $powerShellToStop.BeginStop([MultiInstanceGuard.ScanStopCallback]::Handler,$powerShellToStop)
+            [MultiInstanceGuard.ScanStopCallback]::BeginStopPipeline($powerShellToStop)
             $script:ScanPowerShell = $null
             $script:ScanRunspace = $null
             $script:ScanAsyncResult = $null
@@ -2516,3 +2557,13 @@ if ($StartMinimized) {
     }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
 }
 [System.Windows.Threading.Dispatcher]::Run()
+
+# The window and tray are already closed. Wait for the worker callback before
+# the PowerShell host returns, otherwise its thread-pool cleanup could be cut
+# short when the process exits. The timeout keeps shutdown bounded.
+if (-not [MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(15000)) {
+    try {
+        $warning = '{0:yyyy-MM-dd HH:mm:ss} [WARN] Nettoyage du scan asynchrone non confirmé avant le délai de fermeture.' -f (Get-Date)
+        [IO.File]::AppendAllText($script:LogPath,$warning + [Environment]::NewLine,([System.Text.UTF8Encoding]::new($false)))
+    } catch { }
+}

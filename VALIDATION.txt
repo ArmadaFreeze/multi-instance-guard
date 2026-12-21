@@ -45,7 +45,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la synchronisation du timer et du menu de notification lors de la restauration de configuration ;
 - l'inspection de la tâche de démarrage via l'API Task Scheduler, la suppression par Unregister-ScheduledTask avec propagation des erreurs et la vérification d'absence avant d'enregistrer l'état désactivé ;
 - le désinstallateur demande une confirmation, valide SystemRoot/APPDATA/LOCALAPPDATA, limite l'UAC à la suppression de la tâche, confirme son absence et quitte le dossier installé avant l'effacement ;
-- l'installateur valide SystemRoot/APPDATA/LOCALAPPDATA et Windows PowerShell 5.1 avant tout effet de bord, installe les deux scripts de désinstallation et crée le raccourci du menu Démarrer ;
+- l'installateur valide SystemRoot/APPDATA/LOCALAPPDATA et Windows PowerShell 5.1, prépare les deux dossiers cibles avant copie et annule uniquement les nouveaux dossiers qu'il a créés si l'installation échoue ; il installe les deux scripts de désinstallation et crée les deux raccourcis du menu Démarrer ;
 - la réconciliation de l'état de démarrage et de la case UI après échec d'application, avec conservation de la dernière valeur connue si l'inspection elle-même échoue ;
 - la désactivation du démarrage n'ignore pas un échec du planificateur : une tâche absente est un succès idempotent, mais un refus d'accès ou une erreur du service est propagé ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.

@@ -624,6 +624,14 @@ function Refresh-ProcessGrid {
     # the current scroll position and selection stable during periodic scans.
     $existingRows = @($script:ProcessGrid.ItemsSource)
     $rowsChanged = ($existingRows.Count -ne $rows.Count)
+    # A selected row with an unknown start time cannot be proven to be the
+    # same process instance after a scan; force a rebind and drop its selection.
+    if (
+        $null -ne $script:ProcessGrid.SelectedItem -and
+        [datetime]$script:ProcessGrid.SelectedItem.StartTime -eq [datetime]::MaxValue
+    ) {
+        $rowsChanged = $true
+    }
     if (-not $rowsChanged) {
         for ($index = 0; $index -lt $rows.Count; $index++) {
             $oldRow = $existingRows[$index]
@@ -650,12 +658,17 @@ function Refresh-ProcessGrid {
             $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
             $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
             $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
+            if ($selectedProcessStartTime -eq [datetime]::MaxValue) {
+                $selectedProcessId = $null
+            }
         }
         $script:ProcessGrid.ItemsSource = $null
         $script:ProcessGrid.ItemsSource = $rows
         if ($null -ne $selectedProcessId) {
             $selectedRow = $rows | Where-Object {
                 ([int]$_.PID -eq $selectedProcessId) -and
+                ([datetime]$selectedProcessStartTime -ne [datetime]::MaxValue) -and
+                ([datetime]$_.StartTime -ne [datetime]::MaxValue) -and
                 ([datetime]$_.StartTime -eq $selectedProcessStartTime) -and
                 [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
             } | Select-Object -First 1

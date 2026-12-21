@@ -188,6 +188,11 @@ Assert-Check (
     $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
 ) 'Sélection conservée uniquement si le PID, le chemin et la date de démarrage correspondent'
 Assert-Check (
+    $mainContent.Contains('[datetime]$script:ProcessGrid.SelectedItem.StartTime -eq [datetime]::MaxValue') -and
+    $mainContent.Contains('if ($selectedProcessStartTime -eq [datetime]::MaxValue)') -and
+    $mainContent.Contains('([datetime]$_.StartTime -ne [datetime]::MaxValue)')
+) 'Sélection non restaurée lorsqu’une identité de processus ne possède pas d’heure de démarrage fiable'
+Assert-Check (
     $mainContent.Contains('$rowsChanged = ($existingRows.Count -ne $rows.Count)') -and
     $mainContent.Contains('([datetime]$oldRow.StartTime -ne [datetime]$newRow.StartTime)') -and
     $mainContent.Contains('StartTime = $item.StartTime') -and

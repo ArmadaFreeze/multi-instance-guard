@@ -114,8 +114,15 @@ $guardFailClosed = (
     $mainContent.Contains('$ActualStartTime -eq [datetime]::MaxValue') -and
     $mainContent.Contains('$ExpectedPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)') -and
     $mainContent.Contains('$ActualPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)') -and
-    $mainContent.Contains('$ApplicationImagePath')
+    $mainContent.Contains('$ApplicationImagePath') -and
+    $mainContent.Contains('$RequireApplicationImagePath -and [string]::IsNullOrWhiteSpace($ApplicationImagePath)') -and
+    $mainContent.Contains('$script:ApplicationExecutableIdentityRequired = -not (') -and
+    $mainContent.Contains('(Test-Path -LiteralPath $script:ApplicationScriptPath)')
 )
+Assert-Check (
+    $stopBody.Contains('-RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired')
+) 'Politique de chemin EXE compilé transmise à la décision de fermeture'
+
 Assert-Check (
     ($lookupIndex -ge 0) -and
     ($guardCallIndex -gt $lookupIndex) -and

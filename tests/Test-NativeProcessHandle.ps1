@@ -256,22 +256,24 @@ try {
     $callbackClosedRunspace = $false
     $callbackStoppedPipeline = $false
     $callbackCompleted = $false
+    $callbackProductionCompleted = $false
     if ($stopPipelineStarted) {
         [MultiInstanceGuard.ScanStopCallbackTestProbe]::Reset()
-        $null = $stopTestPowerShell.BeginStop(
-            [MultiInstanceGuard.ScanStopCallbackTestProbe]::Handler,
-            $stopTestPowerShell
+        [MultiInstanceGuard.ScanStopCallback]::BeginStopPipeline(
+            $stopTestPowerShell,
+            [MultiInstanceGuard.ScanStopCallbackTestProbe]::Handler
         )
         # The probe captures the pipeline state before production Dispose(),
         # then signals only after EndStop/Dispose/Close/Dispose fully returns.
         $callbackCompleted = [MultiInstanceGuard.ScanStopCallbackTestProbe]::Wait(15000)
+        $callbackProductionCompleted = [MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(0)
         $callbackClosedRunspace = ($stopTestRunspace.StateInfo.State.ToString() -eq 'Closed')
         $callbackStoppedPipeline = (
             [MultiInstanceGuard.ScanStopCallbackTestProbe]::PipelineState -eq 'Stopped'
         )
     }
     Assert-NativeProcessHandleCase (
-        $stopPipelineStarted -and $callbackCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace
+        $stopPipelineStarted -and $callbackCompleted -and $callbackProductionCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace
     ) 'The compiled BeginStop callback stops a running pipeline and completes runspace cleanup'
 }
 finally {

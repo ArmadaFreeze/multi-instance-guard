@@ -47,3 +47,19 @@ Pour chaque essai, consigner séparément :
 - **Bloqué par l'environnement** : une dépendance ou une permission a empêché son exécution.
 
 Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WPF, de Windows Forms, du shell, de l'UAC ou de la génération EXE.
+
+## Vérifications UI ciblées — finition WPF
+
+Ces essais complètent la validation statique pour les changements d'interface de la branche UI :
+
+| Domaine | Vérification | Critère attendu |
+|---|---|---|
+| Fenêtre minimale | Redimensionner à 980 × 650 px (dimensions minimales déclarées). | Aucun contrôle essentiel coupé ; navigation et boutons utilisables. |
+| Fenêtre standard | Vérifier 1320 × 820 px puis 1440 × 900 px. | Hiérarchie visuelle stable et panneaux correctement espacés. |
+| Mise à l'échelle | Tester l'échelle Windows à 100 %, 125 %, 150 % et 200 %. | Texte net, aucune superposition ni commande inaccessible. |
+| Clavier | Parcourir les onglets, champs, tableaux et actions avec Tab, Maj+Tab, flèches et Entrée/Espace. | Le focus reste visible et les actions suivent le contrôle sélectionné. |
+| États vides | Vider chaque liste, puis filtrer avec une recherche sans résultat. | Le message explique l'état et disparaît dès qu'un résultat revient. |
+| Actions contextuelles | Ouvrir les actions avant et après sélection d'une ligne, puis après actualisation. | Les actions non applicables restent désactivées ; les actions valides sont activées. |
+| Tableau de processus | Parcourir un grand nombre de lignes et faire défiler rapidement. | Les lignes restent lisibles et le scroll reste fluide. |
+
+La fenêtre WPF est une application de bureau ; les tailles mobiles d'une application web ne constituent pas une cible de compatibilité pour cette interface. La taille minimale déclarée reste 980 × 650 px.

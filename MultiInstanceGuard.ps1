@@ -1294,13 +1294,15 @@ function Refresh-ExclusionList {
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
 
-    # Preserve the selected process across periodic refreshes when the same
-    # PID still points to the same executable path.
+    # A PID can be reused by the same executable. Preserve a row only when its
+    # complete identity (PID, path and start time) is still present in the new snapshot.
     $selectedProcessId = $null
     $selectedProcessPath = $null
+    $selectedProcessStartTime = $null
     if ($null -ne $script:ProcessGrid.SelectedItem) {
         $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
         $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+        $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
     }
 
     $filter = ''
@@ -1308,18 +1310,28 @@ function Refresh-ProcessGrid {
     $rows = @(
         foreach ($proc in $script:ProcessSnapshot) {
             if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
+                [pscustomobject]@{
+                    Name = $proc.Name
+                    PID = $proc.Id
+                    Instances = $proc.Instances
+                    Path = $proc.Path
+                    StartTime = $proc.StartTime
+                }
             }
         }
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
 
-    # Do not carry a selection into a different process after PID reuse, and
-    # do not restore a row that no longer matches the user's current filter.
-    if ($null -ne $selectedProcessId -and $selectedProcessPath) {
+    # Unknown start times cannot prove that the selected process is still the
+    # same instance, so fail closed and leave the selection cleared.
+    if ($null -ne $selectedProcessId -and
+        $selectedProcessPath -and
+        $selectedProcessStartTime -ne [datetime]::MaxValue) {
         $selectedRow = $rows | Where-Object {
             $_.PID -eq $selectedProcessId -and
+            [datetime]$_.StartTime -ne [datetime]::MaxValue -and
+            [datetime]$_.StartTime -eq $selectedProcessStartTime -and
             [string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
         } | Select-Object -First 1
         if ($null -ne $selectedRow) {
@@ -1528,6 +1540,7 @@ function Complete-GuardScan {
                         Id = $item.Id
                         Instances = $items.Count
                         Path = $path
+                        StartTime = $item.StartTime
                     }
                 }
             }

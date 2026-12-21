@@ -90,6 +90,14 @@ $cases = @(
         ActualStartTime = $unknownTime
     }
     [pscustomobject]@{
+        Name = 'An unavailable expected executable path is rejected'
+        Expected = $false
+        ExpectedPath = $null
+        ActualPath = 'C:\Tools\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
+    [pscustomobject]@{
         Name = 'An unavailable current executable path is rejected'
         Expected = $false
         ExpectedPath = 'C:\Tools\Sample.exe'

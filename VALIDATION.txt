@@ -43,6 +43,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - l'invalidation des scans automatiques après pause/reprise ;
 - le maintien de la pause automatique lors d'une demande de scan manuel depuis la zone de notification ;
 - la synchronisation du timer, du menu de notification et de la tâche de démarrage lors de la restauration de configuration ;
+- la désactivation du démarrage n'ignore pas un échec du planificateur : une tâche absente est un succès idempotent, mais un refus d'accès ou une erreur du service est propagé ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
 Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 39 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture, 4 validations de l'identité du keeper avant fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
@@ -68,6 +69,7 @@ Essais Windows de bureau restant à effectuer
 ---------------------------------------------
 Sur une machine Windows 10/11 interactive, en commençant par le mode aperçu :
 - démarrage BAT/EXE, mode STA, UAC accepté puis annulé ;
+- activation/désactivation de la tâche planifiée, puis vérification qu'un échec de suppression est signalé et ne devient pas un faux état désactivé ;
 - clic gauche/droit sur NotifyIcon, menu contextuel et cycles répétés
   réduire/restaurer/analyser/pause/reprise/quitter ;
 - réactivité du menu de notification pendant un inventaire ;

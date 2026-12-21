@@ -196,7 +196,18 @@ $sourceHashEntries = @(
 )
 Assert-Check ($sourceHashEntries.Count -eq 1) 'Une seule entrée de hash source existe dans SHA256SUMS.txt'
 $expectedSourceHash = ($sourceHashEntries[0] -split '\s+')[0].ToLowerInvariant()
-$actualSourceHash = (Get-FileHash -LiteralPath $mainScriptPath -Algorithm SHA256).Hash.ToLowerInvariant()
+# Normalize the working-tree line endings so the manifest hash matches the
+# canonical Git blob on Windows runners with either LF or CRLF checkout.
+$sourceText = [System.IO.File]::ReadAllText($mainScriptPath)
+$sourceText = $sourceText.Replace("`r`n","`n")
+$utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+$sourceBytes = [byte[]]($utf8WithBom.GetPreamble() + $utf8WithBom.GetBytes($sourceText))
+$shaProvider = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $actualSourceHash = ([BitConverter]::ToString($shaProvider.ComputeHash($sourceBytes))).Replace('-','').ToLowerInvariant()
+} finally {
+    $shaProvider.Dispose()
+}
 Assert-Check ($actualSourceHash -eq $expectedSourceHash) 'SHA256SUMS.txt correspond au script MultiInstanceGuard.ps1'
 
 foreach ($check in $script:PassedChecks) {

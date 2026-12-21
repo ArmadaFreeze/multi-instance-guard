@@ -465,13 +465,24 @@ Assert-Check (
     $startupQueryBody.Contains("Impossible de vérifier l'état de la tâche de démarrage")
 ) 'Inspection exacte de la tâche de démarrage et libération des objets COM'
 
+$startupLoadStart = $mainContent.IndexOf('# Load config before building the interface.', [System.StringComparison]::Ordinal)
+$startupLoadEnd = $mainContent.IndexOf('# ------------------------------ WPF interface', $startupLoadStart, [System.StringComparison]::Ordinal)
+Assert-Check (($startupLoadStart -ge 0) -and ($startupLoadEnd -gt $startupLoadStart)) 'Initialisation de la tâche de démarrage trouvée'
+$startupLoadBody = $mainContent.Substring($startupLoadStart, $startupLoadEnd - $startupLoadStart)
+Assert-Check (
+    $startupLoadBody.Contains('$script:StartWithWindows = [bool](Test-StartupTaskExists)') -and
+    $startupLoadBody.Contains('La dernière valeur enregistrée est conservée') -and
+    -not $startupLoadBody.Contains('schtasks.exe /Query') -and
+    -not $startupLoadBody.Contains('$script:StartWithWindows = $false')
+) 'Au démarrage, une erreur du planificateur ne devient pas un faux état désactivé'
+
 $startupTaskStart = $startupQueryEnd
 $startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)
 Assert-Check ($startupTaskEnd -gt $startupTaskStart) 'Fonction de configuration de la tâche planifiée trouvée'
 $startupTaskBody = $mainContent.Substring($startupTaskStart, $startupTaskEnd - $startupTaskStart)
-$removeTaskCall = $startupTaskBody.IndexOf('Remove-StartupTask', [System.StringComparison]::Ordinal)
+$unregisterTaskCall = $startupTaskBody.IndexOf('Unregister-ScheduledTask -TaskName $script:StartupTaskName -TaskPath', [System.StringComparison]::Ordinal)
 $taskExistsGuard = $startupTaskBody.IndexOf('if ($taskExists)', [System.StringComparison]::Ordinal)
-$deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', [System.StringComparison]::Ordinal)
+$deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', $unregisterTaskCall, [System.StringComparison]::Ordinal)
 $disabledStateUpdate = $startupTaskBody.IndexOf('$script:StartWithWindows = $false', [System.StringComparison]::Ordinal)
 Assert-Check (
     $startupTaskBody.Contains('$taskExists = Test-StartupTaskExists') -and
@@ -479,11 +490,11 @@ Assert-Check (
     $startupTaskBody.Contains('if ($createExitCode -ne 0)') -and
     $startupTaskBody.Contains('if (-not (Test-StartupTaskExists))') -and
     ($taskExistsGuard -ge 0) -and
-    ($removeTaskCall -gt $taskExistsGuard) -and
-    ($deletePresenceCheck -gt $removeTaskCall) -and
+    ($unregisterTaskCall -gt $taskExistsGuard) -and
+    ($deletePresenceCheck -gt $unregisterTaskCall) -and
     ($disabledStateUpdate -gt $deletePresenceCheck) -and
-    -not $startupTaskBody.Contains('schtasks.exe /Delete')
-) 'Création et suppression vérifiées avant mise à jour de l’état'
+    $startupTaskBody.Contains('-Confirm:$false -ErrorAction Stop')
+) 'Création/suppression contrôlée et vérifiée avant mise à jour de l’état'
 
 # Settings must restore the checkbox and reconcile the requested value after errors.
 $saveSettingsStart = $mainContent.IndexOf("(Get-Control 'SaveSettingsButton').Add_Click({", [System.StringComparison]::Ordinal)

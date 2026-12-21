@@ -2021,6 +2021,10 @@ $script:Window.Add_Closing({
         $script:Window.Hide()
         return
     }
+    # Closing the window is a real shutdown when minimize-to-tray did not
+    # cancel the event. Set the flag before stopping timers so queued callbacks
+    # are rejected before the Dispatcher begins shutting down.
+    $script:ExitRequested = $true
     if ($script:Options.RememberWindowPosition) {
         $script:WindowGeometry = [pscustomobject]@{
             Left=[double]$script:Window.Left; Top=[double]$script:Window.Top

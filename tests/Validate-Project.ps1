@@ -126,10 +126,6 @@ Assert-Check (
     $mainContent.Contains('[System.Windows.Threading.Dispatcher]::Run()')
 ) 'Fenêtre WPF non modale et boucle Dispatcher explicite'
 
-foreach ($check in $script:PassedChecks) {
-    Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
-}
-Write-Host ("Validation statique terminée : {0} contrôle(s) réussi(s)." -f $script:PassedChecks.Count) -ForegroundColor Cyan
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job
 # so the new installer workflow does not need to exist on main before the PR.
@@ -139,4 +135,8 @@ if (-not (Test-Path -LiteralPath $installerValidationPath -PathType Leaf)) {
 }
 & $installerValidationPath
 
+foreach ($check in $script:PassedChecks) {
+    Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
+}
+Write-Host ("Validation statique terminée : {0} contrôle(s) réussi(s)." -f $script:PassedChecks.Count) -ForegroundColor Cyan
 Write-Host 'Ces contrôles ne remplacent pas les essais fonctionnels WPF / shell sur Windows.' -ForegroundColor Yellow

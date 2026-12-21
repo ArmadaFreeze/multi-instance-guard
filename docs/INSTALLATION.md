@@ -25,7 +25,7 @@ Elle crée le groupe **MultiInstance Guard** dans le menu Démarrer avec deux ra
 - **MultiInstance Guard** : démarre l'application en mode STA ;
 - **Désinstaller MultiInstance Guard** : lance le désinstalleur installé.
 
-L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie que SystemRoot, APPDATA, LOCALAPPDATA et Windows PowerShell 5.1 sont présents et accessibles, puis initialise Windows Script Host. Elle ne modifie pas les paramètres utilisateur existants dans %APPDATA%\MultiInstanceGuard. Relancez l'installateur pour remplacer les fichiers lors d'une mise à jour ; fermez d'abord l'application pour éviter de remplacer des fichiers utilisés.
+L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie que SystemRoot, APPDATA, LOCALAPPDATA et Windows PowerShell 5.1 sont présents et accessibles, puis initialise Windows Script Host et prépare les deux dossiers cibles. En cas d'échec pendant une première installation, les dossiers créés par cette exécution sont retirés ; une installation ou un groupe de raccourcis préexistants ne sont pas supprimés par ce rollback. Elle ne modifie pas les paramètres utilisateur existants dans %APPDATA%\MultiInstanceGuard. Relancez l'installateur pour remplacer les fichiers lors d'une mise à jour ; fermez d'abord l'application pour éviter de remplacer des fichiers utilisés.
 
 ## Données et démarrage avec Windows
 

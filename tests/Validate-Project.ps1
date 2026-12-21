@@ -401,7 +401,7 @@ if ($verifiedKeeperStart -ge 0) {
         $verifiedKeeperBody = $mainContent.Substring($verifiedKeeperStart,$verifiedKeeperEnd-$verifiedKeeperStart)
     }
 }
-$verifiedKeeperCalls = ([regex]::Matches($completionBody,'Get-VerifiedKeeperProcess -Keeper \\$keeper -ExpectedPath \\$path')).Count
+$verifiedKeeperCalls = ([regex]::Matches($completionBody,[regex]::Escape('Get-VerifiedKeeperProcess -Keeper $keeper -ExpectedPath $path'))).Count
 Assert-Check (
     $scanIdentityCaptured -and
     $stopIdentityRead -and

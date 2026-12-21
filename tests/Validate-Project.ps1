@@ -707,6 +707,13 @@ if (-not (Test-Path -LiteralPath $globalExclusionTestPath -PathType Leaf)) {
 & $globalExclusionTestPath
 
 
+# Exercise shutdown admission and deferred-dispatcher callback guards without WPF.
+$exitLifecycleTestPath = Join-Path $PSScriptRoot 'Test-ExitLifecycle.ps1'
+if (-not (Test-Path -LiteralPath $exitLifecycleTestPath -PathType Leaf)) {
+    throw 'tests/Test-ExitLifecycle.ps1 was not found.'
+}
+& $exitLifecycleTestPath
+
 # Run mocked startup-task behavior tests. Their command shims guarantee that
 # no real Windows scheduled task is created, queried or removed by this suite.
 $startupTaskTestPath = Join-Path $PSScriptRoot 'Test-StartupTask.ps1'

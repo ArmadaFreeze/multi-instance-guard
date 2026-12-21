@@ -164,6 +164,36 @@ Assert-Check (
     $mainContent.Contains('AutomationProperties.Name="Recherche dans le journal d’activité"')
 ) 'Champs de recherche nommés pour les technologies d’assistance'
 
+
+# The expensive process metadata enumeration must stay off the WPF dispatcher.
+$scanStart = $mainContent.IndexOf('function Invoke-GuardScan {',[System.StringComparison]::Ordinal)
+$completionStart = $mainContent.IndexOf('function Complete-GuardScan {',$scanStart,[System.StringComparison]::Ordinal)
+Assert-Check (($scanStart -ge 0) -and ($completionStart -gt $scanStart)) 'Fonctions de lancement et de finalisation asynchrones présentes'
+$scanLauncher = $mainContent.Substring($scanStart,$completionStart - $scanStart)
+Assert-Check (
+    $mainContent.Contains('param([int]$CurrentProcessId)') -and
+    $mainContent.Contains('[Diagnostics.Process]::GetProcesses()') -and
+    $mainContent.Contains('$script:ScanPowerShell.BeginInvoke()') -and
+    $mainContent.Contains('$script:ScanPowerShell.EndInvoke($script:ScanAsyncResult)') -and
+    $mainContent.Contains('$script:ScanAsyncResult.IsCompleted')
+) 'Énumération des processus exécutée de façon asynchrone'
+Assert-Check (
+    -not $scanLauncher.Contains('[Diagnostics.Process]::GetProcesses()') -and
+    $mainContent.Contains('Id = $processId') -and
+    $mainContent.Contains('StartTime = $startTime') -and
+    $mainContent.Contains('$rawProcess.Dispose()')
+) 'Seules des métadonnées immuables quittent le runspace et les handles Process sont libérés'
+Assert-Check (
+    $mainContent.Contains('$script:ScanCompletionTimer.Interval = [TimeSpan]::FromMilliseconds(150)') -and
+    $mainContent.Contains('Complete-GuardScan') -and
+    $mainContent.Contains('Visibility = [System.Windows.Visibility]::Visible') -and
+    $mainContent.Contains('Visibility = [System.Windows.Visibility]::Collapsed')
+) 'Retour des résultats sur le dispatcher avec indicateur de progression'
+Assert-Check (
+    $mainContent.Contains('$script:ScanPowerShell.Stop()') -and
+    $mainContent.Contains('Dispose-ScanResources')
+) 'Arrêt et libération des ressources de scan à la fermeture de l’application'
+
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job
 # so the new installer workflow does not need to exist on main before the PR.

@@ -1704,38 +1704,77 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         WindowStartupLocation="CenterScreen" Background="#0A1020" Foreground="#E7EDF7"
         FontFamily="Segoe UI" ResizeMode="CanResize" UseLayoutRounding="True">
   <Window.Resources>
+    <!-- Shared visual tokens keep the existing dark navy identity coherent. -->
     <SolidColorBrush x:Key="Surface" Color="#111B2D"/>
     <SolidColorBrush x:Key="SurfaceAlt" Color="#17243A"/>
     <SolidColorBrush x:Key="Stroke" Color="#283A55"/>
+    <SolidColorBrush x:Key="StrokeStrong" Color="#344B6C"/>
     <SolidColorBrush x:Key="Muted" Color="#91A2BA"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#F4F7FC"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#DCE6F4"/>
     <SolidColorBrush x:Key="Accent" Color="#4D8DFF"/>
+    <SolidColorBrush x:Key="AccentHover" Color="#30496C"/>
+    <SolidColorBrush x:Key="Selection" Color="#24466F"/>
     <Style TargetType="Button">
-      <Setter Property="Foreground" Value="#F7FAFF"/><Setter Property="Background" Value="#22334F"/>
-      <Setter Property="BorderBrush" Value="#344B6C"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="15,9"/><Setter Property="Margin" Value="0,0,8,0"/>
-      <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+      <Setter Property="Background" Value="#22334F"/>
+      <Setter Property="BorderBrush" Value="{StaticResource StrokeStrong}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="15,9"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="True"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            RecognizesAccessKey="True"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHover}"/>
+            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+          </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+          </Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.38"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="TextBox">
-      <Setter Property="Foreground" Value="#EDF3FC"/><Setter Property="Background" Value="#0D1728"/>
-      <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+      <Setter Property="Background" Value="#0D1728"/>
+      <Setter Property="BorderBrush" Value="#30435F"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+          <Setter Property="BorderThickness" Value="1.5"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Opacity" Value="0.55"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
-      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,5,12,5"/>
     </Style>
     <Style TargetType="DataGrid">
@@ -1748,15 +1787,52 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="MinRowHeight" Value="36"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="EnableColumnVirtualization" Value="True"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="10,10"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
+    <Style TargetType="DataGridRow">
+      <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2C45"/></Trigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{StaticResource Selection}"/>
+          <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <Style TargetType="ListBox">
-      <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
+      <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="Margin" Value="0,1,0,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2C45"/></Trigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{StaticResource Selection}"/>
+          <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#A9BAD1"/><Setter Property="Background" Value="Transparent"/>

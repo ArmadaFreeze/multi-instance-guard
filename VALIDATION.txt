@@ -39,6 +39,7 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - le cycle de vie du runspace et l'absence de transfert d'objets Process ;
 - la transmission de l'heure de démarrage capturée aux deux parcours de règles ;
 - l'invalidation des scans automatiques après pause/reprise ;
+- la synchronisation du timer, du menu de notification et de la tâche de démarrage lors de la restauration de configuration ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
 - la cohérence de la version applicative entre AppVersion, le bandeau WPF et les deux métadonnées PS2EXE.
 Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 35 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.

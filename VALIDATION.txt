@@ -93,7 +93,7 @@ Sur une machine Windows 10/11 interactive, en commençant par le mode aperçu :
   résultat devenu obsolète ;
 - fermeture de l'application pendant un scan et vérification de l'arrêt du worker ;
 - contrôle avec un exécutable de test dédié, sans cibler de processus utilisateur ;
-- installation, mise à niveau, désinstallation et conservation des données ;
+- installation, lancement concurrent de deux installateurs pour le même compte (la seconde exécution doit être refusée sans mutation), mise à niveau avec rollback, désinstallation et conservation des données ;
 - génération PS2EXE puis démarrage de l'EXE sur une installation Windows propre.
 
 La réussite de la validation statique ne remplace pas ces essais fonctionnels.

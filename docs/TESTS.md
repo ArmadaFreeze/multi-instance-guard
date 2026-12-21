@@ -12,7 +12,8 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection obligatoire des noms critiques et des chemins sous Windows, identité PID/chemin/heure vérifiée avant Kill(), keeper vivant revalidé avant les deux parcours de fermeture ;
-- vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
+- vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources ;
+- vérification de l'état réel de la tâche de démarrage, du code retour de suppression et de la restauration de la case UI en cas d'échec.
 - comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
@@ -37,7 +38,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Identité processus | Vérifier PID, chemin et heure de démarrage avant fermeture ; si l'heure de démarrage est inaccessible ou change, la fermeture automatique doit être refusée. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
-| Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, synchronisation de la tâche de démarrage Windows, configuration corrompue, export TXT/CSV et rotation du journal. |
+| Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, vérification de présence/suppression de la tâche de démarrage Windows et cohérence de la case UI en cas d'échec, configuration corrompue, export TXT/CSV et rotation du journal. |
 | Installation | Installation propre, mise à jour, conservation des données, désinstallation et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 

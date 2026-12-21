@@ -418,8 +418,55 @@ function Remove-StartupTask {
     }
 }
 
+function Test-StartupTaskExists {
+    # Enumerate the root task folder through the Task Scheduler API. Unlike
+    # parsing schtasks.exe output, this distinguishes "not present" from an
+    # inspection failure without depending on the Windows display language.
+    $scheduler = $null
+    $rootFolder = $null
+    $tasks = $null
+    try {
+        $scheduler = New-Object -ComObject 'Schedule.Service' -ErrorAction Stop
+        $scheduler.Connect()
+        $rootFolder = $scheduler.GetFolder('\')
+        $tasks = $rootFolder.GetTasks(1)
+        for ($index = 1; $index -le [int]$tasks.Count; $index++) {
+            $task = $null
+            try {
+                $task = $tasks.Item($index)
+                if ([string]::Equals([string]$task.Name,[string]$script:StartupTaskName,[StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            } finally {
+                if ($null -ne $task) {
+                    try {
+                        if ([System.Runtime.InteropServices.Marshal]::IsComObject($task)) {
+                            [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($task)
+                        }
+                    } catch { }
+                }
+            }
+        }
+        return $false
+    } catch {
+        throw ("Impossible de vérifier l'état de la tâche de démarrage : {0}" -f $_.Exception.Message)
+    } finally {
+        foreach ($comObject in @($tasks,$rootFolder,$scheduler)) {
+            if ($null -ne $comObject) {
+                try {
+                    if ([System.Runtime.InteropServices.Marshal]::IsComObject($comObject)) {
+                        [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($comObject)
+                    }
+                } catch { }
+            }
+        }
+    }
+}
+
 function Set-StartupTask {
     param([bool]$Enable)
+    # A failed inspection is an error, never evidence that the task is absent.
+    $taskExists = Test-StartupTaskExists
     if ($Enable) {
         $appPath = Get-ApplicationFilePath
         if (-not $appPath -or -not (Test-Path -LiteralPath $appPath)) {
@@ -432,15 +479,22 @@ function Set-StartupTask {
             $taskRun = '"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized' -f $powershellExe, $appPath
         }
         & schtasks.exe /Create /TN $script:StartupTaskName /TR $taskRun /SC ONLOGON /RL HIGHEST /F | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Échec de création de la tâche planifiée (code $LASTEXITCODE)." }
+        $createExitCode = $LASTEXITCODE
+        if ($createExitCode -ne 0) { throw "Échec de création de la tâche planifiée (code $createExitCode)." }
+        if (-not (Test-StartupTaskExists)) { throw 'La tâche de démarrage reste introuvable après sa création.' }
         $script:StartWithWindows = $true
         Add-Log 'Démarrage automatique configuré.' 'SUCCESS'
     } else {
-        Remove-StartupTask
+        if ($taskExists) {
+            & schtasks.exe /Delete /TN $script:StartupTaskName /F 2>$null | Out-Null
+            $deleteExitCode = $LASTEXITCODE
+            if ($deleteExitCode -ne 0) { throw "Échec de suppression de la tâche planifiée (code $deleteExitCode)." }
+            if (Test-StartupTaskExists) { throw 'La tâche de démarrage est toujours présente après sa suppression.' }
+        }
+        # The task is either confirmed absent already or confirmed deleted.
         $script:StartWithWindows = $false
         Add-Log 'Démarrage automatique désactivé.'
     }
-    Save-Configuration
 }
 
 function Show-GuardNotification {
@@ -1762,9 +1816,10 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     if (-not [int]::TryParse((Get-Control 'MaxLogBox').Text,[ref]$maxRows) -or $maxRows -lt 50 -or $maxRows -gt 5000) {
         [System.Windows.MessageBox]::Show('Le nombre de lignes doit être compris entre 50 et 5000.','Paramètre invalide') | Out-Null; return
     }
+    $previousStartWithWindows = [bool]$script:StartWithWindows
+    $requestedStartWithWindows = [bool](Get-Control 'StartupCheck').IsChecked
     $script:ScanIntervalSeconds = $ival; $script:NotificationCooldownSeconds = $cool; $script:MaxLogEntries = $maxRows
     $script:Timer.Interval = [TimeSpan]::FromSeconds($ival)
-    $script:StartWithWindows = [bool](Get-Control 'StartupCheck').IsChecked
     $script:MinimizeToTray = [bool](Get-Control 'TrayCheck').IsChecked
     $script:NotificationsEnabled = [bool](Get-Control 'NotificationsCheck').IsChecked
     $script:SoundEnabled = [bool](Get-Control 'SoundCheck').IsChecked
@@ -1785,13 +1840,22 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:Options.ConfirmEnforcement = [bool](Get-Control 'ConfirmEnforceCheck').IsChecked
     $script:Options.LogToFile = [bool](Get-Control 'LogToFileCheck').IsChecked
     try {
-        if ($script:StartWithWindows) { Set-StartupTask $true } else { Set-StartupTask $false }
-        Save-Configuration; Refresh-Dashboard
+        Set-StartupTask -Enable $requestedStartWithWindows
+        Save-Configuration
+        Refresh-Dashboard
         Add-Log 'Paramètres enregistrés et appliqués.' 'SUCCESS'
         [System.Windows.MessageBox]::Show('Les paramètres ont été enregistrés.','MultiInstance Guard',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Information) | Out-Null
     } catch {
-        Add-Log ("Erreur dʼenregistrement des paramètres : {0}" -f $_.Exception.Message) 'ERROR'
-        [System.Windows.MessageBox]::Show($_.Exception.Message,'Erreur',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error) | Out-Null
+        $saveError = $_.Exception.Message
+        try {
+            $script:StartWithWindows = [bool](Test-StartupTaskExists)
+        } catch {
+            $script:StartWithWindows = $previousStartWithWindows
+            Add-Log ("Impossible de vérifier l'état réel du démarrage Windows ; dernière valeur connue conservée : {0}" -f $_.Exception.Message) 'WARN'
+        }
+        (Get-Control 'StartupCheck').IsChecked = [bool]$script:StartWithWindows
+        Add-Log ("Erreur dʼenregistrement des paramètres : {0}" -f $saveError) 'ERROR'
+        [System.Windows.MessageBox]::Show($saveError,'Erreur',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error) | Out-Null
     }
 })
 
@@ -1815,6 +1879,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
     $answer = [System.Windows.MessageBox]::Show('La configuration actuelle sera remplacée. Continuer ?','Restaurer la configuration',[System.Windows.MessageBoxButton]::YesNo,[System.Windows.MessageBoxImage]::Warning)
     if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+    $previousStartWithWindows = [bool]$script:StartWithWindows
     try {
         $data = Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8 | ConvertFrom-Json
         $importConfirmEnforcement = [bool]$script:Options.ConfirmEnforcement
@@ -1838,10 +1903,15 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
             Set-StartupTask -Enable ([bool]$script:StartWithWindows)
         } catch {
             Add-Log ("Impossible dʼappliquer le démarrage Windows restauré : {0}" -f $_.Exception.Message) 'WARN'
-            $taskQuery = & schtasks.exe /Query /TN $script:StartupTaskName 2>$null
-            $script:StartWithWindows = ($LASTEXITCODE -eq 0)
-            Save-Configuration
+            try {
+                $script:StartWithWindows = [bool](Test-StartupTaskExists)
+            } catch {
+                $script:StartWithWindows = $previousStartWithWindows
+                Add-Log ("Impossible de vérifier l'état réel du démarrage Windows ; dernière valeur connue conservée : {0}" -f $_.Exception.Message) 'WARN'
+            }
         }
+        (Get-Control 'StartupCheck').IsChecked = [bool]$script:StartWithWindows
+        Save-Configuration
         # Refresh values in every visible settings control.
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
         $script:EnforceCheck.IsChecked = $script:EnforcementEnabled

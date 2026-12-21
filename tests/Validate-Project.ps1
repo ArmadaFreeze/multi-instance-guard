@@ -474,6 +474,49 @@ Assert-Check (
     -not $startupSetBody.Contains('schtasks.exe /Delete')
 ) 'État désactivé enregistré seulement après suppression vérifiée de la tâche'
 
+# Startup-task changes fail closed when Task Scheduler cannot be inspected.
+$startupQueryStart = $mainContent.IndexOf('function Test-StartupTaskExists {', [System.StringComparison]::Ordinal)
+$startupQueryEnd = $mainContent.IndexOf('function Set-StartupTask {', $startupQueryStart, [System.StringComparison]::Ordinal)
+Assert-Check (($startupQueryStart -ge 0) -and ($startupQueryEnd -gt $startupQueryStart)) 'Fonction de vérification de la tâche planifiée trouvée'
+$startupQueryBody = $mainContent.Substring($startupQueryStart, $startupQueryEnd - $startupQueryStart)
+Assert-Check (
+    $startupQueryBody.Contains("New-Object -ComObject 'Schedule.Service'") -and
+    $startupQueryBody.Contains("$rootFolder.GetTasks(1)") -and
+    $startupQueryBody.Contains('[System.Runtime.InteropServices.Marshal]::FinalReleaseComObject') -and
+    $startupQueryBody.Contains("Impossible de vérifier l'état de la tâche de démarrage")
+) 'Inspection exacte de la tâche de démarrage et libération des objets COM'
+
+$startupTaskStart = $startupQueryEnd
+$startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)
+Assert-Check ($startupTaskEnd -gt $startupTaskStart) 'Fonction de configuration de la tâche planifiée trouvée'
+$startupTaskBody = $mainContent.Substring($startupTaskStart, $startupTaskEnd - $startupTaskStart)
+$deleteStatusCheck = $startupTaskBody.IndexOf('if ($deleteExitCode -ne 0)', [System.StringComparison]::Ordinal)
+$deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', [System.StringComparison]::Ordinal)
+$disabledStateUpdate = $startupTaskBody.IndexOf('$script:StartWithWindows = $false', [System.StringComparison]::Ordinal)
+Assert-Check (
+    $startupTaskBody.Contains('$taskExists = Test-StartupTaskExists') -and
+    $startupTaskBody.Contains('$createExitCode = $LASTEXITCODE') -and
+    $startupTaskBody.Contains('if ($createExitCode -ne 0)') -and
+    $startupTaskBody.Contains('if (-not (Test-StartupTaskExists))') -and
+    $startupTaskBody.Contains('$deleteExitCode = $LASTEXITCODE') -and
+    ($deleteStatusCheck -ge 0) -and
+    ($deletePresenceCheck -gt $deleteStatusCheck) -and
+    ($disabledStateUpdate -gt $deletePresenceCheck)
+) 'Création/suppression contrôlée par code retour et vérifiée avant mise à jour de l’état'
+
+# Settings must restore the checkbox and reconcile the requested value after errors.
+$saveSettingsStart = $mainContent.IndexOf("(Get-Control 'SaveSettingsButton').Add_Click({", [System.StringComparison]::Ordinal)
+$saveSettingsEnd = $mainContent.IndexOf("(Get-Control 'BackupConfigButton').Add_Click({", $saveSettingsStart, [System.StringComparison]::Ordinal)
+Assert-Check (($saveSettingsStart -ge 0) -and ($saveSettingsEnd -gt $saveSettingsStart)) 'Gestionnaire d’enregistrement des paramètres trouvé'
+$saveSettingsBody = $mainContent.Substring($saveSettingsStart, $saveSettingsEnd - $saveSettingsStart)
+Assert-Check (
+    $saveSettingsBody.Contains('$previousStartWithWindows = [bool]$script:StartWithWindows') -and
+    $saveSettingsBody.Contains('$requestedStartWithWindows = [bool](Get-Control ''StartupCheck'').IsChecked') -and
+    $saveSettingsBody.Contains('Set-StartupTask -Enable $requestedStartWithWindows') -and
+    $saveSettingsBody.Contains('$script:StartWithWindows = [bool](Test-StartupTaskExists)') -and
+    $saveSettingsBody.Contains('(Get-Control ''StartupCheck'').IsChecked = [bool]$script:StartWithWindows')
+) 'Enregistrement restaure l’état connu et la case UI si la tâche ne peut pas être appliquée'
+
 # Restore must update both the visible controls and the live runtime state.
 $restoreStart = $mainContent.IndexOf("(Get-Control 'RestoreConfigButton').Add_Click({", [System.StringComparison]::Ordinal)
 $restoreEnd = $mainContent.IndexOf('# Live text filters.', $restoreStart, [System.StringComparison]::Ordinal)
@@ -485,9 +528,12 @@ Assert-Check (
     $restoreBody.Contains('$menuPause.Checked = $script:MonitoringPaused') -and
     $restoreBody.Contains('$menuGlobal.Checked = $script:GlobalEnabled') -and
     $restoreBody.Contains('$menuEnforce.Checked = $script:EnforcementEnabled') -and
-    $restoreBody.Contains('Set-StartupTask -Enable ([bool]$script:StartWithWindows)')
-) 'Restauration synchronise timer, menu de notification et tâche de démarrage Windows'
-
+    $restoreBody.Contains('Set-StartupTask -Enable ([bool]$script:StartWithWindows)') -and
+    $restoreBody.Contains('Test-StartupTaskExists') -and
+    $restoreBody.Contains('$previousStartWithWindows') -and
+    $restoreBody.Contains('(Get-Control ''StartupCheck'').IsChecked = [bool]$script:StartWithWindows') -and
+    $restoreBody.Contains('Save-Configuration')
+) 'Restauration synchronise timer, menu, tâche réelle et case UI après vérification'
 # The source checksum manifest must describe the exact checked-in application script.
 $manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {

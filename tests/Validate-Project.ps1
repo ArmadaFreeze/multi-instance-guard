@@ -342,7 +342,7 @@ $startMenuPathAssignment = $uninstallerContent.IndexOf('$startMenu = Join-Path $
 $installPathAssignment = $uninstallerContent.IndexOf('$installDir = Join-Path $localAppDataRoot', [System.StringComparison]::Ordinal)
 $taskInventoryStart = $uninstallerContent.IndexOf('$taskFolder.GetTasks(1)', [System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstallerContent.IndexOf('Could not inspect scheduled task', [System.StringComparison]::Ordinal)
-$taskExeAssignment = $uninstallerContent.IndexOf('$taskExe = Join-Path $systemRoot', [System.StringComparison]::Ordinal)
+$taskExeAssignment = $uninstallerContent.IndexOf('$taskExe = Join-Path $systemDirectory', [System.StringComparison]::Ordinal)
 $taskExeValidation = $uninstallerContent.IndexOf('Test-Path -LiteralPath $taskExe -PathType Leaf', $taskExeAssignment, [System.StringComparison]::Ordinal)
 $taskDeleteStart = $uninstallerContent.IndexOf('& $taskExe /Delete', [System.StringComparison]::Ordinal)
 $elevationStart = $uninstallerContent.IndexOf('Start-Process -FilePath $taskExe', [System.StringComparison]::Ordinal)
@@ -351,8 +351,8 @@ $taskExitCodeCheck = $uninstallerContent.IndexOf('$taskProcess.ExitCode -ne 0', 
 $taskExitFailure = $uninstallerContent.IndexOf('Could not remove the MultiInstanceGuard scheduled task', $taskExitCodeCheck, [System.StringComparison]::Ordinal)
 $postDeleteVerification = $uninstallerContent.IndexOf('$taskStillExists = Test-ScheduledTaskExists -TaskName $task', [System.StringComparison]::Ordinal)
 $postDeleteFailure = $uninstallerContent.IndexOf('still exists after the deletion attempt', $postDeleteVerification, [System.StringComparison]::Ordinal)
-$leaveInstallDir = $uninstallerContent.IndexOf('Set-Location -LiteralPath $systemRoot', [System.StringComparison]::Ordinal)
-$moveProcessWorkingDirectory = $uninstallerContent.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)', [System.StringComparison]::Ordinal)
+$leaveInstallDir = $uninstallerContent.IndexOf('Set-Location -LiteralPath $systemDirectory', [System.StringComparison]::Ordinal)
+$moveProcessWorkingDirectory = $uninstallerContent.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemDirectory)', [System.StringComparison]::Ordinal)
 $startMenuRemoval = $uninstallerContent.IndexOf('Remove-Item -LiteralPath $startMenu', [System.StringComparison]::Ordinal)
 $installFolderRemoval = $uninstallerContent.IndexOf('Remove-Item -LiteralPath $installDir', [System.StringComparison]::Ordinal)
 Assert-Check (
@@ -377,13 +377,16 @@ Assert-Check (
     $moveProcessWorkingDirectory -gt $leaveInstallDir -and
     $startMenuRemoval -gt $moveProcessWorkingDirectory -and
     $installFolderRemoval -gt $moveProcessWorkingDirectory -and
-    $uninstallerContent.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $uninstallerContent.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    -not $uninstallerContent.Contains('$env:SystemRoot') -and
+    -not $uninstallerContent.Contains('$systemRoot') -and
+    $uninstallerContent.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
     $uninstallerContent.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstallerContent.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $uninstallerContent.Contains("New-Object -ComObject 'Schedule.Service'") -and
     $uninstallerContent.Contains('$taskFolder.GetTasks(1)') -and
     $uninstallerContent.Contains('ReleaseComObject($comObject)') -and
-    $uninstallerContent.Contains('$taskExe = Join-Path $systemRoot') -and
+    $uninstallerContent.Contains('$taskExe = Join-Path $systemDirectory') -and
     $uninstallerContent.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
     $uninstallerContent.Contains('& $taskExe /Delete') -and
     -not $uninstallerContent.Contains('& schtasks.exe') -and

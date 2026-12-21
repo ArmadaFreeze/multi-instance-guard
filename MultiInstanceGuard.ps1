@@ -71,7 +71,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.2'
+$script:AppVersion = '2.0.3'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -427,6 +427,27 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
+# A process may be terminated only when both the scan-time identity and the
+# freshly queried identity are complete and equal. Missing access is a denial.
+function Test-ProcessIdentity {
+    param(
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return $false
+    }
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return $false
+    }
+    if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+    return ($ExpectedStartTime -eq $ActualStartTime)
+}
+
 function Stop-GuardDuplicate {
     param($Process,[string]$Path,[string]$Mode)
     $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
@@ -458,12 +479,14 @@ function Stop-GuardDuplicate {
         }
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
-            Add-Log "Sécurité : fermeture refusée pour le PID $($Process.Id), car son heure de démarrage ne peut pas être vérifiée." 'WARN'
-            return
-        }
-        if ($expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+        if (-not (Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart)) {
+            if (-not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé ou n'est plus accessible." 'WARN'
+            } elseif ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+                Add-Log "Sécurité : fermeture refusée pour le PID $($Process.Id), car son heure de démarrage ne peut pas être vérifiée." 'WARN'
+            } else {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+            }
             return
         }
         $fresh.Kill()

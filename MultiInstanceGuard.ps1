@@ -626,6 +626,24 @@ function Test-StartupTaskExists {
     }
 }
 
+function Invoke-Schtasks {
+    param([Parameter(Mandatory=$true)][string[]]$Arguments)
+
+    # Do not resolve a system utility through PATH: this application may run
+    # elevated, so the executable path must be anchored to the Windows folder.
+    $systemRoot = [string]$env:SystemRoot
+    if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot)) {
+        throw 'Impossible de déterminer le dossier Windows pour schtasks.exe.'
+    }
+    $taskExe = Join-Path $systemRoot 'System32\schtasks.exe'
+    if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
+        throw ("schtasks.exe est introuvable : {0}" -f $taskExe)
+    }
+
+    & $taskExe @Arguments | Out-Null
+    return [int]$LASTEXITCODE
+}
+
 function Set-StartupTask {
     param([bool]$Enable)
     # A failed inspection is an error, never evidence that the task is absent.
@@ -641,8 +659,10 @@ function Set-StartupTask {
             $powershellExe = Join-Path $PSHOME 'powershell.exe'
             $taskRun = '"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized' -f $powershellExe, $appPath
         }
-        & schtasks.exe /Create /TN $script:StartupTaskName /TR $taskRun /SC ONLOGON /RL HIGHEST /F | Out-Null
-        $createExitCode = $LASTEXITCODE
+        $createExitCode = Invoke-Schtasks -Arguments @(
+            '/Create','/TN',$script:StartupTaskName,'/TR',$taskRun,
+            '/SC','ONLOGON','/RL','HIGHEST','/F'
+        )
         if ($createExitCode -ne 0) { throw "Échec de création de la tâche planifiée (code $createExitCode)." }
         if (-not (Test-StartupTaskExists)) { throw 'La tâche de démarrage reste introuvable après sa création.' }
         $script:StartWithWindows = $true

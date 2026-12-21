@@ -60,7 +60,7 @@ Scénarios typiques :
 
 ## 5. Exigences fonctionnelles
 
-| ID | Exigence | Priorité | État dans la version 2.0.2 |
+| ID | Exigence | Priorité | État dans la version 2.0.3 |
 |---|---|---:|---|
 | EF-01 | Lancer l'application en STA et demander l'élévation administrateur lorsque nécessaire. | Haute | Implémenté |
 | EF-02 | Afficher un tableau de bord avec règles actives, processus, doublons détectés et nombre d'analyses. | Haute | Implémenté |

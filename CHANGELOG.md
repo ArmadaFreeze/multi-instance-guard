@@ -7,6 +7,7 @@
 - Toute donnée d'identité manquante, inaccessible ou incohérente bloque la fermeture.
 - La protection des processus Windows critiques est obligatoire et ne peut pas être désactivée par l'interface ou une ancienne configuration.
 - Les exécutables situés sous le dossier Windows, le PID courant de l'application et les instances utilisant le même EXE compilé sont protégés.
+- En mode compilé, si le chemin de l'EXE applicatif ne peut pas être déterminé, toute fermeture automatique est refusée.
 - Le mode aperçu reste le comportement par défaut ; la fermeture automatique demeure opt-in.
 
 ### Performance et stabilité

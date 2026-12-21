@@ -1,7 +1,7 @@
 # Cahier des charges — MultiInstance Guard
 
 **Version du document :** 1.0  
-**Version de l'application décrite :** 2.0.2  
+**Version de l'application décrite :** 2.0.3  
 **Date :** 21 décembre 2026  
 **Statut :** application implémentée ; validation d'exécution Windows à compléter.
 
@@ -73,7 +73,7 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
-| EF-12 | Éviter la fermeture de processus Windows critiques et de l'application elle-même. | Critique | Protection permanente par PID, chemins Windows et liste de noms critiques ; tests isolés ajoutés |
+| EF-12 | Ne jamais fermer un processus Windows critique ou une instance de MultiInstance Guard. | Critique | Protection permanente par PID, chemin du binaire, liste de noms critiques et chemins sous Windows ; tests de décision isolés |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |

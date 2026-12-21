@@ -616,7 +616,7 @@ function Refresh-ProcessGrid {
     $rows = @(
         foreach ($proc in $script:ProcessSnapshot) {
             if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
+                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path; StartTime=$proc.StartTime }
             }
         }
     )
@@ -632,6 +632,7 @@ function Refresh-ProcessGrid {
                 ([int]$oldRow.PID -ne [int]$newRow.PID) -or
                 ($oldRow.Name -ne $newRow.Name) -or
                 ([int]$oldRow.Instances -ne [int]$newRow.Instances) -or
+                ([datetime]$oldRow.StartTime -ne [datetime]$newRow.StartTime) -or
                 -not [string]::Equals([string]$oldRow.Path,[string]$newRow.Path,[StringComparison]::OrdinalIgnoreCase)
             ) {
                 $rowsChanged = $true
@@ -644,15 +645,18 @@ function Refresh-ProcessGrid {
         # Keep a user's selected process stable when a real list update is needed.
         $selectedProcessId = $null
         $selectedProcessPath = $null
+        $selectedProcessStartTime = $null
         if ($null -ne $script:ProcessGrid.SelectedItem) {
             $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
             $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+            $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
         }
         $script:ProcessGrid.ItemsSource = $null
         $script:ProcessGrid.ItemsSource = $rows
         if ($null -ne $selectedProcessId) {
             $selectedRow = $rows | Where-Object {
                 ([int]$_.PID -eq $selectedProcessId) -and
+                ([datetime]$_.StartTime -eq $selectedProcessStartTime) -and
                 [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
             } | Select-Object -First 1
             if ($null -ne $selectedRow) {
@@ -919,6 +923,7 @@ function Apply-GuardScanResults {
                     Id = $item.Id
                     Instances = $items.Count
                     Path = $path
+                    StartTime = $item.StartTime
                 }
             }
         }

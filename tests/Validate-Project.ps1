@@ -168,13 +168,17 @@ Assert-Check (
 Assert-Check (
     $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
     $mainContent.Contains('$selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path') -and
+    $mainContent.Contains('$selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime') -and
+    $mainContent.Contains('([datetime]$_.StartTime -eq $selectedProcessStartTime)') -and
     $mainContent.Contains('[string]::Equals([string]$_.Path,$selectedProcessPath') -and
     $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
-) 'Sélection du processus conservée après actualisation si le PID et le chemin correspondent'
+) 'Sélection conservée uniquement si le PID, le chemin et la date de démarrage correspondent'
 Assert-Check (
     $mainContent.Contains('$rowsChanged = ($existingRows.Count -ne $rows.Count)') -and
+    $mainContent.Contains('([datetime]$oldRow.StartTime -ne [datetime]$newRow.StartTime)') -and
+    $mainContent.Contains('StartTime = $item.StartTime') -and
     $mainContent.Contains('if ($rowsChanged) {')
-) 'Tableau de processus non reconstruit lorsqu’aucune ligne n’a changé'
+) 'Tableau de processus non reconstruit si les données, dont l’identité de l’instance, sont inchangées'
 Assert-Check (
     $mainContent.Contains('AutomationProperties.Name="Liste des programmes protégés"') -and
     $mainContent.Contains('AutomationProperties.Name="Explorateur des processus Windows"') -and

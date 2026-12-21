@@ -748,20 +748,30 @@ Assert-Check (
     -not $startupLoadBody.Contains('$script:StartWithWindows = $false')
 ) 'Au démarrage, une erreur du planificateur ne devient pas un faux état désactivé'
 
+$systemExecutablePathStart = $mainContent.IndexOf('function Get-WindowsSystemExecutablePath {', [System.StringComparison]::Ordinal)
 $startupCommandStart = $mainContent.IndexOf('function Invoke-Schtasks {', [System.StringComparison]::Ordinal)
+$systemExecutablePathBody = ''
+if ($systemExecutablePathStart -ge 0 -and $startupCommandStart -gt $systemExecutablePathStart) {
+    $systemExecutablePathBody = $mainContent.Substring($systemExecutablePathStart, $startupCommandStart - $systemExecutablePathStart)
+}
+Assert-Check (
+    $systemExecutablePathBody.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $systemExecutablePathBody.Contains('[IO.Path]::GetFileName($FileName) -cne $FileName') -and
+    $systemExecutablePathBody.Contains('Join-Path $systemDirectory $FileName') -and
+    $systemExecutablePathBody.Contains('Test-Path -LiteralPath $executablePath -PathType Leaf') -and
+    -not $systemExecutablePathBody.Contains('$env:SystemRoot')
+) 'Le chemin des exécutables système provient de l’API du système et refuse un nom contenant un chemin alternatif'
+
 $startupCommandEnd = $mainContent.IndexOf('function Set-StartupTask {', $startupCommandStart, [System.StringComparison]::Ordinal)
 Assert-Check (($startupCommandStart -ge 0) -and ($startupCommandEnd -gt $startupCommandStart)) 'Wrapper schtasks.exe isolé du PATH'
 $startupCommandBody = $mainContent.Substring($startupCommandStart, $startupCommandEnd - $startupCommandStart)
 Assert-Check (
-    $startupCommandBody.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
-    $startupCommandBody.Contains("Join-Path $systemDirectory 'schtasks.exe'") -and
-    $startupCommandBody.Contains('Test-Path -LiteralPath $systemDirectory -PathType Container') -and
-    $startupCommandBody.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
+    $startupCommandBody.Contains("Get-WindowsSystemExecutablePath -FileName 'schtasks.exe'") -and
     $startupCommandBody.Contains('& $taskExe @Arguments') -and
     -not $startupCommandBody.Contains('$env:SystemRoot') -and
     -not $startupCommandBody.Contains('& schtasks.exe') -and
     -not $mainContent.Contains('& schtasks.exe')
-) 'La commande du Planificateur utilise le répertoire système fourni par Windows, indépendamment de SystemRoot et de PATH'
+) 'schtasks.exe est résolu via Get-WindowsSystemExecutablePath, indépendamment de SystemRoot et de PATH'
 
 $startupTaskStart = $startupCommandEnd
 $startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)
@@ -945,7 +955,7 @@ Assert-Check (
     $startupTaskTestContent.Contains('function Test-StartupTaskExists') -and
     $startupTaskTestContent.Contains('function Unregister-ScheduledTask') -and
     $startupTaskTestContent.Contains('function Invoke-Schtasks') -and
-    $startupTaskTestContent.Contains('$script:StartupTaskTestCount -ne 8')
+    $startupTaskTestContent.Contains('$script:StartupTaskTestCount -ne 9')
 ) 'La suite de démarrage utilise des mocks et verrouille les 8 scénarios attendus'
 & $startupTaskTestPath
 

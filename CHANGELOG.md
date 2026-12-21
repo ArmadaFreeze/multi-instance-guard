@@ -33,6 +33,7 @@
 - L'installateur sauvegarde les dossiers de programme et de raccourcis préexistants avant la copie ; en cas d'échec, il tente un rollback des deux destinations, conserve la sauvegarde si la restauration échoue et ne retire que les dossiers nouvellement créés lors d'une première installation.
 - L'installation et la désinstallation partagent un mutex global dérivé du SID du profil ; un verrou abandonné provoque maintenant un arrêt fermé plutôt qu'une reprise automatique sur des dossiers potentiellement partiels.
 - Le validateur d'installation vérifie statiquement l'ordre sauvegarde → mutation → restauration et le signalement du chemin de sauvegarde en cas de rollback incomplet.
+- Ajout de quatre scénarios et 21 assertions transactionnelles sur dossiers temporaires, incluant la contention du mutex commun par des runspaces séparés pour l'installateur et le désinstallateur.
 - Ajout de 8 cas non destructifs simulant l'activation/désactivation de la tâche planifiée, les erreurs de lecture/suppression et la vérification d'état après création.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.
 

@@ -34,6 +34,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 
 - Affichage du nom, du PID, du nombre d'instances et du chemin de l'exécutable.
 - Recherche par nom, PID ou chemin.
+- Sélection conservée lors des actualisations périodiques tant que le PID et le chemin restent identiques ; tableaux virtualisés pour limiter le travail de rendu.
 - Ajout du processus sélectionné aux règles de protection.
 - Ouverture de l'emplacement du fichier et copie du chemin.
 

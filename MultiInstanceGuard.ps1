@@ -619,6 +619,16 @@ function Refresh-ExclusionList {
 
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
+
+    # Preserve the selected process across periodic snapshot refreshes. The
+    # row is restored only when both PID and executable path still match.
+    $selectedProcessId = $null
+    $selectedProcessPath = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+    }
+
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     $rows = @(
@@ -630,6 +640,18 @@ function Refresh-ProcessGrid {
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+
+    if ($null -ne $selectedProcessId) {
+        $selectedRow = $rows |
+            Where-Object {
+                ([int]$_.PID -eq $selectedProcessId) -and
+                [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+            } |
+            Select-Object -First 1
+        if ($null -ne $selectedRow) { $script:ProcessGrid.SelectedItem = $selectedRow }
+    }
+
+    Update-SelectionActions
 }
 
 function Complete-GuardScan {
@@ -920,6 +942,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="EnableColumnVirtualization" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
       <Setter Property="RowStyle">
         <Setter.Value>
           <Style TargetType="DataGridRow">
@@ -956,6 +983,9 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
       <Setter Property="ItemContainerStyle">
         <Setter.Value>
           <Style TargetType="ListBoxItem">

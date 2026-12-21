@@ -138,6 +138,8 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 
 - Interface en français, organisée en espaces distincts.
 - Recherche dans les règles, processus et journaux.
+- Conservation de la sélection du processus dans l’explorateur pendant les actualisations, si son identité reste identique.
+- Virtualisation des lignes et recyclage des conteneurs des tableaux/lists.
 - Actions importantes disponibles depuis le menu de notification.
 - Les commandes dépendant d’une sélection sont désactivées tant qu’aucun élément n’est sélectionné ; les états de focus clavier restent clairement visibles.
 - Les actions susceptibles d'arrêter un processus doivent rester visibles et compréhensibles.

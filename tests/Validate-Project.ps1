@@ -107,6 +107,25 @@ Assert-Check (
     -not $mainContent.Contains('Stop-GuardDuplicate $item.Process $path')
 ) 'Décisions de protection basées sur les métadonnées détachées'
 
+# Process explorer responsiveness and stable selection.
+Assert-Check (
+    $mainContent.Contains('EnableRowVirtualization') -and
+    $mainContent.Contains('EnableColumnVirtualization') -and
+    $mainContent.Contains('VirtualizingPanel.VirtualizationMode" Value="Recycling"')
+) 'Virtualisation et recyclage des lignes de tableaux activés'
+$refreshStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',[System.StringComparison]::Ordinal)
+$refreshEnd = $mainContent.IndexOf('function Complete-GuardScan {',$refreshStart,[System.StringComparison]::Ordinal)
+if (($refreshStart -lt 0) -or ($refreshEnd -le $refreshStart)) {
+    throw 'La fonction Refresh-ProcessGrid est introuvable ou mal délimitée.'
+}
+$refreshBody = $mainContent.Substring($refreshStart,$refreshEnd - $refreshStart)
+Assert-Check (
+    $refreshBody.Contains('$selectedProcessId') -and
+    $refreshBody.Contains('$selectedProcessPath') -and
+    $refreshBody.Contains('$script:ProcessGrid.SelectedItem = $selectedRow') -and
+    $refreshBody.Contains('Update-SelectionActions')
+) 'Sélection du processus conservée lorsque son PID et son chemin restent identiques'
+
 # UI feedback and accessibility regression guards.
 Assert-Check (
     $mainContent.Contains('x:Name="VersionText"') -and

@@ -1928,7 +1928,7 @@ if ($script:MonitoringPaused) { Add-Log 'La surveillance est actuellement en pau
 if ($script:GlobalEnabled) { Add-Log 'Mode global chargé depuis la configuration.' }
 if ($script:EnforcementEnabled) { Add-Log 'Attention : la fermeture automatique est déjà activée dans la configuration.' 'WARN' }
 if ($script:Options.ScanAtStartup) {
-    try { Invoke-GuardScan } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
+    try { [void](Invoke-GuardScan) } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
 }
 $script:Timer.Start()
 # Run the main window modelessly. ShowDialog() creates a modal WPF frame;

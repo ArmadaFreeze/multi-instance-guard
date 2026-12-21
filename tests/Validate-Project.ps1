@@ -159,6 +159,14 @@ $mainAst = [System.Management.Automation.Language.Parser]::ParseInput(
     [ref]$mainTokens,
     [ref]$mainParseErrors
 )
+$identityFunctionAst = $mainAst.Find({
+    param($candidate)
+    ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+        ($candidate.Name -eq 'Test-ProcessIdentity')
+}, $true)
+Assert-Check ($null -ne $identityFunctionAst) 'Fonction de comparaison d’identité présente'
+Invoke-Expression $identityFunctionAst.Extent.Text
+
 $guardFunctionAst = $mainAst.Find({
     param($candidate)
     ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and

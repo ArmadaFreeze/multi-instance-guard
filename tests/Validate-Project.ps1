@@ -101,15 +101,81 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
+$blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($pathCheckIndex -gt $lookupIndex) -and
-    ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($guardCallIndex -gt $lookupIndex) -and
+    ($blockIndex -gt $guardCallIndex) -and
+    ($killIndex -gt $blockIndex)
+) 'Garde d’identité fail-closed exécutée avant Kill()'
+
+Assert-Check (
+    $stopBody -notmatch '\$script:Options\.ProtectCriticalProcesses\s*-and'
+) 'Protection des processus critiques indépendante des paramètres utilisateur'
+
+$criticalControl = $xamlDocument.SelectSingleNode('//*[@x:Name="ProtectCriticalCheck"]', $namespaceManager)
+Assert-Check (
+    ($null -ne $criticalControl) -and
+    ($criticalControl.GetAttribute('IsEnabled') -eq 'False') -and
+    ($criticalControl.GetAttribute('IsChecked') -eq 'True')
+) 'Protection des processus critiques cochée et non désactivable'
+
+Assert-Check (
+    $mainContent -match '\$script:Options\.ProtectCriticalProcesses\s*=\s*\$true' -and
+    $mainContent -notmatch '\$script:Options\.ProtectCriticalProcesses\s*=\s*\[bool\]\(Get-Control'
+) 'Configuration existante incapable de désactiver la protection critique'
+
+# Execute only the pure decision function extracted from the source AST. These
+# scenarios do not instantiate or terminate an operating-system process.
+$mainTokens = $null
+$mainParseErrors = $null
+$mainAst = [System.Management.Automation.Language.Parser]::ParseInput(
+    $mainContent,
+    [ref]$mainTokens,
+    [ref]$mainParseErrors
+)
+$guardAst = $mainAst.Find({
+    param($candidate)
+    ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+        ($candidate.Name -eq 'Get-GuardTerminationBlockReason')
+}, $true)
+Assert-Check ($null -ne $guardAst) 'Fonction de décision de sécurité présente'
+Invoke-Expression $guardAst.Extent.Text
+
+$testStartTime = [datetime]'2026-01-01T12:00:00'
+$baselineIdentity = @{
+    ExpectedId = 120
+    ActualId = 120
+    ExpectedPath = 'C:\Apps\sample.exe'
+    ActualPath = 'C:\Apps\sample.exe'
+    ExpectedStartTime = $testStartTime
+    ActualStartTime = $testStartTime
+    ApplicationId = 999
+    WindowsRoot = 'C:\Windows\'
+}
+$baselineReason = Get-GuardTerminationBlockReason @baselineIdentity
+Assert-Check ($null -eq $baselineReason) 'Identité ordinaire et complète acceptée'
+
+function Assert-BlockedIdentity {
+    param([string]$Description,[hashtable]$Overrides)
+    $identity = @{}
+    foreach ($key in $baselineIdentity.Keys) { $identity[$key] = $baselineIdentity[$key] }
+    foreach ($key in $Overrides.Keys) { $identity[$key] = $Overrides[$key] }
+    $reason = Get-GuardTerminationBlockReason @identity
+    Assert-Check (-not [string]::IsNullOrWhiteSpace([string]$reason)) $Description
+}
+
+Assert-BlockedIdentity 'PID de l’application toujours bloqué' @{ ExpectedId = 999; ActualId = 999 }
+Assert-BlockedIdentity 'PID réutilisé ou modifié bloqué' @{ ActualId = 121 }
+Assert-BlockedIdentity 'Chemin exécutable modifié bloqué' @{ ActualPath = 'C:\Apps\different.exe' }
+Assert-BlockedIdentity 'Heure de démarrage initiale inaccessible bloquée' @{ ExpectedStartTime = [datetime]::MaxValue }
+Assert-BlockedIdentity 'Heure de démarrage actuelle inaccessible bloquée' @{ ActualStartTime = [datetime]::MaxValue }
+Assert-BlockedIdentity 'Heure de démarrage différente bloquée' @{ ActualStartTime = $testStartTime.AddSeconds(1) }
+Assert-BlockedIdentity 'Nom de processus Windows critique bloqué' @{ ExpectedPath = 'C:\Apps\csrss.exe'; ActualPath = 'C:\Apps\csrss.exe' }
+Assert-BlockedIdentity 'Chemin sous Windows bloqué' @{ ExpectedPath = 'C:\Windows\System32\unlisted.exe'; ActualPath = 'C:\Windows\System32\unlisted.exe' }
+Assert-BlockedIdentity 'Chemin inaccessible bloqué' @{ ExpectedPath = ''; ActualPath = '' }
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

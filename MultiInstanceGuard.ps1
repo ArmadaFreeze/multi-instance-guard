@@ -469,9 +469,9 @@ function Set-StartupTask {
         Add-Log 'Démarrage automatique configuré.' 'SUCCESS'
     } else {
         if ($taskExists) {
-            # Use the verified ScheduledTasks cmdlets; absence is idempotent,
-            # while access and scheduler failures propagate to the caller.
-            Remove-StartupTask
+            # The task was confirmed to exist above. Propagate any module,
+            # access or scheduler error; verify absence before marking it disabled.
+            Unregister-ScheduledTask -TaskName $script:StartupTaskName -TaskPath '\' -Confirm:$false -ErrorAction Stop
             if (Test-StartupTaskExists) { throw 'La tâche de démarrage est toujours présente après sa suppression.' }
         }
         # The task is either confirmed absent already or confirmed deleted.
@@ -1196,9 +1196,11 @@ Ensure-DataDirectory
 Load-Configuration
 Load-ActivityHistory
 try {
-    $taskQuery = & schtasks.exe /Query /TN $script:StartupTaskName 2>$null
-    $script:StartWithWindows = ($LASTEXITCODE -eq 0)
-} catch { $script:StartWithWindows = $false }
+    $script:StartWithWindows = [bool](Test-StartupTaskExists)
+} catch {
+    # Preserve the last saved value when Task Scheduler cannot be inspected.
+    Add-Log ("Impossible de vérifier l'état de la tâche de démarrage : {0}. La dernière valeur enregistrée est conservée." -f $_.Exception.Message) 'WARN'
+}
 if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
 
 # ------------------------------ WPF interface ------------------------------

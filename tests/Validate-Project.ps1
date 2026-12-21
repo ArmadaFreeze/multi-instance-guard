@@ -494,8 +494,8 @@ Assert-Check (
 # Verify the scan-time identity is carried into both enforcement paths.
 $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')
 $stopIdentityRead = $stopBody.Contains('$expectedStart = Get-ProcessStartTime $Process')
-$globalStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperProcess $keeperProcess")
-$ruleStopCall = $completionBody.Contains("Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperProcess $keeperProcess")
+$globalStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''GLOBAL'' -KeeperProcess $keeperProcess')
+$ruleStopCall = $completionBody.Contains('Stop-GuardDuplicate -Process $item -Path $path -Mode ''RÈGLE'' -KeeperProcess $keeperProcess')
 $keeperNullGuardIndex = $stopBody.IndexOf('if ($null -eq $KeeperProcess)', [System.StringComparison]::Ordinal)
 $keeperFirstExitCheck = $stopBody.IndexOf('if ($KeeperProcess.HasExited)', [System.StringComparison]::Ordinal)
 $keeperSecondExitCheck = -1

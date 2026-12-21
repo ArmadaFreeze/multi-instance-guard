@@ -1,0 +1,32 @@
+name: Windows PowerShell validation
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: PowerShell 5.1 and WPF markup
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Confirm Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $version = $PSVersionTable.PSVersion
+          Write-Host "Windows PowerShell version: $version"
+          if ($version.Major -ne 5 -or $version.Minor -ne 1) {
+            throw "This validation must run under Windows PowerShell 5.1."
+          }
+
+      - name: Parse scripts and validate WPF XAML
+        shell: powershell
+        run: .\tests\Invoke-StaticValidation.ps1

@@ -51,6 +51,8 @@ $mutexBusyFailure = $installer.IndexOf('Another MultiInstance Guard installation
 $existingInstallCheck = $installer.IndexOf('$hadExistingInstallDir = Test-Path',[System.StringComparison]::Ordinal)
 $mutexRelease = $installer.IndexOf('$installerMutex.ReleaseMutex()',[System.StringComparison]::Ordinal)
 $mutexDispose = $installer.IndexOf('$installerMutex.Dispose()',[System.StringComparison]::Ordinal)
+$installerAbandonedCatch = $installer.IndexOf('catch [System.Threading.AbandonedMutexException]',[System.StringComparison]::Ordinal)
+$installerAbandonedAbort = $installer.IndexOf('Installation aborted because the previous installer left an abandoned lock.',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
@@ -106,6 +108,9 @@ Assert-Contract (
     $mutexCreation -ge 0 -and
     $mutexAcquire -gt $mutexCreation -and
     $mutexBusyFailure -gt $mutexAcquire -and
+    $installerAbandonedCatch -gt $mutexAcquire -and
+    $installerAbandonedAbort -gt $installerAbandonedCatch -and
+    $installerAbandonedAbort -lt $existingInstallCheck -and
     $existingInstallCheck -gt $mutexBusyFailure -and
     $mutexRelease -gt $rollbackStart -and
     $mutexDispose -gt $mutexRelease

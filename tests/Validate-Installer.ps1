@@ -61,6 +61,14 @@ Assert-Contract (
 Assert-Contract ($uninstaller.Contains('ReleaseComObject($comObject)')) 'Task Scheduler COM references are released'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'
 Assert-Contract ($uninstaller.Contains('Programs\MultiInstanceGuard') -and $uninstaller.Contains('Remove-Item -LiteralPath $installDir')) 'The current-user application folder is removed'
+$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
+$moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $leaveInstallDir -gt $uacFailureExit -and
+    $moveProcessWorkingDirectory -gt $leaveInstallDir -and
+    $startMenuRemoval -gt $moveProcessWorkingDirectory -and
+    $installFolderRemoval -gt $moveProcessWorkingDirectory
+) 'The uninstaller leaves its installed working directory before removing profile folders'
 Assert-Contract ($uninstaller.Contains('%APPDATA%\MultiInstanceGuard') -and $uninstaller -notmatch 'Remove-Item\s+.*\$env:APPDATA') 'User settings and activity logs are preserved'
 
 

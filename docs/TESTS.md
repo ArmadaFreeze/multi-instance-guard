@@ -41,6 +41,7 @@ Les **77 cas unitaires simulés** ci-dessus restent distincts des **15 assertion
 - unicité des noms x:Name ;
 - résolution des références littérales Get-Control ;
 - vérification des invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et de son image EXE, protection des noms critiques, du drapeau natif IsProcessCritical et des chemins sous Windows, identité PID/chemin/heure vérifiée sur le handle cible à droits minimaux avant TerminateProcess(), et keeper épinglé par un handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE dont l'état est relu avant chaque fermeture ;
+- vérification que la racine Windows protégée est dérivée du parent de `[System.Environment]::SystemDirectory`, après validation du chemin absolu existant, et non de la variable d'environnement `WINDIR` ;
 - vérification que `MouseClick` démarre un délai égal à `SystemInformation.DoubleClickTime` au lieu de restaurer immédiatement ;
 - vérification que `MouseDoubleClick` annule le clic simple en attente, ne restaure qu'à gauche et passe par le Dispatcher WPF ;
 - vérification des deux préférences indépendantes et de leur synchronisation au chargement, à l'enregistrement et après restauration JSON ;

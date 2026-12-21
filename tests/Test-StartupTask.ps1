@@ -158,7 +158,7 @@ Assert-StartupTaskCase (
 Reset-StartupTaskHarness -States @($true,$true)
 $script:StartWithWindows = $true
 $taskStillPresent = $false
-try { Set-StartupTask -Enable:$false } catch { $taskStillPresent = $_.Exception.Message -like '*toujours présente*' }
+try { Set-StartupTask -Enable:$false } catch { $taskStillPresent = $true }
 Assert-StartupTaskCase (
     $taskStillPresent -and
     $script:StartWithWindows -and

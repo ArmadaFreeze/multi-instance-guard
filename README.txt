@@ -46,7 +46,7 @@ FONCTIONS
 - Conservation de préférence de l'instance la plus ancienne ; l'identité du keeper associe PID et heure de démarrage pour écarter les PID réutilisés, et les parcours global et individuel partagent ce keeper lorsqu'ils ciblent le même exécutable.
 - Avant toute fermeture, le keeper est épinglé par un handle natif doté des droits de lecture d'identité et de synchronisation ; PID, chemin et heure de création sont vérifiés sur ce handle. Son état est interrogé à nouveau sur le même handle juste avant chaque fermeture. Si le keeper quitte ou n'est plus vérifiable, aucun doublon du groupe n'est fermé, même si Windows réutilise le PID.
 - Protection obligatoire et non désactivable des processus Windows critiques.
-- Aucun exécutable situé sous le dossier Windows ne peut être fermé.
+- Aucun exécutable situé sous le dossier Windows ne peut être fermé. La racine protégée provient du parent de `[System.Environment]::SystemDirectory`, validé par Windows, et non de la variable `WINDIR` héritée.
 - Le PID et l'image EXE de MultiInstance Guard sont protégés.
 - Toute donnée d'identité du processus absente, modifiée ou inaccessible bloque la fermeture automatique.
 - Notifications, sons, réduction dans la zone de notification et menu contextuel. Les actions du menu sont remises au dispatcher WPF pour éviter de bloquer le callback natif de l’icône.

@@ -72,8 +72,27 @@ function Test-ScheduledTaskExists {
     }
 }
 
-$task = 'MultiInstanceGuard'
-$taskExists = Test-ScheduledTaskExists -TaskName $task
+# Use the same per-user lock as the installer. This prevents uninstall from
+# deleting profile files while an installation or upgrade is replacing them.
+$uninstallerUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$uninstallerMutexName = 'Global\MultiInstanceGuardInstaller-' + $uninstallerUserSid
+$uninstallerMutex = $null
+$ownsUninstallerMutex = $false
+try {
+    $uninstallerMutex = [System.Threading.Mutex]::new($false, $uninstallerMutexName)
+    try {
+        $ownsUninstallerMutex = $uninstallerMutex.WaitOne(0)
+    } catch [System.Threading.AbandonedMutexException] {
+        # WaitOne grants ownership before reporting that the previous process exited.
+        $ownsUninstallerMutex = $true
+        Write-Warning 'A previous installation or uninstallation ended unexpectedly; continuing while holding the profile lock.'
+    }
+    if (-not $ownsUninstallerMutex) {
+        throw 'Another MultiInstance Guard installation, upgrade or uninstallation is already running. No files were removed.'
+    }
+
+    $task = 'MultiInstanceGuard'
+    $taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -117,5 +136,14 @@ if (Test-Path -LiteralPath $installDir -PathType Container) {
     Remove-Item -LiteralPath $installDir -Recurse -Force
 }
 
-Write-Host 'MultiInstance Guard was removed.' -ForegroundColor Green
-Write-Host 'Your settings and activity log remain in %APPDATA%\MultiInstanceGuard.' -ForegroundColor Green
+    Write-Host 'MultiInstance Guard was removed.' -ForegroundColor Green
+    Write-Host 'Your settings and activity log remain in %APPDATA%\MultiInstanceGuard.' -ForegroundColor Green
+}
+finally {
+    if ($ownsUninstallerMutex) {
+        try { $uninstallerMutex.ReleaseMutex() } catch { }
+    }
+    if ($null -ne $uninstallerMutex) {
+        try { $uninstallerMutex.Dispose() } catch { }
+    }
+}

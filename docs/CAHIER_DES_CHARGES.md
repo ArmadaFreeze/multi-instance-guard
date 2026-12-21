@@ -73,11 +73,12 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture ; refuser la fermeture si une donnée d'identité est inaccessible ou incohérente. | Critique | Implémenté en 2.0.3 ; tests automatisés ajoutés |
-| EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
-| EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
+| EF-12 | Protéger de manière obligatoire et non désactivable les noms de processus Windows critiques. | Critique | Implémenté ; liste statique, non exhaustive |
+| EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées pour le mode global. | Haute | Implémenté |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
 | EF-16 | Afficher une icône de notification et un menu contextuel avec actions principales. | Haute | Implémenté ; validation Windows à compléter |
+| EF-17 | Ne jamais fermer un processus dont l'exécutable est sous le dossier Windows, le PID de l'application ou une autre instance de son EXE compilé. | Critique | Implémenté en 2.0.3 ; tests de décision ajoutés |
 | EF-17 | Envoyer les actions du menu natif vers le dispatcher WPF sans bloquer le callback de l'icône. | Haute | Implémenté dans le correctif 2.0.2 ; test terrain requis |
 | EF-18 | Afficher des notifications et sons configurables avec limitation des répétitions. | Moyenne | Implémenté |
 | EF-19 | Journaliser les événements et conserver un historique borné. | Haute | Implémenté ; 500 entrées par défaut |
@@ -98,8 +99,10 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage capturée par l'inventaire. Si le chemin ou l'heure de démarrage n'est pas accessible, la fermeture est refusée.
-8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
+7. Avant de fermer un processus, l'application vérifie le PID, le chemin complet et l'heure de démarrage capturée par l'inventaire. Toute donnée absente, modifiée ou inaccessible entraîne un refus.
+8. Les noms de processus Windows critiques sont protégés de manière obligatoire, indépendamment de la configuration utilisateur.
+9. Aucun exécutable situé sous le dossier Windows ne peut être fermé, même si les exclusions de surveillance sont désactivées.
+10. Le PID de MultiInstance Guard et toute instance portant le même chemin d'EXE compilé sont protégés.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 
@@ -211,7 +214,8 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |
 | T-12 | Fermer depuis le menu de notification. | Le processus applicatif et l'icône sont correctement libérés. | À exécuter sur Windows |
 | T-13 | Générer l'EXE avec PS2EXE. | L'EXE se lance, conserve l'icône et demande l'UAC comme prévu. | À exécuter sur Windows |
-| T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente. | La vérification refuse l'identité ; aucune fermeture n'est autorisée. | 9 cas unitaires ajoutés ; CI Windows à confirmer sur cette PR |
+| T-14 | Tester l'identité de processus avec chemin ou heure de démarrage indisponible, ou une heure différente. | La vérification refuse l'identité ; aucune fermeture n'est autorisée. | 25 cas unitaires ajoutés ; CI Windows à confirmer sur cette PR |
+| T-15 | Vérifier les barrières de fermeture sur processus critiques, chemins sous Windows, PID et EXE de l'application. | La décision de sécurité refuse toutes les cibles protégées. | Cas unitaires ajoutés ; essais réels contrôlés à exécuter sur Windows |
 
 ### Contrôles statiques déjà réalisés
 
@@ -225,7 +229,8 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 |---|---|---|
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
-| PID réutilisé ou identité inaccessible | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage ; échec fermé si une donnée manque. |
+| PID réutilisé ou identité inaccessible | Mauvais processus ciblé lors d'une fermeture. | Revalidation du PID, du chemin et de l'heure de démarrage ; échec fermé si une donnée manque. |
+| Processus Windows ou image de l'application | Fermeture d'un composant système ou de MultiInstance Guard. | Liste critique non désactivable, blocage du dossier Windows et protection de l'image EXE de l'application. |
 | Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |

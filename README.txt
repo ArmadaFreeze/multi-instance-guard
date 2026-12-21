@@ -51,7 +51,7 @@ FONCTIONS
 - Toute donnée d'identité du processus absente, modifiée ou inaccessible bloque la fermeture automatique.
 - Notifications, sons, réduction dans la zone de notification et menu contextuel. Les actions du menu sont remises au dispatcher WPF pour éviter de bloquer le callback natif de l’icône.
 - Clic gauche simple et double-clic configurables indépendamment pour restaurer la fenêtre depuis l'icône ; le clic droit conserve le menu contextuel.
-- Lancement avec Windows via le Planificateur de tâches (privilèges élevés).
+- Lancement avec Windows via le Planificateur de tâches (privilèges élevés). Les exécutables `schtasks.exe` et `powershell.exe` des raccourcis sont résolus depuis le répertoire système renvoyé par Windows, pas depuis `SystemRoot` hérité ni `PATH`.
 - Journal d'activité exportable en TXT ou CSV.
 - Sauvegarde/restauration de la configuration JSON.
 - Réglage de l'intervalle de scan et du délai anti-notification.
@@ -66,6 +66,7 @@ SÉCURITÉ / LIMITES
 - La protection des processus critiques, du dossier Windows, de l'EXE MultiInstance Guard et des hôtes PowerShell du mode script est permanente et ne peut pas être désactivée. Cette liste statique reste une barrière supplémentaire, pas une garantie absolue.
 - La cible est ouverte avec les droits natifs minimaux PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE ; PID, chemin, heure de création et IsProcessCritical sont vérifiés sur ce handle, qui est aussi utilisé pour TerminateProcess.
 - Le keeper est épinglé avec PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE ; WaitForSingleObject vérifie le même processus avant chaque fermeture, sans résoudre à nouveau son PID.
+- `schtasks.exe` et le PowerShell ciblé par les raccourcis sont résolus depuis `[System.Environment]::SystemDirectory`, et non depuis le `SystemRoot` hérité du processus parent ni via `PATH`.
 - L'heure de création native est convertie en heure locale pour correspondre à System.Diagnostics.Process.StartTime.
 - En mode EXE compilé, si le chemin de l'application ne peut pas être déterminé, aucune fermeture automatique n'est autorisée.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
@@ -104,8 +105,8 @@ AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
 - Le timer du clic simple en attente est arrêté lors d'une sortie réelle, y compris par la croix WPF, et lors de la destruction de la fenêtre.
 - Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
 - La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
-- Les cinq suites automatisées comportent 76 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 8 transitions simulées de tâche planifiée et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.
-- `tests/Test-NativeProcessHandle.ps1` ajoute 15 contrôles d'intégration Windows, distincts des 76 cas simulés : compilation des deux helpers C# de production (`NativeProcessSafety` et `ScanStopCallback`), vérification du délégué `AsyncCallback`, PID invalide, handles à droits minimaux de la cible et du keeper, identité PID/chemin/heure, criticité Windows et signalement persistant du handle après la sortie naturelle d'un processus enfant. Le callback CLR de `BeginStop` est aussi compilé et son type `AsyncCallback` est vérifié. Aucun appel natif `TerminateProcess` n'est effectué.
+- Les cinq suites automatisées comportent 77 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 9 transitions simulées de tâche planifiée/résolution du binaire système et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.
+- `tests/Test-NativeProcessHandle.ps1` ajoute 15 contrôles d'intégration Windows, distincts des 77 cas simulés : compilation des deux helpers C# de production (`NativeProcessSafety` et `ScanStopCallback`), vérification du délégué `AsyncCallback`, PID invalide, handles à droits minimaux de la cible et du keeper, identité PID/chemin/heure, criticité Windows et signalement persistant du handle après la sortie naturelle d'un processus enfant. Le callback CLR de `BeginStop` est aussi compilé et son type `AsyncCallback` est vérifié. Aucun appel natif `TerminateProcess` n'est effectué.
 
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 ---------------------------------------

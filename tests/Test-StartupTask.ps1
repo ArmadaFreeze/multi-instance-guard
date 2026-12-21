@@ -4,7 +4,7 @@
   Non-destructive unit tests for Windows startup-task state transitions.
 .DESCRIPTION
   Extracts Set-StartupTask from the application AST and replaces the task
-  scheduler, log and schtasks.exe commands with in-memory test doubles.
+  scheduler, log and the schtasks invocation helper with in-memory test doubles.
   No real scheduled task is created, queried or removed.
 #>
 $ErrorActionPreference = 'Stop'
@@ -97,9 +97,10 @@ function Unregister-ScheduledTask {
     }
 }
 
-function schtasks.exe {
-    $script:StartupTaskCommandArguments = @($args)
-    $global:LASTEXITCODE = $script:StartupTaskCreateExitCode
+function Invoke-Schtasks {
+    param([Parameter(Mandatory=$true)][string[]]$Arguments)
+    $script:StartupTaskCommandArguments = @($Arguments)
+    return [int]$script:StartupTaskCreateExitCode
 }
 
 function Get-ApplicationFilePath {

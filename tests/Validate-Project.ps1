@@ -101,23 +101,52 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$identityCheckIndex = $stopBody.IndexOf('Test-ProcessIdentity', [System.StringComparison]::Ordinal)
+$guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
+$blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
-$identityFunctionIndex = $mainContent.IndexOf('function Test-ProcessIdentity {', [System.StringComparison]::Ordinal)
-$identityFailClosed = (
+$guardFunctionIndex = $mainContent.IndexOf('function Get-GuardTerminationBlockReason {', [System.StringComparison]::Ordinal)
+$guardFailClosed = (
+    $mainContent.Contains('$ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId') -and
     $mainContent.Contains('[string]::IsNullOrWhiteSpace($ExpectedPath)') -and
     $mainContent.Contains('[string]::IsNullOrWhiteSpace($ActualPath)') -and
+    $mainContent.Contains('$ExpectedId -ne $ActualId') -and
     $mainContent.Contains('$ExpectedStartTime -eq [datetime]::MaxValue') -and
     $mainContent.Contains('$ActualStartTime -eq [datetime]::MaxValue') -and
-    $mainContent.Contains('[StringComparison]::OrdinalIgnoreCase')
+    $mainContent.Contains('$ExpectedPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('$ActualPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)') -and
+    $mainContent.Contains('$ApplicationImagePath')
 )
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($identityCheckIndex -gt $lookupIndex) -and
-    ($killIndex -gt $identityCheckIndex) -and
-    ($identityFunctionIndex -ge 0) -and
-    $identityFailClosed
-) 'Identité complète (chemin + heure de démarrage) vérifiée avant Kill()'
+    ($guardCallIndex -gt $lookupIndex) -and
+    ($blockIndex -gt $guardCallIndex) -and
+    ($killIndex -gt $blockIndex) -and
+    ($guardFunctionIndex -ge 0) -and
+    $guardFailClosed
+) 'Identité du processus et barrières de sécurité vérifiées avant Kill()'
+
+Assert-Check (
+    $stopBody -notmatch '\$script:Options\.ProtectCriticalProcesses\s*-and'
+) 'Protection des processus critiques indépendante des paramètres utilisateur'
+
+$criticalControl = $xamlDocument.SelectSingleNode('//*[@x:Name="ProtectCriticalCheck"]', $namespaceManager)
+Assert-Check (
+    ($null -ne $criticalControl) -and
+    ($criticalControl.GetAttribute('IsEnabled') -eq 'False') -and
+    ($criticalControl.GetAttribute('IsChecked') -eq 'True')
+) 'Protection des processus critiques cochée et non désactivable'
+
+Assert-Check (
+    $mainContent -match '\$script:Options\.ProtectCriticalProcesses\s*=\s*\$true' -and
+    $mainContent -notmatch '\$script:Options\.ProtectCriticalProcesses\s*=\s*\[bool\]\(Get-Control'
+) 'Configuration existante incapable de désactiver la protection critique'
+
+Assert-Check (
+    $mainContent.Contains('$script:ProtectedApplicationImagePath') -and
+    $mainContent.Contains('$ExcludedApplicationImagePath') -and
+    $mainContent.Contains('$powerShell.AddArgument([string]$script:ProtectedApplicationImagePath)') -and
+    $mainContent.Contains('function Get-ApplicationFilePath')
+) 'Chemin de l’EXE applicatif protégé dans l’inventaire et avant fermeture'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

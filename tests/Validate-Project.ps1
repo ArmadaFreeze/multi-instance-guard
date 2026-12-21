@@ -135,7 +135,7 @@ Assert-Check (
 ) 'États de focus clavier visibles sur les contrôles principaux'
 Assert-Check (
     $mainContent.Contains('Text="VERSION 2.0.2"') -and
-    $mainContent.Contains("$script:AppVersion = '2.0.2'")
+    $mainContent.Contains('$script:AppVersion = ''2.0.2''')
 ) 'Version affichée synchronisée avec la version de l’application'
 Assert-Check (
     $mainContent.Contains('ToolTipService.ShowOnDisabled="True"') -and

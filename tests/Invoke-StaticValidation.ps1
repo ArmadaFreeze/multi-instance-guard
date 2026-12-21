@@ -19,7 +19,7 @@ function Add-Check {
         Write-Host ("[PASS] {0}" -f $Name) -ForegroundColor Green
     } else {
         $message = $Name
-        if ($Details) { $message += " — $Details" }
+        if ($Details) { $message += " - $Details" }
         $script:Failures.Add($message)
         Write-Host ("[FAIL] {0}" -f $message) -ForegroundColor Red
     }
@@ -32,7 +32,22 @@ if (-not (Test-Path -LiteralPath $RepositoryRoot -PathType Container)) {
 Write-Host ("Validating repository: {0}" -f $RepositoryRoot) -ForegroundColor Cyan
 Write-Host ("Runtime: Windows PowerShell {0}" -f $PSVersionTable.PSVersion)
 
-# Use the PowerShell parser shipped with the current Windows PowerShell runtime.
+$requiredFiles = @(
+    'MultiInstanceGuard.ps1',
+    'Build-EXE.ps1',
+    'Install-MultiInstanceGuard.ps1',
+    'Uninstall-MultiInstanceGuard.ps1',
+    'Launch-MultiInstanceGuard.bat',
+    'MultiInstanceGuard.ico',
+    'README.md',
+    'LICENSE'
+)
+foreach ($relativePath in $requiredFiles) {
+    $fullPath = Join-Path $RepositoryRoot $relativePath
+    Add-Check -Name ("Required project file: {0}" -f $relativePath) -Passed (Test-Path -LiteralPath $fullPath -PathType Leaf)
+}
+
+# Parse every PowerShell source file with the parser supplied by this runtime.
 $powerShellFiles = @(
     Get-ChildItem -LiteralPath $RepositoryRoot -Filter '*.ps1' -File -Recurse |
         Where-Object { $_.FullName -notmatch '[\\/](dist|bin|obj)[\\/]' }
@@ -48,8 +63,11 @@ foreach ($file in $powerShellFiles) {
         [ref]$parseErrors
     )
 
-    $relativePath = $file.FullName.Substring($RepositoryRoot.Length) -replace '^[\\/]+', ''
-    if (@($parseErrors).Count -eq 0) {
+    $parseErrorCount = 0
+    if ($null -ne $parseErrors) { $parseErrorCount = $parseErrors.Count }
+    $relativePath = $file.FullName.Substring($RepositoryRoot.Length).TrimStart([char[]]@('\','/'))
+
+    if ($parseErrorCount -eq 0) {
         Add-Check -Name ("PowerShell parse: {0}" -f $relativePath) -Passed $true
     } else {
         $details = (@($parseErrors) | ForEach-Object {
@@ -59,7 +77,7 @@ foreach ($file in $powerShellFiles) {
     }
 }
 
-# Extract the application's embedded here-string instead of executing the WPF app.
+# Extract the embedded WPF markup without starting the application.
 $mainScriptPath = Join-Path $RepositoryRoot 'MultiInstanceGuard.ps1'
 if (Test-Path -LiteralPath $mainScriptPath -PathType Leaf) {
     $mainContent = Get-Content -LiteralPath $mainScriptPath -Raw -Encoding UTF8
@@ -70,44 +88,48 @@ if (Test-Path -LiteralPath $mainScriptPath -PathType Leaf) {
 
     Add-Check -Name 'Embedded WPF XAML block was found' -Passed $xamlMatch.Success
     if ($xamlMatch.Success) {
+        $xml = $null
+        $xmlError = ''
         try {
             $xml = New-Object System.Xml.XmlDocument
             $xml.XmlResolver = $null
             $xml.LoadXml($xamlMatch.Groups['markup'].Value)
-            Add-Check -Name 'Embedded WPF XAML is well-formed XML' -Passed $true
+        } catch {
+            $xmlError = $_.Exception.Message
+        }
 
-            $namespaces = [System.Xml.XmlNamespaceManager]::new($xml.NameTable)
+        Add-Check -Name 'Embedded WPF XAML is well-formed XML' -Passed ($null -ne $xml -and -not $xmlError) -Details $xmlError
+        if ($null -ne $xml -and -not $xmlError) {
+            $namespaces = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
             $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
             $namedNodes = $xml.SelectNodes('//*[@x:Name]', $namespaces)
-            $controlNames = @{}
+            $controlNames = New-Object 'System.Collections.Generic.HashSet[string]'
             $duplicates = New-Object 'System.Collections.Generic.List[string]'
+
             foreach ($node in $namedNodes) {
                 $name = [string]$node.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
-                if ($controlNames.ContainsKey($name)) {
-                    $duplicates.Add($name)
-                } else {
-                    $controlNames[$name] = $true
-                }
+                if (-not $controlNames.Add($name)) { $duplicates.Add($name) }
             }
 
-            Add-Check -Name 'WPF x:Name values are unique' -Passed ($duplicates.Count -eq 0) -Details (($duplicates | Select-Object -Unique) -join ', ')
+            $uniqueDuplicates = @($duplicates | Select-Object -Unique)
+            Add-Check -Name 'WPF x:Name values are unique' -Passed ($uniqueDuplicates.Count -eq 0) -Details ($uniqueDuplicates -join ', ')
+
             $controlReferences = [regex]::Matches($mainContent, "Get-Control\s+'(?<name>[^']+)'")
             $missingControls = New-Object 'System.Collections.Generic.List[string]'
             foreach ($reference in $controlReferences) {
                 $name = $reference.Groups['name'].Value
-                if (-not $controlNames.ContainsKey($name)) { $missingControls.Add($name) }
+                if (-not $controlNames.Contains($name)) { $missingControls.Add($name) }
             }
             $uniqueMissing = @($missingControls | Select-Object -Unique)
             Add-Check -Name 'Literal Get-Control references resolve to XAML controls' -Passed ($uniqueMissing.Count -eq 0) -Details ($uniqueMissing -join ', ')
-        } catch {
-            Add-Check -Name 'Embedded WPF XAML is well-formed XML' -Passed $false -Details $_.Exception.Message
+            Add-Check -Name 'At least one literal Get-Control reference was checked' -Passed ($controlReferences.Count -gt 0)
         }
     }
 
-    # These are deliberately narrow regression checks for safety-critical defaults.
+    # Narrow regression checks for safety-critical defaults and tray dispatch.
     Add-Check -Name 'Global monitoring is disabled by default' -Passed ([regex]::IsMatch($mainContent, '(?m)^\$script:GlobalEnabled\s*=\s*\$false\s*$'))
     Add-Check -Name 'Automatic termination is disabled by default' -Passed ([regex]::IsMatch($mainContent, '(?m)^\$script:EnforcementEnabled\s*=\s*\$false\s*$'))
-    Add-Check -Name 'The current MultiInstance Guard process is excluded from scanning' -Passed ([regex]::IsMatch($mainContent, 'if\s*\(\$proc\.Id\s+-eq\s+\$PID\)\s*\{\s*continue\s*\}'))
+    Add-Check -Name 'The current application process is excluded from scanning' -Passed ([regex]::IsMatch($mainContent, 'if\s*\(\$proc\.Id\s+-eq\s+\$PID\)\s*\{\s*continue\s*\}'))
 
     $stopMatch = [regex]::Match($mainContent, '(?ms)^function Stop-GuardDuplicate\s*\{(?<body>.*?)^\}')
     Add-Check -Name 'Process enforcement function exists' -Passed $stopMatch.Success
@@ -119,10 +141,10 @@ if (Test-Path -LiteralPath $mainScriptPath -PathType Leaf) {
         if ($previewIndex -ge 0) {
             $previewReturnIndex = $stopBody.IndexOf('return', $previewIndex, [StringComparison]::Ordinal)
         }
-        Add-Check -Name 'Preview mode returns before any process termination' -Passed ($previewIndex -ge 0 -and $previewReturnIndex -gt $previewIndex -and $killIndex -gt $previewReturnIndex)
-        Add-Check -Name 'A candidate is reopened by PID immediately before enforcement' -Passed ([regex]::IsMatch($stopBody, 'GetProcessById\(\[int\]\$Process\.Id\)'))
-        Add-Check -Name 'The executable path is revalidated case-insensitively' -Passed ([regex]::IsMatch($stopBody, 'Get-ProcessPath\s+\$fresh') -and [regex]::IsMatch($stopBody, 'StringComparison\]::OrdinalIgnoreCase'))
-        Add-Check -Name 'The process start time is compared when available' -Passed ([regex]::IsMatch($stopBody, 'Get-ProcessStartTime\s+\$fresh') -and [regex]::IsMatch($stopBody, '\$expectedStart\s*-ne\s*\[datetime\]::MaxValue'))
+        Add-Check -Name 'Preview mode returns before process termination' -Passed ($previewIndex -ge 0 -and $previewReturnIndex -gt $previewIndex -and $killIndex -gt $previewReturnIndex)
+        Add-Check -Name 'A candidate is reopened by PID before enforcement' -Passed ([regex]::IsMatch($stopBody, 'GetProcessById\(\[int\]\$Process\.Id\)'))
+        Add-Check -Name 'Executable path is revalidated case-insensitively' -Passed ([regex]::IsMatch($stopBody, 'Get-ProcessPath\s+\$fresh') -and [regex]::IsMatch($stopBody, 'StringComparison\]::OrdinalIgnoreCase'))
+        Add-Check -Name 'Process start time is compared when available' -Passed ([regex]::IsMatch($stopBody, 'Get-ProcessStartTime\s+\$fresh') -and [regex]::IsMatch($stopBody, '\$expectedStart\s*-ne\s*\[datetime\]::MaxValue'))
         Add-Check -Name 'Critical Windows process names remain protected' -Passed ([regex]::IsMatch($stopBody, '\$criticalNames\s*=') -and [regex]::IsMatch($stopBody, 'ProtectCriticalProcesses'))
     }
 

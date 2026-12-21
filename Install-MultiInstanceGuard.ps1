@@ -1,7 +1,25 @@
 ﻿#requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\MultiInstanceGuard'
+# Validate all profile and Windows paths before creating folders or copying files.
+$systemRoot = [string]$env:SystemRoot
+if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+    throw 'The Windows system directory could not be resolved. No application files were copied.'
+}
+$appDataRoot = [string]$env:APPDATA
+if ([string]::IsNullOrWhiteSpace($appDataRoot) -or -not [IO.Path]::IsPathRooted($appDataRoot) -or -not (Test-Path -LiteralPath $appDataRoot -PathType Container)) {
+    throw 'The current user APPDATA directory could not be resolved. No application files were copied.'
+}
+$localAppDataRoot = [string]$env:LOCALAPPDATA
+if ([string]::IsNullOrWhiteSpace($localAppDataRoot) -or -not [IO.Path]::IsPathRooted($localAppDataRoot) -or -not (Test-Path -LiteralPath $localAppDataRoot -PathType Container)) {
+    throw 'The current user LOCALAPPDATA directory could not be resolved. No application files were copied.'
+}
+$installDir = Join-Path $localAppDataRoot 'Programs\MultiInstanceGuard'
+$startMenu = Join-Path $appDataRoot 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
+$powerShellExe = Join-Path $systemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+if (-not (Test-Path -LiteralPath $powerShellExe -PathType Leaf)) {
+    throw 'Windows PowerShell 5.1 could not be found. No application files were copied.'
+}
 $sourceScript = Join-Path $PSScriptRoot 'MultiInstanceGuard.ps1'
 $requiredFiles = @(
     'MultiInstanceGuard.ps1',
@@ -20,9 +38,11 @@ foreach ($file in $requiredFiles) {
 if (-not (Test-Path -LiteralPath $sourceScript -PathType Leaf)) {
     throw 'MultiInstanceGuard.ps1 is missing from this package.'
 }
-if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
-    New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-}
+$wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
+try {
+    if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    }
 
 $packageFiles = @(
     'MultiInstanceGuard.ps1',
@@ -40,14 +60,10 @@ foreach ($file in $packageFiles) {
     }
 }
 
-$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
 if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
     New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
 }
 
-$powerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$wsh = New-Object -ComObject WScript.Shell
-try {
     $appShortcut = $wsh.CreateShortcut((Join-Path $startMenu 'MultiInstance Guard.lnk'))
     $appShortcut.TargetPath = $powerShellExe
     $appShortcut.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + (Join-Path $installDir 'MultiInstanceGuard.ps1') + '"'

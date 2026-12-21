@@ -903,9 +903,11 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains('WaitForExit(15000)') -and
     $nativeProcessHandleTestContent.Contains('$childVerificationHandle') -and
     $nativeProcessHandleTestContent.Contains('remains signaled after the original PID exits') -and
-    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 15') -and
+    $nativeProcessHandleTestContent.Contains('$script:NativeProcessHandleTestCount -ne 16') -and
+    $nativeProcessHandleTestContent.Contains('BeginStop callback completes a running pipeline and closes its runspace') -and
+    $nativeProcessHandleTestContent.Contains('StateInfo.State.ToString() -ne ''Closed''') -and
     -not $nativeProcessHandleTestContent.Contains('::TerminateProcessOnHandle(')
-) 'La suite native compile les deux helpers C# de production, teste le keeper synchronisé et verrouille quinze assertions sans terminer de processus'
+) 'La suite native compile les deux helpers C# de production, vérifie le callback réel sur un pipeline isolé et verrouille seize assertions sans terminer de processus'
 & $nativeProcessHandleTestPath
 
 # Verify that global exclusions do not suppress individually configured rules.

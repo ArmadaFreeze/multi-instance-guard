@@ -191,7 +191,7 @@ MultiInstanceGuard/
 
 ## Licence
 
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+Le dépôt fournit un fichier `LICENSE` sous licence MIT. Vérifiez que vous détenez bien les droits nécessaires sur le code et les ressources avant toute redistribution, et conservez l'avis de copyright et le texte de licence dans les copies du logiciel.
 
 ## Contributions et signalement de bugs
 

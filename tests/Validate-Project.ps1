@@ -338,20 +338,20 @@ Assert-Check (
 ) 'Désinstallation confirmée, chemins validés, UAC limité à la tâche et absence vérifiée avant suppression des fichiers'
 
 $trayMouseClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseClick({', [System.StringComparison]::Ordinal)
-$trayDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', $trayMouseClickStart, [System.StringComparison]::Ordinal)
-$trayMouseClickBody = if ($trayMouseClickStart -ge 0 -and $trayDoubleClickStart -gt $trayMouseClickStart) {
-    $mainContent.Substring($trayMouseClickStart,$trayDoubleClickStart - $trayMouseClickStart)
+$trayMouseDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseDoubleClick({', $trayMouseClickStart, [System.StringComparison]::Ordinal)
+$trayMouseClickBody = if ($trayMouseClickStart -ge 0 -and $trayMouseDoubleClickStart -gt $trayMouseClickStart) {
+    $mainContent.Substring($trayMouseClickStart,$trayMouseDoubleClickStart - $trayMouseClickStart)
 } else { '' }
 Assert-Check (
     $trayMouseClickStart -ge 0 -and
-    $trayDoubleClickStart -gt $trayMouseClickStart -and
-    $trayMouseClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
-    $trayMouseClickBody.Contains('$script:Options.RestoreOnTrayClick') -and
-    $trayMouseClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
+    $trayMouseDoubleClickStart -gt $trayMouseClickStart -and
+    $trayMouseClickBody.Contains('Test-TrayRestoreGesture -Gesture SingleClick') -and
+    $trayMouseClickBody.Contains('$script:TraySingleClickTimer.Start()') -and
+    -not $trayMouseClickBody.Contains('Queue-UiAction') -and
     $mainContent.Contains('x:Name="RestoreOnTrayClickCheck"')
-) 'Clic gauche configurable restauré via Dispatcher ; clic droit non intercepté'
+) 'Clic gauche différé jusqu’à la fin du délai système de double-clic'
 
-$trayDoubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', [System.StringComparison]::Ordinal)
+$trayDoubleClickStart = $trayMouseDoubleClickStart
 $trayMenuScanStart = $mainContent.IndexOf('$menuScan.Add_Click({', $trayDoubleClickStart, [System.StringComparison]::Ordinal)
 $trayDoubleClickBody = if ($trayDoubleClickStart -ge 0 -and $trayMenuScanStart -gt $trayDoubleClickStart) {
     $mainContent.Substring($trayDoubleClickStart,$trayMenuScanStart - $trayDoubleClickStart)
@@ -360,12 +360,26 @@ $doubleClickControlBinding = '(Get-Control ''RestoreOnTrayDoubleClickCheck'').Is
 Assert-Check (
     $trayDoubleClickStart -ge 0 -and
     $trayMenuScanStart -gt $trayDoubleClickStart -and
-    $trayDoubleClickBody.Contains('if ($script:Options.RestoreOnTrayDoubleClick)') -and
-    $trayDoubleClickBody.Contains('Queue-UiAction {') -and
-    $trayDoubleClickBody.Contains('Show-MainWindow') -and
+    $trayDoubleClickBody.Contains('Test-TrayRestoreGesture -Gesture DoubleClick') -and
+    $trayDoubleClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
+    $trayDoubleClickBody.Contains('$script:TraySingleClickTimer.Stop()') -and
+    $trayDoubleClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
     $mainContent.Contains('x:Name="RestoreOnTrayDoubleClickCheck"') -and
     ([regex]::Matches($mainContent,[regex]::Escape($doubleClickControlBinding))).Count -eq 2
-) 'Double-clic configurable, restauré via Dispatcher et synchronisé au chargement/restauration'
+) 'Double-clic gauche séparé du clic simple, restauré via Dispatcher ; clic droit ignoré'
+
+$trayTimerStart = $mainContent.IndexOf('$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer', [System.StringComparison]::Ordinal)
+$trayTimerEnd = $mainContent.IndexOf('# Populate all settings from the persisted configuration.', $trayTimerStart, [System.StringComparison]::Ordinal)
+$trayTimerBody = if ($trayTimerStart -ge 0 -and $trayTimerEnd -gt $trayTimerStart) {
+    $mainContent.Substring($trayTimerStart,$trayTimerEnd - $trayTimerStart)
+} else { '' }
+Assert-Check (
+    $trayTimerBody.Contains('[System.Windows.Forms.SystemInformation]::DoubleClickTime') -and
+    $trayTimerBody.Contains('Test-TrayRestoreGesture -Gesture SingleClick') -and
+    $trayTimerBody.Contains('Queue-UiAction { Show-MainWindow }') -and
+    $mainContent.Contains('function Test-TrayRestoreGesture {') -and
+    -not $mainContent.Contains('$script:NotifyIcon.Add_DoubleClick({')
+) 'Le délai du clic simple respecte le seuil double-clic du système et annule les restaurations ambiguës'
 
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
@@ -759,6 +773,22 @@ Assert-Check (
     $exitLifecycleAssertionCount -eq 8
 ) 'La suite du cycle d’arrêt verrouille les huit contrôles, y compris la fermeture directe de la fenêtre'
 & $exitLifecycleTestPath
+
+# Test the independent single/double-click decision independently of WPF.
+$trayGestureTestPath = Join-Path $PSScriptRoot 'Test-TrayGesture.ps1'
+if (-not (Test-Path -LiteralPath $trayGestureTestPath -PathType Leaf)) {
+    throw 'tests/Test-TrayGesture.ps1 was not found.'
+}
+$trayGestureTestContent = [System.IO.File]::ReadAllText($trayGestureTestPath)
+$trayGestureAssertionCount = [regex]::Matches(
+    $trayGestureTestContent,
+    '(?m)^\s*Assert-TrayGestureCase\s*\('
+).Count
+Assert-Check (
+    $trayGestureTestContent.Contains('function Test-TrayRestoreGesture') -and
+    $trayGestureAssertionCount -eq 8
+) 'La suite NotifyIcon verrouille les huit combinaisons de geste, bouton et préférence'
+& $trayGestureTestPath
 
 # Run mocked startup-task behavior tests. Their command shims guarantee that
 # no real Windows scheduled task is created, queried or removed by this suite.

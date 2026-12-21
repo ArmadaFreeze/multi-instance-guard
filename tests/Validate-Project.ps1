@@ -128,13 +128,15 @@ $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.Stri
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
-$lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$criticalCheckIndex = $stopBody.IndexOf('Test-WindowsCriticalProcess -Process $fresh', [System.StringComparison]::Ordinal)
+$openHandleIndex = $stopBody.IndexOf('OpenProcessForTermination', [System.StringComparison]::Ordinal)
+$identityReadIndex = $stopBody.IndexOf('TryGetProcessIdentity', [System.StringComparison]::Ordinal)
+$criticalCheckIndex = $stopBody.IndexOf('Test-WindowsCriticalProcess -ProcessHandle $targetHandle', [System.StringComparison]::Ordinal)
 $criticalFailureCatchIndex = $stopBody.IndexOf('} catch {', $criticalCheckIndex, [System.StringComparison]::Ordinal)
 $criticalFailureReturnIndex = $stopBody.IndexOf('return', $criticalFailureCatchIndex, [System.StringComparison]::Ordinal)
 $guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
 $blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
-$killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
+$killIndex = $stopBody.IndexOf('TerminateProcessOnHandle', [System.StringComparison]::Ordinal)
+$closeHandleIndex = $stopBody.IndexOf('CloseProcessHandle($targetHandle)', [System.StringComparison]::Ordinal)
 $guardFunctionIndex = $mainContent.IndexOf('function Get-GuardTerminationBlockReason {', [System.StringComparison]::Ordinal)
 $guardFailClosed = (
     $mainContent.Contains('$ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId') -and
@@ -162,28 +164,45 @@ $nativeCriticalBody = if ($nativeCriticalStart -ge 0 -and $nativeCriticalEnd -gt
 Assert-Check (
     $mainContent.Contains('IsProcessCritical') -and
     $nativeCriticalBody.Contains('[MultiInstanceGuard.NativeProcessSafety]::IsProcessCritical') -and
+    $nativeCriticalBody.Contains('$ProcessHandle') -and
     $nativeCriticalBody.Contains('GetLastWin32Error') -and
-    $nativeCriticalBody.Contains('throw')
-) 'API Windows IsProcessCritical utilisée et toute erreur de requête bloque la fermeture'
+    $nativeCriticalBody.Contains('throw') -and
+    -not $nativeCriticalBody.Contains('[IntPtr]$Process.Handle')
+) 'API Windows IsProcessCritical interrogée sur le handle natif vérifié, toute erreur bloque la fermeture'
 
 Assert-Check (
-    $mainContent.Contains('[DllImport("kernel32.dll", SetLastError = true)]') -and
-    $mainContent.Contains('[return: MarshalAs(UnmanagedType.Bool)]') -and
-    $mainContent.Contains('[MarshalAs(UnmanagedType.Bool)] out bool critical') -and
-    $nativeCriticalBody.Contains('[IntPtr]$Process.Handle')
-) 'Signature P/Invoke IsProcessCritical, BOOL natif et handle Process explicitement contrôlés'
+    $mainContent.Contains('PROCESS_QUERY_LIMITED_INFORMATION = 0x1000') -and
+    $mainContent.Contains('PROCESS_TERMINATE = 0x0001') -and
+    $mainContent.Contains('PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE') -and
+    $mainContent.Contains('QueryFullProcessImageNameW') -and
+    $mainContent.Contains('GetProcessTimes') -and
+    $mainContent.Contains('OpenProcessForTermination') -and
+    $mainContent.Contains('TryGetProcessIdentity') -and
+    $mainContent.Contains('TerminateProcessOnHandle') -and
+    $mainContent.Contains('CloseProcessHandle')
+) 'Handle natif limité aux droits QueryLimitedInformation/Terminate et identité PID/chemin/création liée au handle'
 
 Assert-Check (
-    ($lookupIndex -ge 0) -and
-    ($criticalCheckIndex -gt $lookupIndex) -and
+    -not $stopBody.Contains('$fresh.Kill()') -and
+    $stopBody.Contains('TryGetProcessIdentity($targetHandle') -and
+    $stopBody.Contains('Test-WindowsCriticalProcess -ProcessHandle $targetHandle') -and
+    $stopBody.Contains('TerminateProcessOnHandle(') -and
+    $stopBody.Contains('CloseProcessHandle($targetHandle)')
+) 'Vérification d’identité, criticité et terminaison utilisent le même handle fermé dans finally'
+
+Assert-Check (
+    ($openHandleIndex -ge 0) -and
+    ($identityReadIndex -gt $openHandleIndex) -and
+    ($criticalCheckIndex -gt $identityReadIndex) -and
     ($criticalFailureCatchIndex -gt $criticalCheckIndex) -and
     ($criticalFailureReturnIndex -gt $criticalFailureCatchIndex) -and
     ($guardCallIndex -gt $criticalFailureReturnIndex) -and
     ($blockIndex -gt $guardCallIndex) -and
     ($killIndex -gt $blockIndex) -and
+    ($closeHandleIndex -gt $killIndex) -and
     ($guardFunctionIndex -ge 0) -and
     $guardFailClosed
-) 'Identité du processus et barrières de sécurité vérifiées avant Kill()'
+) 'Identité du handle cible et barrières de sécurité vérifiées avant TerminateProcess()'
 
 Assert-Check (
     $stopBody -notmatch '\$script:Options\.ProtectCriticalProcesses\s*-and'

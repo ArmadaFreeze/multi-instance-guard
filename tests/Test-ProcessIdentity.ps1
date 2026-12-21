@@ -97,6 +97,22 @@ $cases = @(
         ExpectedStartTime = $startTime
         ActualStartTime = $startTime
     }
+    [pscustomobject]@{
+        Name = 'An unavailable scan-time executable path is rejected'
+        Expected = $false
+        ExpectedPath = $null
+        ActualPath = 'C:\Tools\Sample.exe'
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
+    [pscustomobject]@{
+        Name = 'A blank current executable path is rejected'
+        Expected = $false
+        ExpectedPath = 'C:\Tools\Sample.exe'
+        ActualPath = ' '
+        ExpectedStartTime = $startTime
+        ActualStartTime = $startTime
+    }
 )
 
 foreach ($case in $cases) {

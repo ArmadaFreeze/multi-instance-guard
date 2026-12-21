@@ -181,7 +181,7 @@ $elevationRelaunchBody = if ($elevationRelaunchStart -ge 0 -and $elevationRelaun
 } else { [string]::Empty }
 Assert-Check (
     $elevationRelaunchBody.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
-    $elevationRelaunchBody.Contains('$trustedPowerShellExe = Join-Path $systemDirectory ''WindowsPowerShell\\v1.0\\powershell.exe''') -and
+    $elevationRelaunchBody.Contains('$trustedPowerShellExe = Join-Path $systemDirectory ''WindowsPowerShell\v1.0\powershell.exe''') -and
     $elevationRelaunchBody.Contains('Test-Path -LiteralPath $trustedPowerShellExe -PathType Leaf') -and
     $elevationRelaunchBody.Contains('Start-Process @launchParams') -and
     -not $elevationRelaunchBody.Contains('Join-Path $PSHOME')

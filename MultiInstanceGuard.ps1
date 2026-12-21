@@ -699,15 +699,21 @@ try {
         if ($script:ScanPollTimer) { $script:ScanPollTimer.Start() }
         return $true
     } catch {
+        if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+        $script:ScanPowerShell = $null
+        $script:ScanRunspace = $null
+        $script:ScanAsyncResult = $null
+        $script:Busy = $false
+        $script:ScanManualPending = $false
+
         if ($null -ne $scanPowerShell) {
+            try { $scanPowerShell.Stop() } catch { }
             try { $scanPowerShell.Dispose() } catch { }
         }
         if ($null -ne $scanRunspace) {
             try { $scanRunspace.Close() } catch { }
             try { $scanRunspace.Dispose() } catch { }
         }
-        $script:Busy = $false
-        $script:ScanManualPending = $false
         Set-ScanUiBusy -Busy $false
         throw
     }

@@ -14,12 +14,13 @@ permissions:
 
 jobs:
   static-validation:
-    name: PowerShell 5.1 and WPF markup
-    runs-on: windows-latest
+    name: PowerShell 5.1 - static checks
+    runs-on: windows-2022
+    timeout-minutes: 10
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate PowerShell syntax and embedded XAML
+      - name: Validate PowerShell, embedded XAML and safety invariants
         shell: powershell
         run: .\tests\Validate-Project.ps1

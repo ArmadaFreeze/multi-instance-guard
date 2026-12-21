@@ -7,40 +7,17 @@ de processus, sauvegarde/restauration de configuration et lancement avec Windows
 
 INSTALLATION RAPIDE
 -------------------
-SÉCURITÉ DES LANCEURS BAT
-------------------------
-Les trois fichiers .bat appellent initialement powershell.exe par recherche de commande.
-Lancez-les uniquement depuis une session utilisateur non élevée : ne choisissez jamais
-« Exécuter en tant qu'administrateur » et ne les appelez pas depuis un terminal déjà élevé.
-L'application et les scripts PowerShell gèrent eux-mêmes leurs éventuelles demandes UAC.
-Le raccourci MultiInstance Guard du menu Démarrer utilise, lui, le chemin PowerShell absolu
-obtenu via System.Environment.SystemDirectory.
+Les anciens wrappers BAT ont été retirés : ils recherchaient powershell.exe dans le
+dossier courant / PATH et pouvaient être détournés. Démarrez Windows PowerShell 5.1
+depuis le menu Démarrer, dans une session utilisateur non élevée. Exécutez ensuite
+le script avec son chemin complet, par exemple :
 
-1. Extrayez le dossier complet dans un emplacement permanent.
-2. Depuis une session non élevée, double-cliquez sur Launch-MultiInstanceGuard.bat.
-3. Acceptez la demande UAC : les privilèges administrateur sont nécessaires pour inspecter
-   certains processus et agir sur des applications lancées avec des droits élevés.
-4. L'application apparaît dans la zone de notification Windows. Fermez-la via le menu Quitter
-   de l'interface ou le menu contextuel de l'icône (la croix réduit dans la zone si cette
-   option est activée).
+  & 'C:\chemin\vers\MultiInstanceGuard\MultiInstanceGuard.ps1'
 
-INSTALLATION DANS LE MENU DÉMARRER
----------------------------------
-Depuis une session non élevée, double-cliquez sur Install-MultiInstanceGuard.bat, ou exécutez depuis PowerShell :
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-MultiInstanceGuard.ps1
+L'application déclenche elle-même l'UAC nécessaire après le démarrage de PowerShell.
+Pour installer les raccourcis du menu Démarrer, exécutez :
 
-L'installation copie l'application dans %LOCALAPPDATA%\Programs\MultiInstanceGuard et ajoute
-un raccourci au menu Démarrer. Les fichiers de configuration restent séparés de l'application.
-
-CRÉER UN EXÉCUTABLE .EXE (OPTIONNEL)
------------------------------------
-Le paquet contient Build-EXE.ps1. Exécutez-le sur Windows avec une connexion Internet :
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-EXE.ps1
-
-Le script installe le module communautaire PS2EXE depuis PowerShell Gallery si nécessaire et
-produit dist\MultiInstanceGuard.exe. Le build EXE n'a pas pu être exécuté dans l'environnement
-de préparation non-Windows ; le lanceur .bat reste le moyen de démarrage inclus et testé
-statiquement ici.
+  & 'C:\chemin\vers\MultiInstanceGuard\Install-MultiInstanceGuard.ps1'
 
 FONCTIONS
 ---------
@@ -134,4 +111,4 @@ CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
   afin que le callback natif de Windows retourne immédiatement.
 - Destruction propre du NotifyIcon et du ContextMenuStrip à la fermeture.
 - Pour mettre à jour une installation existante, fermez l’ancienne version puis relancez
-  Install-MultiInstanceGuard.bat depuis cette archive.
+  Install-MultiInstanceGuard.ps1 depuis une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer.

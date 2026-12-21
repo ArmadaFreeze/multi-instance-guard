@@ -68,6 +68,20 @@ if ($taskExists) {
     }
 }
 
+# The installed Start Menu shortcut uses the application folder as its working
+# directory. Leave it in both PowerShell and the process before deleting it;
+# Windows may reject removal while the process still uses that directory.
+$systemRoot = $env:SystemRoot
+if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+    throw 'The Windows system directory could not be resolved. No application files were removed.'
+}
+try {
+    Set-Location -LiteralPath $systemRoot -ErrorAction Stop
+    [System.IO.Directory]::SetCurrentDirectory($systemRoot)
+} catch {
+    throw ("Could not leave the installation directory. No application files were removed: {0}" -f $_.Exception.Message)
+}
+
 # These paths are intentionally resolved in the original user's process.
 $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\MultiInstance Guard'
 if (Test-Path -LiteralPath $startMenu -PathType Container) {

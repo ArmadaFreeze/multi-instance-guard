@@ -13,19 +13,50 @@ function Assert-Contract {
 
 $installerPath = Join-Path $repositoryRoot 'Install-MultiInstanceGuard.ps1'
 $uninstallerPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.ps1'
-$installerBatchPath = Join-Path $repositoryRoot 'Install-MultiInstanceGuard.bat'
-$uninstallerBatchPath = Join-Path $repositoryRoot 'Uninstall-MultiInstanceGuard.bat'
 $installer = [System.IO.File]::ReadAllText($installerPath)
 $uninstaller = [System.IO.File]::ReadAllText($uninstallerPath)
-$installerBatch = [System.IO.File]::ReadAllText($installerBatchPath)
-$uninstallerBatch = [System.IO.File]::ReadAllText($uninstallerBatchPath)
+
+$obsoleteBatchNames = @(
+    'Launch-MultiInstanceGuard.bat',
+    'Install-MultiInstanceGuard.bat',
+    'Uninstall-MultiInstanceGuard.bat'
+)
+$obsoleteBatchFilesAbsent = $true
+foreach ($obsoleteBatchName in $obsoleteBatchNames) {
+    if (Test-Path -LiteralPath (Join-Path $repositoryRoot $obsoleteBatchName) -PathType Leaf) {
+        $obsoleteBatchFilesAbsent = $false
+    }
+}
+Assert-Contract $obsoleteBatchFilesAbsent 'The package no longer distributes BAT entry points that search for powershell.exe'
+
+$packageFilesStart = $installer.IndexOf('$packageFiles = @(',[System.StringComparison]::Ordinal)
+$packageFilesEnd = $installer.IndexOf('foreach ($file in $packageFiles)', $packageFilesStart, [System.StringComparison]::Ordinal)
+$packageFilesBody = if ($packageFilesStart -ge 0 -and $packageFilesEnd -gt $packageFilesStart) {
+    $installer.Substring($packageFilesStart,$packageFilesEnd - $packageFilesStart)
+} else { [string]::Empty }
+Assert-Contract (
+    $packageFilesBody.Contains("'MultiInstanceGuard.ps1'") -and
+    $packageFilesBody.Contains("'Uninstall-MultiInstanceGuard.ps1'") -and
+    -not $packageFilesBody.Contains('.bat')
+) 'The installed package contains only the PowerShell entry scripts and no BAT launchers'
+
+$obsoleteBatchArrayStart = $installer.IndexOf('$obsoleteBatchLaunchers = @(',[System.StringComparison]::Ordinal)
+$obsoleteBatchArrayEnd = $installer.IndexOf(')', $obsoleteBatchArrayStart, [System.StringComparison]::Ordinal)
+$obsoleteBatchArray = if ($obsoleteBatchArrayStart -ge 0 -and $obsoleteBatchArrayEnd -gt $obsoleteBatchArrayStart) {
+    $installer.Substring($obsoleteBatchArrayStart,$obsoleteBatchArrayEnd - $obsoleteBatchArrayStart)
+} else { [string]::Empty }
+Assert-Contract (
+    $obsoleteBatchArray.Contains("'Launch-MultiInstanceGuard.bat'") -and
+    $obsoleteBatchArray.Contains("'Install-MultiInstanceGuard.bat'") -and
+    $obsoleteBatchArray.Contains("'Uninstall-MultiInstanceGuard.bat'") -and
+    $installer.Contains('Remove-Item -LiteralPath $obsoleteBatchPath -Force -ErrorAction Stop')
+) 'An upgrade removes all three legacy BAT wrappers from existing installations'
 
 Assert-Contract ($installer.Contains('$env:LOCALAPPDATA') -and $installer.Contains('Programs\MultiInstanceGuard')) 'Installation is scoped to the current user LocalAppData'
-Assert-Contract ($installer.Contains("'Uninstall-MultiInstanceGuard.ps1'") -and $installer.Contains("'Uninstall-MultiInstanceGuard.bat'")) 'The installed package includes both uninstaller entry points'
+Assert-Contract ($installer.Contains("'Uninstall-MultiInstanceGuard.ps1'")) 'The installed package includes the PowerShell uninstaller'
 Assert-Contract ($installer.Contains('Désinstaller MultiInstance Guard.lnk')) 'A Start Menu uninstaller shortcut is created'
 Assert-Contract ($installer.Contains('$uninstallShortcut.TargetPath = $powerShellExe')) 'The uninstaller shortcut launches Windows PowerShell'
 Assert-Contract ($installer.Contains('Uninstall-MultiInstanceGuard.ps1') -and $installer.Contains('$uninstallShortcut.WorkingDirectory = $installDir')) 'The Start Menu uninstaller targets the installed script and directory'
-Assert-Contract ($installerBatch.Contains('Install-MultiInstanceGuard.ps1')) 'The installer batch file invokes the PowerShell installer'
 
 $systemRootValidation = $installer.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
 $appDataValidation = $installer.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
@@ -57,12 +88,15 @@ $mutexDispose = $installer.IndexOf('$installerMutex.Dispose()',[System.StringCom
 $installerAbandonedCatch = $installer.IndexOf('catch [System.Threading.AbandonedMutexException]',[System.StringComparison]::Ordinal)
 $installerAbandonedAbort = $installer.IndexOf('Installation aborted because the previous installer left an abandoned lock.',[System.StringComparison]::Ordinal)
 Assert-Contract (
-    $installer.Contains('$systemRoot = [string]$env:SystemRoot') -and
+    $installer.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
     $installer.Contains('$appDataRoot = [string]$env:APPDATA') -and
     $installer.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
-    $installer.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $installer.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
     $installer.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $installer.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
+    $installer.Contains('$powerShellExe = Join-Path $systemDirectory') -and
+    $installer.Contains('WindowsPowerShell\v1.0\powershell.exe') -and
+    -not $installer.Contains('$env:SystemRoot') -and
     $installer.Contains('$startMenu = Join-Path $appDataRoot') -and
     $installer.Contains('$installDir = Join-Path $localAppDataRoot') -and
     $systemRootValidation -ge 0 -and
@@ -144,7 +178,6 @@ Assert-Contract (
     $uninstallerMutexDispose -gt $uninstallerMutexRelease
 ) 'Installer and uninstaller share the same per-user mutex; uninstallation checks lock ownership before Task Scheduler inspection and releases it afterwards'
 
-Assert-Contract ($uninstallerBatch.Contains('Uninstall-MultiInstanceGuard.ps1')) 'The uninstaller batch file invokes the PowerShell uninstaller'
 
 Assert-Contract ($uninstaller.Contains('Start-Process -FilePath $taskExe') -and $uninstaller.Contains('-Verb RunAs -Wait -PassThru')) 'Only scheduled-task removal is elevated through UAC'
 $elevationStart = $uninstaller.IndexOf('Start-Process -FilePath $taskExe',[System.StringComparison]::Ordinal)
@@ -158,7 +191,7 @@ Assert-Contract (
     $installFolderRemoval -gt $startMenuRemoval
 ) 'UAC cancellation exits before either profile-specific folder is deleted'
 Assert-Contract (
-    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
     $uninstaller.Contains('$appDataRoot = [string]$env:APPDATA') -and
     $uninstaller.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
     $uninstaller.Contains('$startMenu = Join-Path $appDataRoot') -and
@@ -173,12 +206,20 @@ Assert-Contract (
     $uninstaller.Contains('$taskFolder.GetTasks(1)') -and
     $uninstaller.Contains('[StringComparison]::OrdinalIgnoreCase')
 ) 'Scheduled task inventory uses the Task Scheduler COM API'
-Assert-Contract ($uninstaller.Contains("'System32\schtasks.exe'") -and -not $uninstaller.Contains("'System32\\schtasks.exe'")) 'The elevated schtasks.exe path uses a single Windows path separator'
-Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is removed'
+Assert-Contract (
+    $uninstaller.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $uninstaller.Contains("Join-Path $systemDirectory 'schtasks.exe'") -and
+    $uninstaller.Contains('& $taskExe /Delete') -and
+    -not $uninstaller.Contains('$env:SystemRoot') -and
+    -not $uninstaller.Contains('$systemRoot') -and
+    -not $uninstaller.Contains('& schtasks.exe')
+) 'Both task deletion attempts use the OS-provided system directory, independent of the inherited SystemRoot and PATH'
 
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
-$taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
+$taskExeAssignment = $uninstaller.IndexOf('$taskExe = Join-Path $systemDirectory', [System.StringComparison]::Ordinal)
+$taskExeValidation = $uninstaller.IndexOf('Test-Path -LiteralPath $taskExe -PathType Leaf', $taskExeAssignment, [System.StringComparison]::Ordinal)
+$taskDeleteStart = $uninstaller.IndexOf('& $taskExe /Delete',[System.StringComparison]::Ordinal)
 
 $systemRootValidation = $uninstaller.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
 $appDataValidation = $uninstaller.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
@@ -191,11 +232,16 @@ Assert-Contract (
     $localAppDataValidation -gt $appDataValidation -and
     $startMenuPathAssignment -gt $localAppDataValidation -and
     $installPathAssignment -gt $startMenuPathAssignment -and
-    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemRoot)') -and
+    $uninstaller.Contains('$systemDirectory = [string][System.Environment]::SystemDirectory') -and
+    $uninstaller.Contains('[IO.Path]::IsPathRooted($systemDirectory)') -and
+    $uninstaller.Contains('Test-Path -LiteralPath $systemDirectory -PathType Container') -and
+    -not $uninstaller.Contains('$env:SystemRoot') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $taskInventoryStart -gt $installPathAssignment -and
-    $taskDeleteStart -gt $taskInventoryStart -and
+    $taskExeAssignment -gt $taskInventoryStart -and
+    $taskExeValidation -gt $taskExeAssignment -and
+    $taskDeleteStart -gt $taskExeValidation -and
     $startMenuRemoval -gt $taskDeleteStart -and
     $installFolderRemoval -gt $startMenuRemoval
 ) 'Windows and both profile removal targets are validated before task or file removal'
@@ -211,7 +257,7 @@ Assert-Contract (
 
 $postDeleteVerification = $uninstaller.IndexOf('$taskStillExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
 $postDeleteFailure = $uninstaller.IndexOf('still exists after the deletion attempt',$postDeleteVerification,[System.StringComparison]::Ordinal)
-$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
+$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemDirectory',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $postDeleteVerification -gt $taskExitFailure -and
     $postDeleteFailure -gt $postDeleteVerification -and
@@ -229,7 +275,7 @@ Assert-Contract (
 Assert-Contract ($uninstaller.Contains('ReleaseComObject($comObject)')) 'Task Scheduler COM references are released'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'
 Assert-Contract ($uninstaller.Contains('Programs\MultiInstanceGuard') -and $uninstaller.Contains('Remove-Item -LiteralPath $installDir')) 'The current-user application folder is removed'
-$moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
+$moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemDirectory)',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $leaveInstallDir -gt $uacFailureThrow -and
     $moveProcessWorkingDirectory -gt $leaveInstallDir -and

@@ -5,9 +5,14 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'fix/**'
+      - 'ci/**'
   pull_request:
-    branches:
-      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   workflow_dispatch:
 
 permissions:
@@ -40,3 +45,7 @@ jobs:
       - name: Validate installer and uninstaller contracts
         shell: powershell
         run: .\tests\Validate-Installer.ps1
+
+      - name: Exercise transactional upgrade rollback and shared mutex
+        shell: powershell
+        run: .\tests\Test-InstallerTransaction.ps1

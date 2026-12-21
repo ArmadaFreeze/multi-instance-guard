@@ -2,7 +2,7 @@
 <#
 Builds an optional standalone Windows executable using the community PS2EXE module.
 Run this script on Windows with an internet connection. The app itself remains usable
-without building an EXE via Launch-MultiInstanceGuard.bat.
+without building an EXE by running MultiInstanceGuard.ps1 from Windows PowerShell 5.1 opened from the Start menu.
 #>
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'MultiInstanceGuard.ps1'
@@ -17,9 +17,9 @@ if (-not (Get-Module -ListAvailable -Name ps2exe)) {
 Import-Module ps2exe -ErrorAction Stop
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist -Force | Out-Null }
 if (Test-Path -LiteralPath $icon) {
-    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -iconFile $icon -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.2.0' -description 'Windows duplicate process monitor' -requireAdmin
+    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -iconFile $icon -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.4.0' -description 'Windows duplicate process monitor' -requireAdmin
 } else {
-    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.2.0' -description 'Windows duplicate process monitor' -requireAdmin
+    Invoke-ps2exe -inputFile $source -outputFile $output -noConsole -STA -title 'MultiInstance Guard' -product 'MultiInstance Guard' -version '2.0.4.0' -description 'Windows duplicate process monitor' -requireAdmin
 }
 Write-Host "EXE created: $output" -ForegroundColor Green
 Write-Host 'Run the EXE once to grant administrator permission through UAC.' -ForegroundColor Yellow

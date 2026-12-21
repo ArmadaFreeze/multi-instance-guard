@@ -12,8 +12,8 @@ if (-not [string]::Equals([string]$confirmation, 'OUI', [StringComparison]::Ordi
 # Resolve and validate every removal target before deleting the scheduled task
 # or either profile folder. A missing/malformed profile path must not produce a
 # half-uninstall in which the shortcuts are removed but the application remains.
-$systemRoot = $env:SystemRoot
-if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+$systemDirectory = [string][System.Environment]::SystemDirectory
+if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
     throw 'The Windows system directory could not be resolved. No application files were removed.'
 }
 
@@ -95,10 +95,15 @@ try {
     $task = 'MultiInstanceGuard'
     $taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
-    & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
+    # Resolve the system executable from the OS, not the inherited environment
+    # or PATH. The same trusted path is used for both attempts.
+    $taskExe = Join-Path $systemDirectory 'schtasks.exe'
+    if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
+        throw ("schtasks.exe could not be found at the validated system path. No application files were removed: {0}" -f $taskExe)
+    }
+    & $taskExe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Administrator permission is required only to remove the scheduled startup task.' -ForegroundColor Yellow
-        $taskExe = Join-Path $env:SystemRoot 'System32\schtasks.exe'
         try {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {
@@ -122,8 +127,8 @@ if ($taskStillExists) {
 # directory. Leave it in both PowerShell and the process before deleting it;
 # Windows may reject removal while the process still uses that directory.
 try {
-    Set-Location -LiteralPath $systemRoot -ErrorAction Stop
-    [System.IO.Directory]::SetCurrentDirectory($systemRoot)
+    Set-Location -LiteralPath $systemDirectory -ErrorAction Stop
+    [System.IO.Directory]::SetCurrentDirectory($systemDirectory)
 } catch {
     throw ("Could not leave the installation directory. No application files were removed: {0}" -f $_.Exception.Message)
 }

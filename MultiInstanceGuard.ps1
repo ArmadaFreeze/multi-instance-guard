@@ -21,17 +21,37 @@ function Test-Administrator {
 }
 
 function Get-ApplicationFilePath {
-    if ($script:ApplicationScriptPath -and (Test-Path -LiteralPath $script:ApplicationScriptPath)) { return $script:ApplicationScriptPath }
+    if ($script:ApplicationScriptPath -and (Test-Path -LiteralPath $script:ApplicationScriptPath)) {
+        try { return [IO.Path]::GetFullPath($script:ApplicationScriptPath) }
+        catch { return $script:ApplicationScriptPath }
+    }
+
     # PS2EXE does not preserve the usual script-path automatic variables; in a
     # compiled build the current process image is the application executable.
+    $currentProcess = $null
     try {
-        $currentImage = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+        $currentProcess = [Diagnostics.Process]::GetCurrentProcess()
+        $currentImage = [string]$currentProcess.MainModule.FileName
         if ($currentImage -and [IO.Path]::GetExtension($currentImage) -ieq '.exe' -and
             [IO.Path]::GetFileNameWithoutExtension($currentImage) -notin @('powershell','pwsh')) {
-            return $currentImage
+            return [IO.Path]::GetFullPath($currentImage)
         }
     } catch { }
+    finally {
+        if ($null -ne $currentProcess) { try { $currentProcess.Dispose() } catch { } }
+    }
     return $null
+}
+
+# In a compiled build, protect every instance of this exact application image,
+# not only the current PID. The path is passed explicitly into the scan runspace.
+$script:ApplicationExecutableIdentityRequired = -not (
+    $script:ApplicationScriptPath -and
+    (Test-Path -LiteralPath $script:ApplicationScriptPath)
+)
+$script:ProtectedApplicationImagePath = $null
+if ($script:ApplicationExecutableIdentityRequired) {
+    $script:ProtectedApplicationImagePath = Get-ApplicationFilePath
 }
 
 # Keep the original application's elevated monitoring model, but show a useful
@@ -46,7 +66,17 @@ if (-not $isAdministrator -or -not $isSta) {
     } else {
         if (-not $appPath) { Write-Warning 'Chemin de lʼapplication introuvable.'; exit }
         $launchArgs = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"{1}' -f $appPath, $minimizedArg
-        $launchParams = @{ FilePath=(Join-Path $PSHOME 'powershell.exe'); ArgumentList=$launchArgs; WindowStyle='Hidden'; ErrorAction='Stop' }
+        $systemDirectory = [string][System.Environment]::SystemDirectory
+        if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
+            Write-Warning 'Répertoire système Windows introuvable ; lancement administrateur refusé.'
+            exit
+        }
+        $trustedPowerShellExe = Join-Path $systemDirectory 'WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $trustedPowerShellExe -PathType Leaf)) {
+            Write-Warning 'Windows PowerShell 5.1 est introuvable dans le répertoire système ; lancement administrateur refusé.'
+            exit
+        }
+        $launchParams = @{ FilePath=$trustedPowerShellExe; ArgumentList=$launchArgs; WindowStyle='Hidden'; ErrorAction='Stop' }
     }
     if (-not $isAdministrator) { $launchParams.Verb = 'RunAs' }
     try {
@@ -68,10 +98,284 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Windows 10/11 expose IsProcessCritical. This adds an OS-level check to the
+# fixed process-name and path protections before any automatic termination.
+if (-not ('MultiInstanceGuard.NativeProcessSafety' -as [type])) {
+    $nativeProcessSafetySource = @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+
+namespace MultiInstanceGuard
+{
+    public static class NativeProcessSafety
+    {
+        // Request only the rights required to inspect and, when explicitly
+        // enabled, terminate this exact process instance.
+        private const uint PROCESS_TERMINATE = 0x0001;
+        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        private const uint SYNCHRONIZE = 0x00100000;
+        private const uint WAIT_OBJECT_0 = 0x00000000;
+        private const uint WAIT_TIMEOUT = 0x00000102;
+        private const uint WAIT_FAILED = 0xFFFFFFFF;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FILETIME
+        {
+            public uint Low;
+            public uint High;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetProcessId(IntPtr processHandle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+        [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW",
+            CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryFullProcessImageName(
+            IntPtr processHandle, uint flags, StringBuilder imageName, ref uint size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetProcessTimes(
+            IntPtr processHandle, out FILETIME creationTime, out FILETIME exitTime,
+            out FILETIME kernelTime, out FILETIME userTime);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsProcessCritical(
+            IntPtr processHandle,
+            [MarshalAs(UnmanagedType.Bool)] out bool critical);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(IntPtr processHandle, uint exitCode);
+
+        public static IntPtr OpenProcessForTermination(int processId, out int error)
+        {
+            if (processId <= 0)
+            {
+                error = 87; // ERROR_INVALID_PARAMETER
+                return IntPtr.Zero;
+            }
+
+            IntPtr handle = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                false,
+                (uint)processId);
+
+            error = handle == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            return handle;
+        }
+
+        public static IntPtr OpenProcessForVerification(int processId, out int error)
+        {
+            if (processId <= 0)
+            {
+                error = 87; // ERROR_INVALID_PARAMETER
+                return IntPtr.Zero;
+            }
+
+            IntPtr handle = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                false,
+                (uint)processId);
+
+            error = handle == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            return handle;
+        }
+
+        public static bool TryGetProcessIdentity(
+            IntPtr processHandle,
+            out int processId,
+            out string imagePath,
+            out DateTime creationTime,
+            out int error)
+        {
+            processId = 0;
+            imagePath = null;
+            creationTime = DateTime.MaxValue;
+            error = 0;
+
+            uint nativeProcessId = GetProcessId(processHandle);
+            if (nativeProcessId == 0)
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            StringBuilder path = new StringBuilder(32768);
+            uint pathLength = (uint)path.Capacity;
+            if (!QueryFullProcessImageName(processHandle, 0, path, ref pathLength))
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            FILETIME creation, exit, kernel, user;
+            if (!GetProcessTimes(processHandle, out creation, out exit, out kernel, out user))
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            try
+            {
+                long fileTime = ((long)creation.High << 32) | creation.Low;
+                creationTime = DateTime.FromFileTime(fileTime);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                error = 13; // ERROR_INVALID_DATA
+                return false;
+            }
+
+            processId = unchecked((int)nativeProcessId);
+            imagePath = path.ToString();
+            if (String.IsNullOrWhiteSpace(imagePath))
+            {
+                error = 13; // ERROR_INVALID_DATA
+                return false;
+            }
+            return true;
+        }
+
+        // The keeper handle includes SYNCHRONIZE. A signaled handle is the
+        // original process instance exiting; PID reuse cannot change that state.
+        public static bool TryIsProcessRunning(IntPtr processHandle, out bool isRunning, out int error)
+        {
+            uint waitResult = WaitForSingleObject(processHandle, 0);
+            if (waitResult == WAIT_OBJECT_0)
+            {
+                isRunning = false;
+                error = 0;
+                return true;
+            }
+            if (waitResult == WAIT_TIMEOUT)
+            {
+                isRunning = true;
+                error = 0;
+                return true;
+            }
+
+            isRunning = false;
+            error = waitResult == WAIT_FAILED ? Marshal.GetLastWin32Error() : 6; // ERROR_INVALID_HANDLE
+            if (error == 0) error = 6;
+            return false;
+        }
+
+        public static bool TerminateProcessOnHandle(IntPtr processHandle, uint exitCode, out int error)
+        {
+            bool terminated = TerminateProcess(processHandle, exitCode);
+            error = terminated ? 0 : Marshal.GetLastWin32Error();
+            return terminated;
+        }
+
+        public static void CloseProcessHandle(IntPtr processHandle)
+        {
+            if (processHandle != IntPtr.Zero && processHandle != new IntPtr(-1))
+                CloseHandle(processHandle);
+        }
+    }
+}
+'@
+    Add-Type -TypeDefinition $nativeProcessSafetySource -ErrorAction Stop | Out-Null
+}
+
+# BeginStop callbacks can run on a thread without a PowerShell default runspace.
+# Keep the completion delegate in compiled .NET code; never cast a script block
+# to AsyncCallback for PowerShell pipeline completion.
+if (-not ('MultiInstanceGuard.ScanStopCallback' -as [type])) {
+    $scanStopCallbackSource = @'
+using System;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+
+namespace MultiInstanceGuard
+{
+    public static class ScanStopCallback
+    {
+        // The WPF dispatcher may return before a queued thread-pool callback runs.
+        // Keep the PowerShell host alive briefly after the window closes so the
+        // pipeline and runspace can finish their cleanup before process exit.
+        private static readonly System.Threading.ManualResetEvent StopCompleted =
+            new System.Threading.ManualResetEvent(true);
+
+        public static readonly AsyncCallback Handler = CompleteStop;
+
+        public static void BeginStopPipeline(PowerShell pipeline)
+        {
+            BeginStopPipeline(pipeline, Handler);
+        }
+
+        public static void BeginStopPipeline(PowerShell pipeline, AsyncCallback callback)
+        {
+            if (pipeline == null) throw new ArgumentNullException("pipeline");
+            if (callback == null) throw new ArgumentNullException("callback");
+
+            StopCompleted.Reset();
+            try { pipeline.BeginStop(callback, pipeline); }
+            catch
+            {
+                StopCompleted.Set();
+                throw;
+            }
+        }
+
+        public static bool WaitForCompletion(int millisecondsTimeout)
+        {
+            return StopCompleted.WaitOne(millisecondsTimeout);
+        }
+
+        private static void CompleteStop(IAsyncResult stopResult)
+        {
+            PowerShell stoppedPowerShell = stopResult == null
+                ? null
+                : stopResult.AsyncState as PowerShell;
+            if (stoppedPowerShell == null)
+            {
+                StopCompleted.Set();
+                return;
+            }
+
+            try
+            {
+                Runspace stoppedRunspace = null;
+                try { stoppedRunspace = stoppedPowerShell.Runspace; } catch { }
+                try { stoppedPowerShell.EndStop(stopResult); } catch { }
+                try { stoppedPowerShell.Dispose(); } catch { }
+
+                if (stoppedRunspace != null)
+                {
+                    try { stoppedRunspace.Close(); } catch { }
+                    try { stoppedRunspace.Dispose(); } catch { }
+                }
+            }
+            finally
+            {
+                StopCompleted.Set();
+            }
+        }
+    }
+}
+'@
+    Add-Type -TypeDefinition $scanStopCallbackSource -ErrorAction Stop | Out-Null
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.2'
+$script:AppVersion = '2.0.4'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -91,6 +395,8 @@ $script:MaxLogEntries = 500
 $script:GlobalEnabled = $false
 $script:EnforcementEnabled = $false
 $script:MonitoringPaused = $false
+$script:MonitoringStateVersion = 0
+$script:ScanMonitoringStateVersion = 0
 $script:StartWithWindows = $false
 $script:MinimizeToTray = $true
 $script:NotificationsEnabled = $true
@@ -106,6 +412,12 @@ $script:NotifyIcon = $null
 $script:TrayMenu = $null
 $script:Window = $null
 $script:Timer = $null
+$script:ScanPollTimer = $null
+$script:TraySingleClickTimer = $null
+$script:ScanPowerShell = $null
+$script:ScanRunspace = $null
+$script:ScanAsyncResult = $null
+$script:ManualScanPending = $false
 $script:LogBox = $null
 $script:StatusText = $null
 $script:RulesGrid = $null
@@ -156,6 +468,7 @@ $script:Options = [ordered]@{
     LogToFile = $true
     ScanAtStartup = $true
     ShowHideBalloon = $true
+    RestoreOnTrayClick = $true
     RestoreOnTrayDoubleClick = $true
     RememberWindowPosition = $false
     ShowDetectionInLog = $true
@@ -164,7 +477,11 @@ $script:Options = [ordered]@{
     StartPaused = $false
 }
 
-$script:WindowsRoot = [IO.Path]::GetFullPath($env:WINDIR).TrimEnd('\') + '\'
+$script:SystemDirectory = [string][System.Environment]::SystemDirectory
+if ([string]::IsNullOrWhiteSpace($script:SystemDirectory) -or -not [IO.Path]::IsPathRooted($script:SystemDirectory) -or -not (Test-Path -LiteralPath $script:SystemDirectory -PathType Container)) {
+    throw 'Impossible de déterminer le dossier système de Windows.'
+}
+$script:WindowsRoot = [IO.Path]::GetFullPath([IO.Path]::GetDirectoryName($script:SystemDirectory)).TrimEnd('\') + '\'
 
 function Ensure-DataDirectory {
     if (-not (Test-Path -LiteralPath $script:DataDirectory)) {
@@ -249,6 +566,66 @@ function Save-Configuration {
     Move-Item -LiteralPath $tempPath -Destination $script:ConfigPath -Force
 }
 
+function Set-MonitoringPaused {
+    param([bool]$Paused)
+
+    $previousState = [bool]$script:MonitoringPaused
+    $script:MonitoringPaused = [bool]$Paused
+    if ($previousState -ne $script:MonitoringPaused) {
+        $script:MonitoringStateVersion++
+    }
+}
+
+function Test-ScanResultValidity {
+    param(
+        [bool]$ManualScan,
+        [bool]$MonitoringPaused,
+        [int]$ScanStateVersion,
+        [int]$CurrentStateVersion
+    )
+
+    # An explicitly requested manual scan is independent of automatic pause state.
+    if ($ManualScan) { return $true }
+    return (-not $MonitoringPaused -and $ScanStateVersion -eq $CurrentStateVersion)
+}
+
+# Keep the shutdown admission decision pure so it can be exercised without WPF.
+function Test-ScanAdmission {
+    param([bool]$ExitRequested)
+    return (-not $ExitRequested)
+}
+
+# Keep the single- and double-click preferences independent. NotifyIcon raises
+# MouseClick for the first click before it knows whether a second click follows.
+function Test-TrayRestoreGesture {
+    param(
+        [ValidateSet('SingleClick','DoubleClick')][string]$Gesture,
+        [bool]$IsLeftButton,
+        [bool]$RestoreOnTrayClick,
+        [bool]$RestoreOnTrayDoubleClick
+    )
+
+    if (-not $IsLeftButton) { return $false }
+    if ($Gesture -eq 'SingleClick') { return [bool]$RestoreOnTrayClick }
+    return [bool]$RestoreOnTrayDoubleClick
+}
+
+# Capture the action and a live reference to the application exit flag. The
+# dispatcher may execute this delegate after Queue-UiAction has returned and
+# after Exit-Guard has changed the flag.
+function New-QueuedUiCallback {
+    param([Parameter(Mandatory=$true)][scriptblock]$Action)
+
+    $actionToRun = $Action
+    $exitRequestedReference = [ref]$script:ExitRequested
+    $callbackScript = {
+        if ([bool]$exitRequestedReference.Value) { return }
+        & $actionToRun
+    }.GetNewClosure()
+
+    return [Action]$callbackScript
+}
+
 function Import-ConfigurationObject {
     param([Parameter(Mandatory=$true)]$Data)
     $script:Rules.Clear()
@@ -260,10 +637,13 @@ function Import-ConfigurationObject {
         $savedRules = @($Data)
     } elseif ($null -ne $Data.PSObject.Properties['Rules']) {
         $savedRules = @($Data.Rules)
-        foreach ($name in @('GlobalEnabled','EnforcementEnabled','MonitoringPaused','StartWithWindows','MinimizeToTray','NotificationsEnabled','SoundEnabled','AutoScrollLog')) {
+        foreach ($name in @('GlobalEnabled','EnforcementEnabled','StartWithWindows','MinimizeToTray','NotificationsEnabled','SoundEnabled','AutoScrollLog')) {
             if ($null -ne $Data.PSObject.Properties[$name]) {
                 Set-Variable -Name $name -Scope Script -Value ([bool]$Data.$name)
             }
+        }
+        if ($null -ne $Data.PSObject.Properties['MonitoringPaused']) {
+            Set-MonitoringPaused -Paused ([bool]$Data.MonitoringPaused)
         }
         if ($null -ne $Data.PSObject.Properties['ScanIntervalSeconds']) {
             $script:ScanIntervalSeconds = [Math]::Max(2, [Math]::Min(30, [int]$Data.ScanIntervalSeconds))
@@ -293,6 +673,9 @@ function Import-ConfigurationObject {
     } else {
         $savedRules = @()
     }
+    # Critical-process protection is a mandatory safety boundary. Ignore any
+    # legacy configuration that attempted to disable it.
+    $script:Options.ProtectCriticalProcesses = $true
 
     foreach ($item in $savedRules) {
         if (-not $item.Path) { continue }
@@ -345,8 +728,86 @@ function Load-ActivityHistory {
     } catch { }
 }
 
+function Test-StartupTaskExists {
+    # Enumerate the root task folder through the Task Scheduler API. Unlike
+    # parsing schtasks.exe output, this distinguishes "not present" from an
+    # inspection failure without depending on the Windows display language.
+    $scheduler = $null
+    $rootFolder = $null
+    $tasks = $null
+    try {
+        $scheduler = New-Object -ComObject 'Schedule.Service' -ErrorAction Stop
+        $scheduler.Connect()
+        $rootFolder = $scheduler.GetFolder('\')
+        $tasks = $rootFolder.GetTasks(1)
+        for ($index = 1; $index -le [int]$tasks.Count; $index++) {
+            $task = $null
+            try {
+                $task = $tasks.Item($index)
+                if ([string]::Equals([string]$task.Name,[string]$script:StartupTaskName,[StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            } finally {
+                if ($null -ne $task) {
+                    try {
+                        if ([System.Runtime.InteropServices.Marshal]::IsComObject($task)) {
+                            [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($task)
+                        }
+                    } catch { }
+                }
+            }
+        }
+        return $false
+    } catch {
+        throw ("Impossible de vérifier l'état de la tâche de démarrage : {0}" -f $_.Exception.Message)
+    } finally {
+        foreach ($comObject in @($tasks,$rootFolder,$scheduler)) {
+            if ($null -ne $comObject) {
+                try {
+                    if ([System.Runtime.InteropServices.Marshal]::IsComObject($comObject)) {
+                        [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($comObject)
+                    }
+                } catch { }
+            }
+        }
+    }
+}
+
+function Get-WindowsSystemExecutablePath {
+    param([Parameter(Mandatory=$true)][string]$FileName)
+
+    # Accept only a leaf name; callers cannot smuggle an alternate directory.
+    if ([string]::IsNullOrWhiteSpace($FileName) -or [IO.Path]::GetFileName($FileName) -cne $FileName) {
+        throw 'Nom de fichier système invalide.'
+    }
+    # Environment.SystemDirectory calls the OS API. Unlike $env:SystemRoot, it
+    # cannot be redirected by an inherited environment block.
+    $systemDirectory = [string][System.Environment]::SystemDirectory
+    if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
+        throw 'Impossible de déterminer le dossier système Windows.'
+    }
+
+    $executablePath = Join-Path $systemDirectory $FileName
+    if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+        throw ("Exécutable système introuvable : {0}" -f $executablePath)
+    }
+    return $executablePath
+}
+
+function Invoke-Schtasks {
+    param([Parameter(Mandatory=$true)][string[]]$Arguments)
+
+    # This helper anchors the executable to the OS-returned system directory,
+    # never to PATH or the inherited SystemRoot environment variable.
+    $taskExe = Get-WindowsSystemExecutablePath -FileName 'schtasks.exe'
+    & $taskExe @Arguments | Out-Null
+    return [int]$LASTEXITCODE
+}
+
 function Set-StartupTask {
     param([bool]$Enable)
+    # A failed inspection is an error, never evidence that the task is absent.
+    $taskExists = Test-StartupTaskExists
     if ($Enable) {
         $appPath = Get-ApplicationFilePath
         if (-not $appPath -or -not (Test-Path -LiteralPath $appPath)) {
@@ -355,19 +816,28 @@ function Set-StartupTask {
         if ([IO.Path]::GetExtension($appPath) -ieq '.exe' -and [IO.Path]::GetFileNameWithoutExtension($appPath) -notin @('powershell','pwsh')) {
             $taskRun = '"{0}" -StartMinimized' -f $appPath
         } else {
-            $powershellExe = Join-Path $PSHOME 'powershell.exe'
+            $powershellExe = Get-WindowsSystemExecutablePath -FileName 'powershell.exe'
             $taskRun = '"{0}" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}" -StartMinimized' -f $powershellExe, $appPath
         }
-        & schtasks.exe /Create /TN $script:StartupTaskName /TR $taskRun /SC ONLOGON /RL HIGHEST /F | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Échec de création de la tâche planifiée (code $LASTEXITCODE)." }
+        $createExitCode = Invoke-Schtasks -Arguments @(
+            '/Create','/TN',$script:StartupTaskName,'/TR',$taskRun,
+            '/SC','ONLOGON','/RL','HIGHEST','/F'
+        )
+        if ($createExitCode -ne 0) { throw "Échec de création de la tâche planifiée (code $createExitCode)." }
+        if (-not (Test-StartupTaskExists)) { throw 'La tâche de démarrage reste introuvable après sa création.' }
         $script:StartWithWindows = $true
         Add-Log 'Démarrage automatique configuré.' 'SUCCESS'
     } else {
-        & schtasks.exe /Delete /TN $script:StartupTaskName /F 2>$null | Out-Null
+        if ($taskExists) {
+            # The task was confirmed to exist above. Propagate any module,
+            # access or scheduler error; verify absence before marking it disabled.
+            Unregister-ScheduledTask -TaskName $script:StartupTaskName -TaskPath '\' -Confirm:$false -ErrorAction Stop
+            if (Test-StartupTaskExists) { throw 'La tâche de démarrage est toujours présente après sa suppression.' }
+        }
+        # The task is either confirmed absent already or confirmed deleted.
         $script:StartWithWindows = $false
         Add-Log 'Démarrage automatique désactivé.'
     }
-    Save-Configuration
 }
 
 function Show-GuardNotification {
@@ -412,6 +882,23 @@ function Test-PathInList {
     return $false
 }
 
+# These exclusions belong to global monitoring only. Individual executable
+# rules are evaluated independently later in Complete-GuardScan.
+function Test-GlobalPathExcluded {
+    param([AllowNull()][string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $true }
+    if ($script:Options.ExcludeWindowsFolder -and $script:WindowsRoot -and
+        $Path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { return $true }
+    if ($script:Options.ExcludeWindowsApps -and $Path -match '\\WindowsApps\\') { return $true }
+    if (Test-PathInList $script:ExcludedPaths $Path) { return $true }
+
+    $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
+    if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { return $true }
+
+    return $false
+}
+
 function Get-ProcessPath {
     param($Process)
     try { return [IO.Path]::GetFullPath($Process.MainModule.FileName) } catch { return $null }
@@ -422,14 +909,194 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
-function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode)
-    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
-    $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
-    if ($script:Options.ProtectCriticalProcesses -and $criticalNames -contains $processName) {
-        Add-Log "Protection de sécurité : fermeture refusée pour $processName (PID $($Process.Id))." 'WARN'
-        return
+# A process may be terminated only when both the scan-time identity and the
+# freshly queried identity are complete and equal. Missing access is a denial.
+function Test-ProcessIdentity {
+    param(
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return $false
     }
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return $false
+    }
+    if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+    return ($ExpectedStartTime -eq $ActualStartTime)
+}
+
+# Keeper identity is checked independently from duplicate identity. A remembered
+# PID is not sufficient: the exact image and process start time must still match.
+function Test-KeeperProcessIdentity {
+    param(
+        [int]$ExpectedId,
+        [int]$ActualId,
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ($ExpectedId -le 0 -or $ExpectedId -ne $ActualId) { return $false }
+    return (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)
+}
+
+function Test-WindowsCriticalProcess {
+    param([Parameter(Mandatory=$true)][IntPtr]$ProcessHandle)
+
+    $critical = $false
+    $querySucceeded = [MultiInstanceGuard.NativeProcessSafety]::IsProcessCritical(
+        $ProcessHandle,
+        [ref]$critical
+    )
+    if (-not $querySucceeded) {
+        $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        $nativeError = New-Object System.ComponentModel.Win32Exception -ArgumentList $errorCode
+        throw ("Impossible de vérifier l’état critique du processus : {0}" -f $nativeError.Message)
+    }
+
+    return [bool]$critical
+}
+
+function Get-GuardTerminationBlockReason {
+    param(
+        [int]$ExpectedId,
+        [int]$ActualId,
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue,
+        [int]$ApplicationId,
+        [AllowNull()][string]$WindowsRoot,
+        [AllowNull()][string]$ApplicationImagePath,
+        [bool]$RequireApplicationImagePath,
+        [bool]$IsCriticalProcess = $false
+    )
+
+    # These are hard safety boundaries, not user-configurable preferences.
+    $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm','multiinstanceguard','powershell','pwsh')
+
+    if ($ExpectedId -eq $ApplicationId -or $ActualId -eq $ApplicationId) {
+        return 'la cible correspond au PID de MultiInstance Guard'
+    }
+    if ($IsCriticalProcess) {
+        return 'Windows signale que le processus est critique'
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return 'le chemin exécutable n’est pas vérifiable'
+    }
+    if ($RequireApplicationImagePath -and [string]::IsNullOrWhiteSpace($ApplicationImagePath)) {
+        return 'le chemin de l’EXE applicatif compilé n’est pas vérifiable'
+    }
+    if ($criticalNames -contains [IO.Path]::GetFileNameWithoutExtension($ExpectedPath).ToLowerInvariant()) {
+        return 'le nom correspond à un processus Windows critique'
+    }
+    if ($WindowsRoot -and (
+        $ExpectedPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase) -or
+        $ActualPath.StartsWith($WindowsRoot,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return 'l’exécutable se trouve dans le dossier Windows'
+    }
+    if ($ApplicationImagePath -and (
+        [string]::Equals($ExpectedPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::Equals($ActualPath,$ApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)
+    )) {
+        return 'le chemin correspond à l’exécutable de MultiInstance Guard'
+    }
+    if ($ExpectedId -ne $ActualId) {
+        return 'le PID relu ne correspond plus au PID détecté'
+    }
+    if (-not (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)) {
+        if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+            return 'l’heure de démarrage n’est pas accessible ; l’identité ne peut pas être confirmée'
+        }
+        if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
+            return 'le chemin exécutable a changé'
+        }
+        return 'l’heure de démarrage a changé ; le PID a pu être réutilisé'
+    }
+
+    return $null
+}
+
+# Open and verify a live handle to the selected keeper before closing any
+# duplicate. The Process handle remains bound to that process instance, so a
+# recycled PID cannot silently become the survivor while this group is handled.
+function Test-NativeProcessHandleRunning {
+    param([Parameter(Mandatory=$true)][IntPtr]$ProcessHandle)
+
+    if ($ProcessHandle -eq [IntPtr]::Zero) {
+        throw 'Le handle du keeper est invalide.'
+    }
+
+    $isRunning = $false
+    $nativeError = 0
+    $querySucceeded = [MultiInstanceGuard.NativeProcessSafety]::TryIsProcessRunning(
+        $ProcessHandle,
+        [ref]$isRunning,
+        [ref]$nativeError
+    )
+    if (-not $querySucceeded) {
+        $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+        throw ("Impossible de vérifier l’état du keeper sur son handle : {0}" -f $nativeException.Message)
+    }
+
+    return [bool]$isRunning
+}
+
+# Pin the keeper's exact kernel process object. Its query and synchronize rights
+# are sufficient to verify identity and observe exit without reopening a PID.
+function Get-VerifiedKeeperHandle {
+    param($Keeper,[string]$ExpectedPath)
+
+    $keeperHandle = [IntPtr]::Zero
+    try {
+        if ($null -eq $Keeper -or [int]$Keeper.Id -le 0 -or
+            [datetime]$Keeper.StartTime -eq [datetime]::MaxValue) { return [IntPtr]::Zero }
+
+        $nativeError = 0
+        $keeperHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForVerification(
+            [int]$Keeper.Id,
+            [ref]$nativeError
+        )
+        if ($keeperHandle -eq [IntPtr]::Zero) { return [IntPtr]::Zero }
+
+        $actualId = 0
+        $actualPath = $null
+        $actualStartTime = [datetime]::MaxValue
+        $nativeError = 0
+        $identityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
+            $keeperHandle,
+            [ref]$actualId,
+            [ref]$actualPath,
+            [ref]$actualStartTime,
+            [ref]$nativeError
+        )
+        if (-not $identityRead) { return [IntPtr]::Zero }
+
+        $identityMatches = Test-KeeperProcessIdentity -ExpectedId ([int]$Keeper.Id) -ActualId $actualId -ExpectedPath $ExpectedPath -ActualPath $actualPath -ExpectedStartTime ([datetime]$Keeper.StartTime) -ActualStartTime $actualStartTime
+        if (-not $identityMatches) { return [IntPtr]::Zero }
+        if (-not (Test-NativeProcessHandleRunning -ProcessHandle $keeperHandle)) { return [IntPtr]::Zero }
+
+        # Transfer ownership to the caller; all failure paths close locally.
+        $verifiedHandle = $keeperHandle
+        $keeperHandle = [IntPtr]::Zero
+        return $verifiedHandle
+    } catch {
+        return [IntPtr]::Zero
+    } finally {
+        if ($keeperHandle -ne [IntPtr]::Zero) {
+            [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
+        }
+    }
+}
+
+function Stop-GuardDuplicate {
+    param($Process,[string]$Path,[string]$Mode,[IntPtr]$KeeperHandle)
     if (-not $script:EnforcementEnabled) {
         $detectionKey = '{0}|{1}|{2}' -f $Mode,$Path,$Process.Id
         $now = Get-Date
@@ -443,42 +1110,138 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
-    $fresh = $null
+    if ($KeeperHandle -eq [IntPtr]::Zero) {
+        Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver n’est pas vérifiée." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
+        return
+    }
+    $targetHandle = [IntPtr]::Zero
     try {
-        $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
-        $freshPath = Get-ProcessPath $fresh
-        if (-not $freshPath -or -not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé." 'WARN'
+        try {
+            $keeperStillRunning = Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’état du keeper ne peut pas être vérifié ({2})." -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'WARN'
             return
         }
+        if (-not $keeperStillRunning) {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
+            return
+        }
+
+        # Open one handle with only query-limited-information and terminate
+        # rights. Identity, criticality and termination all use this same
+        # process-bound handle, avoiding Process.Handle's broader access mask
+        # and preventing a PID lookup from being swapped before Kill().
+        $nativeError = 0
+        $targetHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForTermination(
+            [int]$Process.Id,
+            [ref]$nativeError
+        )
+        if ($targetHandle -eq [IntPtr]::Zero) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("Impossible d’ouvrir le processus avec les droits minimaux requis : {0}" -f $nativeException.Message)
+        }
+
+        $actualId = 0
+        $freshPath = $null
+        $actualStart = [datetime]::MaxValue
+        $nativeError = 0
+        $identityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
+            $targetHandle,
+            [ref]$actualId,
+            [ref]$freshPath,
+            [ref]$actualStart,
+            [ref]$nativeError
+        )
+        if (-not $identityRead) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("Impossible de vérifier l’identité du processus sur son handle : {0}" -f $nativeException.Message)
+        }
+
         $expectedStart = Get-ProcessStartTime $Process
-        $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+        $isCriticalProcess = $false
+        try {
+            $isCriticalProcess = Test-WindowsCriticalProcess -ProcessHandle $targetHandle
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : l’état critique Windows ne peut pas être vérifié ({2})." -f $Process.Id,[IO.Path]::GetFileName($Path),$_.Exception.Message) 'WARN'
             return
         }
-        $fresh.Kill()
+
+        $blockReason = Get-GuardTerminationBlockReason -ExpectedId ([int]$Process.Id) -ActualId $actualId -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $expectedStart -ActualStartTime $actualStart -ApplicationId ([int]$PID) -WindowsRoot $script:WindowsRoot -ApplicationImagePath $script:ProtectedApplicationImagePath -RequireApplicationImagePath $script:ApplicationExecutableIdentityRequired -IsCriticalProcess $isCriticalProcess
+        if ($blockReason) {
+            Add-Log ("Sécurité : fermeture refusée pour le PID {0} ({1}) : {2}." -f $Process.Id,[IO.Path]::GetFileName($Path),$blockReason) 'WARN'
+            return
+        }
+
+        # The keeper is checked again immediately before terminating the
+        # exact target instance whose identity and critical flag were queried.
+        try {
+            $keeperStillRunning = Test-NativeProcessHandleRunning -ProcessHandle $KeeperHandle
+        } catch {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’état du keeper ne peut pas être vérifié ({2})." -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'WARN'
+            return
+        }
+        if (-not $keeperStillRunning) {
+            Add-Log ("Sécurité : fermeture refusée pour {0} (PID {1}) : l’instance à conserver a quitté." -f [IO.Path]::GetFileName($Path),$Process.Id) 'WARN'
+            return
+        }
+
+        $nativeError = 0
+        $terminated = [MultiInstanceGuard.NativeProcessSafety]::TerminateProcessOnHandle(
+            $targetHandle,
+            0,
+            [ref]$nativeError
+        )
+        if (-not $terminated) {
+            $nativeException = New-Object System.ComponentModel.Win32Exception -ArgumentList $nativeError
+            throw ("La fermeture du processus a échoué : {0}" -f $nativeException.Message)
+        }
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
     } catch {
         Add-Log ("Impossible de fermer {0} (PID {1}) : {2}" -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'ERROR'
     } finally {
-        if ($null -ne $fresh) { try { $fresh.Dispose() } catch { } }
+        if ($targetHandle -ne [IntPtr]::Zero) {
+            [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($targetHandle)
+        }
     }
 }
 
 function Select-Keeper {
     param([object[]]$Processes,[hashtable]$KeeperTable,[string]$Key)
     $keeper = $null
-    $keeperId = $KeeperTable[$Key]
-    if ($keeperId) { $keeper = $Processes | Where-Object { $_.Id -eq $keeperId } | Select-Object -First 1 }
+    $storedIdentity = $KeeperTable[$Key]
+
+    # A PID can be reused after the original process exits. Keep the existing
+    # keeper only when both its PID and its captured start time still match.
+    if ($null -ne $storedIdentity -and
+        $null -ne $storedIdentity.PSObject.Properties['Id'] -and
+        $null -ne $storedIdentity.PSObject.Properties['StartTime']) {
+        try {
+            $storedId = [int]$storedIdentity.Id
+            $storedStartTime = [datetime]$storedIdentity.StartTime
+            if ($storedStartTime -ne [datetime]::MaxValue) {
+                $keeper = $Processes | Where-Object {
+                    ([int]$_.Id -eq $storedId) -and
+                    (Test-ProcessIdentity -ExpectedPath $Key -ActualPath ([string]$_.Path) -ExpectedStartTime $storedStartTime -ActualStartTime ([datetime]$_.StartTime))
+                } | Select-Object -First 1
+            }
+        } catch {
+            $keeper = $null
+        }
+    }
+
     if (-not $keeper) {
         if ($script:Options.KeepOldestInstance) {
-            $keeper = $Processes | Sort-Object @{Expression={ Get-ProcessStartTime $_ }},Id | Select-Object -First 1
+            $keeper = $Processes | Sort-Object @{Expression={ $_.StartTime }},Id | Select-Object -First 1
         } else {
             $keeper = $Processes | Sort-Object Id | Select-Object -First 1
         }
-        if ($keeper) { $KeeperTable[$Key] = [int]$keeper.Id }
+    }
+    if ($keeper) {
+        $KeeperTable[$Key] = [pscustomobject]@{
+            Id = [int]$keeper.Id
+            StartTime = [datetime]$keeper.StartTime
+        }
     }
     return $keeper
 }
@@ -545,71 +1308,184 @@ function Refresh-ProcessGrid {
 
 function Invoke-GuardScan {
     param([switch]$Manual)
-    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return }
+
+    # A queued dispatcher action must not start a new worker after shutdown begins.
+    if (-not (Test-ScanAdmission -ExitRequested ([bool]$script:ExitRequested))) { return $false }
+
+    if ($script:Busy) {
+        if ($Manual) { Add-Log 'Une analyse est déjà en cours ; la nouvelle demande a été ignorée.' 'WARN' }
+        return $false
+    }
+    if ($script:MonitoringPaused -and -not $Manual) { return $false }
+
+    $script:ScanMonitoringStateVersion = [int]$script:MonitoringStateVersion
     $script:Busy = $true
-    $rawProcesses = $null
+    $script:ManualScanPending = [bool]$Manual
+    $runspace = $null
+    $powerShell = $null
     try {
-        $processes = New-Object 'System.Collections.Generic.List[object]'
-        $rawProcesses = [Diagnostics.Process]::GetProcesses()
-        foreach ($proc in $rawProcesses) {
-            try {
-                if ($proc.Id -eq $PID) { continue }
-                $path = Get-ProcessPath $proc
-                if (-not $path) { continue }
-                $processes.Add([pscustomobject]@{
-                    Process = $proc
-                    Id = [int]$proc.Id
-                    Name = [string]$proc.ProcessName
-                    Path = $path
-                    StartTime = Get-ProcessStartTime $proc
-                })
-            } catch { }
+        # The worker returns immutable metadata only. Process handles stay inside
+        # the worker and are disposed there, before the result reaches the UI.
+        $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $runspace.Open()
+        $powerShell = [System.Management.Automation.PowerShell]::Create()
+        $powerShell.Runspace = $runspace
+
+        $inventoryWorker = {
+            param([int]$ExcludedProcessId,[string]$ExcludedApplicationImagePath)
+
+            $inventory = New-Object 'System.Collections.Generic.List[object]'
+            $processes = [System.Diagnostics.Process]::GetProcesses()
+            foreach ($process in $processes) {
+                try {
+                    if ($process.Id -eq $ExcludedProcessId) { continue }
+
+                    $path = $process.MainModule.FileName
+                    if ([string]::IsNullOrWhiteSpace($path)) { continue }
+                    $path = [IO.Path]::GetFullPath($path)
+                    if ($ExcludedApplicationImagePath -and
+                        [string]::Equals($path,$ExcludedApplicationImagePath,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+                    try { $startTime = $process.StartTime }
+                    catch { $startTime = [datetime]::MaxValue }
+
+                    $inventory.Add([pscustomobject]@{
+                        Id = [int]$process.Id
+                        Name = [string]$process.ProcessName
+                        Path = $path
+                        StartTime = $startTime
+                    })
+                } catch {
+                    # Access denied and processes that exit during enumeration
+                    # are expected conditions; they are not grounds for action.
+                } finally {
+                    try { $process.Dispose() } catch { }
+                }
+            }
+
+            foreach ($item in $inventory) { Write-Output $item }
+        }
+
+        $null = $powerShell.AddScript($inventoryWorker.ToString())
+        $null = $powerShell.AddArgument([int]$PID)
+        $null = $powerShell.AddArgument([string]$script:ProtectedApplicationImagePath)
+        $script:ScanRunspace = $runspace
+        $script:ScanPowerShell = $powerShell
+        $script:ScanAsyncResult = $powerShell.BeginInvoke()
+        (Get-Control 'FooterStatus').Text = 'Inventaire des processus en cours…'
+
+        if ($Manual) { Add-Log 'Analyse manuelle démarrée en arrière-plan.' }
+        return $true
+    } catch {
+        if ($null -ne $powerShell) { try { $powerShell.Dispose() } catch { } }
+        if ($null -ne $runspace) {
+            try { $runspace.Close(); $runspace.Dispose() } catch { }
+        }
+        $script:ScanPowerShell = $null
+        $script:ScanRunspace = $null
+        $script:ScanAsyncResult = $null
+        $script:ManualScanPending = $false
+        $script:Busy = $false
+        throw
+    }
+}
+
+function Complete-GuardScan {
+    if ($null -eq $script:ScanAsyncResult -or -not $script:ScanAsyncResult.IsCompleted) { return }
+
+    try {
+        $processes = @($script:ScanPowerShell.EndInvoke($script:ScanAsyncResult))
+        if ($script:ScanPowerShell.Streams.Error.Count -gt 0) {
+            $workerError = [string]$script:ScanPowerShell.Streams.Error[0]
+            throw "Échec de l'inventaire des processus : $workerError"
+        }
+        if (-not (Test-ScanResultValidity -ManualScan ([bool]$script:ManualScanPending) -MonitoringPaused ([bool]$script:MonitoringPaused) -ScanStateVersion ([int]$script:ScanMonitoringStateVersion) -CurrentStateVersion ([int]$script:MonitoringStateVersion))) {
+            Add-Log 'Résultat d’analyse automatique ignoré : la surveillance a changé d’état pendant l’inventaire.' 'INFO'
+            return
         }
 
         $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($item in $processes) {
-            if (-not $groups.ContainsKey($item.Path)) {
-                $groups.Add($item.Path,(New-Object 'System.Collections.Generic.List[object]'))
+            if ($null -eq $item -or [string]::IsNullOrWhiteSpace([string]$item.Path)) { continue }
+            $path = [string]$item.Path
+            if (-not $groups.ContainsKey($path)) {
+                $groups.Add($path,(New-Object 'System.Collections.Generic.List[object]'))
             }
-            $groups[$item.Path].Add($item)
+            $groups[$path].Add($item)
         }
 
         $detectedIds = New-Object 'System.Collections.Generic.HashSet[int]'
         $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
         foreach ($path in $groups.Keys) {
             $items = @($groups[$path].ToArray())
-            $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
-            if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
-            if (Test-PathInList $script:ExcludedPaths $path) { continue }
-            if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
+            $globalPathExcluded = Test-GlobalPathExcluded -Path $path
 
-            if ($script:GlobalEnabled -and $items.Count -gt 1) {
-                $wrapped = @($items | ForEach-Object { $_.Process })
-                $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:GlobalKeepers -Key $path
-                foreach ($item in $items) {
-                    if ($keeper -and $item.Id -ne $keeper.Id) {
-                        [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+            if ($script:GlobalEnabled -and -not $globalPathExcluded -and $items.Count -gt 1) {
+                $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
+                $keeperHandle = [IntPtr]::Zero
+                $keeperVerificationFailed = $false
+                if ($script:EnforcementEnabled) {
+                    $keeperHandle = Get-VerifiedKeeperHandle -Keeper $keeper -ExpectedPath $path
+                    if ($keeperHandle -eq [IntPtr]::Zero) {
+                        $keeperVerificationFailed = $true
+                        Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (GLOBAL) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
+                    }
+                }
+                try {
+                    foreach ($item in $items) {
+                        if ($keeper -and $item.Id -ne $keeper.Id) {
+                            [void]$detectedIds.Add([int]$item.Id)
+                            if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
+                                Stop-GuardDuplicate -Process $item -Path $path -Mode 'GLOBAL' -KeeperHandle $keeperHandle
+                            }
+                        }
+                    }
+                } finally {
+                    if ($keeperHandle -ne [IntPtr]::Zero) {
+                        [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
-                $script:GlobalKeepers[$path] = [int]$items[0].Id
+                $null = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
             }
         }
 
-        # Per-executable rules always operate, independently of global mode.
+        # Per-executable rules remain active when global mode is disabled.
+        # If both modes apply, share one keeper identity to avoid competing survivors.
+        $ruleKeeperTable = $script:Keepers
+        if ($script:GlobalEnabled) { $ruleKeeperTable = $script:GlobalKeepers }
         foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
             $path = [IO.Path]::GetFullPath($rule.Path)
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
             $items = @($groups[$path].ToArray())
-            if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
-            $wrapped = @($items | ForEach-Object { $_.Process })
-            $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:Keepers -Key $path
-            foreach ($item in $items) {
-                if ($keeper -and $item.Id -ne $keeper.Id) {
-                    [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+            if ($items.Count -lt 2) {
+                if ($items.Count -eq 1) {
+                    $null = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
+                }
+                continue
+            }
+            $keeper = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
+            $keeperHandle = [IntPtr]::Zero
+            $keeperVerificationFailed = $false
+            if ($script:EnforcementEnabled) {
+                $keeperHandle = Get-VerifiedKeeperHandle -Keeper $keeper -ExpectedPath $path
+                if ($keeperHandle -eq [IntPtr]::Zero) {
+                    $keeperVerificationFailed = $true
+                    Add-Log ("Sécurité : aucune instance ne sera fermée pour {0} (RÈGLE) car le keeper n’est plus vérifiable." -f [IO.Path]::GetFileName($path)) 'WARN'
+                }
+            }
+            try {
+                foreach ($item in $items) {
+                    if ($keeper -and $item.Id -ne $keeper.Id) {
+                        [void]$detectedIds.Add([int]$item.Id)
+                        if ($handledIds.Add([int]$item.Id) -and -not $keeperVerificationFailed) {
+                            Stop-GuardDuplicate -Process $item -Path $path -Mode 'RÈGLE' -KeeperHandle $keeperHandle
+                        }
+                    }
+                }
+            } finally {
+                if ($keeperHandle -ne [IntPtr]::Zero) {
+                    [MultiInstanceGuard.NativeProcessSafety]::CloseProcessHandle($keeperHandle)
                 }
             }
         }
@@ -638,12 +1514,61 @@ function Invoke-GuardScan {
         $script:LastScan = Get-Date
         Refresh-Dashboard
         if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        (Get-Control 'FooterStatus').Text = 'Analyse terminée : ' + $script:LastScan.ToString('HH:mm:ss')
+        if ($script:ManualScanPending) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
+    } catch {
+        Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR'
     } finally {
-        if ($null -ne $rawProcesses) {
-            foreach ($rawProcess in $rawProcesses) { try { $rawProcess.Dispose() } catch { } }
+        if ($null -ne $script:ScanPowerShell) { try { $script:ScanPowerShell.Dispose() } catch { } }
+        if ($null -ne $script:ScanRunspace) {
+            try { $script:ScanRunspace.Close(); $script:ScanRunspace.Dispose() } catch { }
         }
+        $script:ScanPowerShell = $null
+        $script:ScanRunspace = $null
+        $script:ScanAsyncResult = $null
+        $script:ManualScanPending = $false
         $script:Busy = $false
     }
+}
+
+function Stop-GuardScan {
+    if ($null -eq $script:ScanPowerShell) {
+        $script:ScanAsyncResult = $null
+        $script:ScanRunspace = $null
+        $script:Busy = $false
+        $script:ManualScanPending = $false
+        return
+    }
+
+    $powerShellToStop = $script:ScanPowerShell
+    $asyncResult = $script:ScanAsyncResult
+    if ($null -ne $asyncResult -and -not $asyncResult.IsCompleted) {
+        try {
+            # Stop the background pipeline asynchronously so application shutdown
+            # never waits on a slow or inaccessible process.
+            [MultiInstanceGuard.ScanStopCallback]::BeginStopPipeline($powerShellToStop)
+            $script:ScanPowerShell = $null
+            $script:ScanRunspace = $null
+            $script:ScanAsyncResult = $null
+            $script:Busy = $false
+            $script:ManualScanPending = $false
+            return
+        } catch {
+            # Fall through to best-effort cleanup if asynchronous stopping is unavailable.
+        }
+    } elseif ($null -ne $asyncResult) {
+        try { $null = $powerShellToStop.EndInvoke($asyncResult) } catch { }
+    }
+
+    try { $powerShellToStop.Dispose() } catch { }
+    if ($null -ne $script:ScanRunspace) {
+        try { $script:ScanRunspace.Close(); $script:ScanRunspace.Dispose() } catch { }
+    }
+    $script:ScanPowerShell = $null
+    $script:ScanRunspace = $null
+    $script:ScanAsyncResult = $null
+    $script:Busy = $false
+    $script:ManualScanPending = $false
 }
 
 function Queue-UiAction {
@@ -655,7 +1580,7 @@ function Queue-UiAction {
     try {
         $dispatcher = $script:Window.Dispatcher
         if ($dispatcher.HasShutdownStarted -or $dispatcher.HasShutdownFinished) { return }
-        $callback = [Action]$Action
+        $callback = New-QueuedUiCallback -Action $Action
         $null = $dispatcher.BeginInvoke($callback, [System.Windows.Threading.DispatcherPriority]::Normal)
     } catch {
         # During shutdown the shell can still deliver a final tray message.
@@ -673,7 +1598,10 @@ function Show-MainWindow {
 
 function Exit-Guard {
     $script:ExitRequested = $true
+    if ($null -ne $script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
+    if ($null -ne $script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+    Stop-GuardScan
     if ($null -ne $script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -761,10 +1689,12 @@ Ensure-DataDirectory
 Load-Configuration
 Load-ActivityHistory
 try {
-    $taskQuery = & schtasks.exe /Query /TN $script:StartupTaskName 2>$null
-    $script:StartWithWindows = ($LASTEXITCODE -eq 0)
-} catch { $script:StartWithWindows = $false }
-if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
+    $script:StartWithWindows = [bool](Test-StartupTaskExists)
+} catch {
+    # Preserve the last saved value when Task Scheduler cannot be inspected.
+    Add-Log ("Impossible de vérifier l'état de la tâche de démarrage : {0}. La dernière valeur enregistrée est conservée." -f $_.Exception.Message) 'WARN'
+}
+if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
 
 # ------------------------------ WPF interface ------------------------------
 [xml]$xaml = @"
@@ -861,7 +1791,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -998,6 +1928,8 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <StackPanel><TextBlock Text="Démarrage et confort" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="StartupCheck" Content="Démarrer avec Windows"/>
                 <CheckBox x:Name="TrayCheck" Content="Réduire dans la zone de notification"/>
+                <CheckBox x:Name="RestoreOnTrayClickCheck" Content="Restaurer au clic gauche sur lʼicône"/>
+                <CheckBox x:Name="RestoreOnTrayDoubleClickCheck" Content="Restaurer au double-clic sur lʼicône"/>
                 <CheckBox x:Name="NotificationsCheck" Content="Activer les notifications"/>
                 <CheckBox x:Name="SoundCheck" Content="Activer les sons"/>
                 <CheckBox x:Name="NotifyDetectionCheck" Content="Notifier à la détection dʼun doublon"/>
@@ -1012,7 +1944,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
             </Border>
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Sécurité et exclusions" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <CheckBox x:Name="ProtectCriticalCheck" Content="Ne jamais fermer les processus système critiques"/>
+                <CheckBox x:Name="ProtectCriticalCheck" Content="Protection obligatoire des processus Windows critiques" IsChecked="True" IsEnabled="False" ToolTip="Cette protection est permanente ; les processus critiques et les exécutables situés sous le dossier Windows ne seront jamais fermés."/>
                 <CheckBox x:Name="ExcludeWindowsCheck" Content="Exclure le dossier Windows du mode global"/>
                 <CheckBox x:Name="ExcludeAppsCheck" Content="Exclure les applications WindowsApps"/>
                 <CheckBox x:Name="BuiltInExclusionsCheck" Content="Utiliser les exclusions intégrées (navigateurs, jeux, etc.)"/>
@@ -1066,10 +1998,32 @@ foreach ($entry in $script:LogEntries) {
 }
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
+$script:ScanPollTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ScanPollTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$script:ScanPollTimer.Add_Tick({
+    if ($script:ScanAsyncResult -and $script:ScanAsyncResult.IsCompleted) {
+        Complete-GuardScan
+    }
+})
+
+# Wait for the operating-system double-click interval before treating a left
+# MouseClick as a single click. NotifyIcon reports the first click immediately;
+# a subsequent DoubleClick must be allowed to cancel this pending restoration.
+$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:TraySingleClickTimer.Interval = [TimeSpan]::FromMilliseconds([System.Windows.Forms.SystemInformation]::DoubleClickTime)
+$script:TraySingleClickTimer.Add_Tick({
+    $script:TraySingleClickTimer.Stop()
+    if ($script:ExitRequested) { return }
+    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $true -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+        Queue-UiAction { Show-MainWindow }
+    }
+})
 
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
 (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
+(Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
+(Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked = $script:Options.RestoreOnTrayDoubleClick
 (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
 (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
 (Get-Control 'NotifyDetectionCheck').IsChecked = $script:Options.NotifyOnDetection
@@ -1081,7 +2035,7 @@ $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 (Get-Control 'AutoScrollSettingsCheck').IsChecked = $script:AutoScrollLog
 (Get-Control 'RememberWindowCheck').IsChecked = $script:Options.RememberWindowPosition
 (Get-Control 'ShowTrayHintCheck').IsChecked = $script:Options.ShowHideBalloon
-(Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
+(Get-Control 'ProtectCriticalCheck').IsChecked = $true
 (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
 (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
 (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions
@@ -1178,7 +2132,7 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     Refresh-ExclusionList; Save-Configuration; Add-Log "Exclusion retirée : $([IO.Path]::GetFileName($path))"
 })
 (Get-Control 'RefreshProcessesButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Liste des processus actualisée.' } catch { Add-Log $_.Exception.Message 'ERROR' }
+    try { $null = Invoke-GuardScan -Manual } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ProtectSelectedProcessButton').Add_Click({
     if ($null -eq $script:ProcessGrid.SelectedItem) { return }
@@ -1199,10 +2153,10 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     try { [System.Windows.Clipboard]::SetText([string]$script:ProcessGrid.SelectedItem.Path); Add-Log 'Chemin copié dans le presse-papiers.' 'SUCCESS' } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ScanNowButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Analyse manuelle terminée.' 'SUCCESS' } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
+    try { $null = Invoke-GuardScan -Manual } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
 })
 (Get-Control 'PauseResumeButton').Add_Click({
-    $script:MonitoringPaused = -not $script:MonitoringPaused
+    Set-MonitoringPaused -Paused (-not [bool]$script:MonitoringPaused)
     $script:PauseCheck.IsChecked = $script:MonitoringPaused
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
@@ -1253,7 +2207,7 @@ $script:EnforceCheck.Add_Click({
     Refresh-Dashboard
 })
 $script:PauseCheck.Add_Click({
-    $script:MonitoringPaused = [bool]$script:PauseCheck.IsChecked
+    Set-MonitoringPaused -Paused ([bool]$script:PauseCheck.IsChecked)
     $menuPause.Checked = $script:MonitoringPaused
     Save-Configuration; Refresh-Dashboard
     if ($script:MonitoringPaused) { $statusMessage = 'Surveillance mise en pause.' } else { $statusMessage = 'Surveillance reprise.' }
@@ -1264,18 +2218,28 @@ $script:PauseCheck.Add_Click({
 # WPF dispatcher instead of running inside the shell/WinForms callback. This
 # avoids re-entrancy and deadlocks while the main window is minimized to tray.
 $menuShow.Add_Click({ Queue-UiAction { Show-MainWindow } })
-$script:NotifyIcon.Add_DoubleClick({
-    Queue-UiAction {
-        if ($script:Options.RestoreOnTrayDoubleClick) { Show-MainWindow }
+$script:NotifyIcon.Add_MouseClick({
+    param($sender,$eventArgs)
+    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+        $script:TraySingleClickTimer.Stop()
+        $script:TraySingleClickTimer.Start()
+    }
+})
+$script:NotifyIcon.Add_MouseDoubleClick({
+    param($sender,$eventArgs)
+    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        $script:TraySingleClickTimer.Stop()
+        if (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton $true -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+            Queue-UiAction { Show-MainWindow }
+        }
     }
 })
 $menuScan.Add_Click({
     Queue-UiAction {
-        $script:MonitoringPaused = $false
-        $script:PauseCheck.IsChecked = $false
-        $menuPause.Checked = $false
+        # A manual scan is allowed while automatic monitoring is paused. Do not
+        # change the pause state merely because the user requested one scan.
         try {
-            Invoke-GuardScan
+            $null = Invoke-GuardScan -Manual
             Add-Log 'Analyse demandée depuis la zone de notification.'
         } catch {
             Add-Log $_.Exception.Message 'ERROR'
@@ -1284,7 +2248,7 @@ $menuScan.Add_Click({
 })
 $menuPause.Add_Click({
     Queue-UiAction {
-        $script:MonitoringPaused = [bool]$menuPause.Checked
+        Set-MonitoringPaused -Paused ([bool]$menuPause.Checked)
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
         Save-Configuration
         Refresh-Dashboard
@@ -1358,10 +2322,13 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     if (-not [int]::TryParse((Get-Control 'MaxLogBox').Text,[ref]$maxRows) -or $maxRows -lt 50 -or $maxRows -gt 5000) {
         [System.Windows.MessageBox]::Show('Le nombre de lignes doit être compris entre 50 et 5000.','Paramètre invalide') | Out-Null; return
     }
+    $previousStartWithWindows = [bool]$script:StartWithWindows
+    $requestedStartWithWindows = [bool](Get-Control 'StartupCheck').IsChecked
     $script:ScanIntervalSeconds = $ival; $script:NotificationCooldownSeconds = $cool; $script:MaxLogEntries = $maxRows
     $script:Timer.Interval = [TimeSpan]::FromSeconds($ival)
-    $script:StartWithWindows = [bool](Get-Control 'StartupCheck').IsChecked
     $script:MinimizeToTray = [bool](Get-Control 'TrayCheck').IsChecked
+    $script:Options.RestoreOnTrayClick = [bool](Get-Control 'RestoreOnTrayClickCheck').IsChecked
+    $script:Options.RestoreOnTrayDoubleClick = [bool](Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked
     $script:NotificationsEnabled = [bool](Get-Control 'NotificationsCheck').IsChecked
     $script:SoundEnabled = [bool](Get-Control 'SoundCheck').IsChecked
     $script:Options.NotifyOnDetection = [bool](Get-Control 'NotifyDetectionCheck').IsChecked
@@ -1372,7 +2339,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollSettingsCheck').IsChecked
     $script:Options.RememberWindowPosition = [bool](Get-Control 'RememberWindowCheck').IsChecked
     $script:Options.ShowHideBalloon = [bool](Get-Control 'ShowTrayHintCheck').IsChecked
-    $script:Options.ProtectCriticalProcesses = [bool](Get-Control 'ProtectCriticalCheck').IsChecked
+    $script:Options.ProtectCriticalProcesses = $true
     $script:Options.ExcludeWindowsFolder = [bool](Get-Control 'ExcludeWindowsCheck').IsChecked
     $script:Options.ExcludeWindowsApps = [bool](Get-Control 'ExcludeAppsCheck').IsChecked
     $script:Options.UseBuiltInExclusions = [bool](Get-Control 'BuiltInExclusionsCheck').IsChecked
@@ -1381,13 +2348,22 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     $script:Options.ConfirmEnforcement = [bool](Get-Control 'ConfirmEnforceCheck').IsChecked
     $script:Options.LogToFile = [bool](Get-Control 'LogToFileCheck').IsChecked
     try {
-        if ($script:StartWithWindows) { Set-StartupTask $true } else { Set-StartupTask $false }
-        Save-Configuration; Refresh-Dashboard
+        Set-StartupTask -Enable $requestedStartWithWindows
+        Save-Configuration
+        Refresh-Dashboard
         Add-Log 'Paramètres enregistrés et appliqués.' 'SUCCESS'
         [System.Windows.MessageBox]::Show('Les paramètres ont été enregistrés.','MultiInstance Guard',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Information) | Out-Null
     } catch {
-        Add-Log ("Erreur dʼenregistrement des paramètres : {0}" -f $_.Exception.Message) 'ERROR'
-        [System.Windows.MessageBox]::Show($_.Exception.Message,'Erreur',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error) | Out-Null
+        $saveError = $_.Exception.Message
+        try {
+            $script:StartWithWindows = [bool](Test-StartupTaskExists)
+        } catch {
+            $script:StartWithWindows = $previousStartWithWindows
+            Add-Log ("Impossible de vérifier l'état réel du démarrage Windows ; dernière valeur connue conservée : {0}" -f $_.Exception.Message) 'WARN'
+        }
+        (Get-Control 'StartupCheck').IsChecked = [bool]$script:StartWithWindows
+        Add-Log ("Erreur dʼenregistrement des paramètres : {0}" -f $saveError) 'ERROR'
+        [System.Windows.MessageBox]::Show($saveError,'Erreur',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error) | Out-Null
     }
 })
 
@@ -1411,6 +2387,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
     $answer = [System.Windows.MessageBox]::Show('La configuration actuelle sera remplacée. Continuer ?','Restaurer la configuration',[System.Windows.MessageBoxButton]::YesNo,[System.Windows.MessageBoxImage]::Warning)
     if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+    $previousStartWithWindows = [bool]$script:StartWithWindows
     try {
         $data = Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8 | ConvertFrom-Json
         $importConfirmEnforcement = [bool]$script:Options.ConfirmEnforcement
@@ -1424,6 +2401,24 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
             if ($consent -ne [System.Windows.MessageBoxResult]::Yes) { $data.EnforcementEnabled = $false }
         }
         Import-ConfigurationObject $data
+        # Keep the live dispatcher cadence, native tray toggles and Windows
+        # startup task aligned with the imported configuration.
+        $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
+        $menuPause.Checked = $script:MonitoringPaused
+        $menuGlobal.Checked = $script:GlobalEnabled
+        $menuEnforce.Checked = $script:EnforcementEnabled
+        try {
+            Set-StartupTask -Enable ([bool]$script:StartWithWindows)
+        } catch {
+            Add-Log ("Impossible dʼappliquer le démarrage Windows restauré : {0}" -f $_.Exception.Message) 'WARN'
+            try {
+                $script:StartWithWindows = [bool](Test-StartupTaskExists)
+            } catch {
+                $script:StartWithWindows = $previousStartWithWindows
+                Add-Log ("Impossible de vérifier l'état réel du démarrage Windows ; dernière valeur connue conservée : {0}" -f $_.Exception.Message) 'WARN'
+            }
+        }
+        (Get-Control 'StartupCheck').IsChecked = [bool]$script:StartWithWindows
         Save-Configuration
         # Refresh values in every visible settings control.
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
@@ -1431,6 +2426,8 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         $script:PauseCheck.IsChecked = $script:MonitoringPaused
         (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
         (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
+(Get-Control 'RestoreOnTrayClickCheck').IsChecked = $script:Options.RestoreOnTrayClick
+(Get-Control 'RestoreOnTrayDoubleClickCheck').IsChecked = $script:Options.RestoreOnTrayDoubleClick
         (Get-Control 'NotificationsCheck').IsChecked = $script:NotificationsEnabled
         (Get-Control 'SoundCheck').IsChecked = $script:SoundEnabled
         (Get-Control 'AutoScrollCheck').IsChecked = $script:AutoScrollLog
@@ -1440,7 +2437,7 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         (Get-Control 'SoundDetectionCheck').IsChecked = $script:Options.SoundOnDetection
         (Get-Control 'SoundClosureCheck').IsChecked = $script:Options.SoundOnClosure
         (Get-Control 'DeduplicateNotificationsCheck').IsChecked = $script:Options.DeduplicateNotifications
-        (Get-Control 'ProtectCriticalCheck').IsChecked = $script:Options.ProtectCriticalProcesses
+        (Get-Control 'ProtectCriticalCheck').IsChecked = $true
         (Get-Control 'ExcludeWindowsCheck').IsChecked = $script:Options.ExcludeWindowsFolder
         (Get-Control 'ExcludeAppsCheck').IsChecked = $script:Options.ExcludeWindowsApps
         (Get-Control 'BuiltInExclusionsCheck').IsChecked = $script:Options.UseBuiltInExclusions
@@ -1477,7 +2474,7 @@ $script:ActivitySearch.Add_TextChanged({
 # Timer events remain on the WPF dispatcher so every UI update is thread-safe.
 $script:Timer.Add_Tick({
     if (-not $script:MonitoringPaused -and -not $script:Busy) {
-        try { Invoke-GuardScan; (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss')) }
+        try { $null = Invoke-GuardScan }
         catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })
@@ -1500,6 +2497,11 @@ $script:Window.Add_Closing({
         $script:Window.Hide()
         return
     }
+    # Closing the window is a real shutdown when minimize-to-tray did not
+    # cancel the event. Set the flag before stopping timers so queued callbacks
+    # are rejected before the Dispatcher begins shutting down.
+    $script:ExitRequested = $true
+    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     if ($script:Options.RememberWindowPosition) {
         $script:WindowGeometry = [pscustomobject]@{
             Left=[double]$script:Window.Left; Top=[double]$script:Window.Top
@@ -1508,10 +2510,14 @@ $script:Window.Add_Closing({
         try { Save-Configuration } catch { }
     }
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
 })
 $script:Window.Add_Closed({
     param($sender,$eventArgs)
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
+    Stop-GuardScan
     if ($script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -1542,8 +2548,9 @@ Add-Log 'Application prête. Mode aperçu actif : aucune instance ne sera fermé
 if ($script:MonitoringPaused) { Add-Log 'La surveillance est actuellement en pause.' 'WARN' }
 if ($script:GlobalEnabled) { Add-Log 'Mode global chargé depuis la configuration.' }
 if ($script:EnforcementEnabled) { Add-Log 'Attention : la fermeture automatique est déjà activée dans la configuration.' 'WARN' }
+$script:ScanPollTimer.Start()
 if ($script:Options.ScanAtStartup) {
-    try { Invoke-GuardScan } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
+    try { $null = Invoke-GuardScan } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
 }
 $script:Timer.Start()
 # Run the main window modelessly. ShowDialog() creates a modal WPF frame;
@@ -1560,3 +2567,13 @@ if ($StartMinimized) {
     }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
 }
 [System.Windows.Threading.Dispatcher]::Run()
+
+# The window and tray are already closed. Wait for the worker callback before
+# the PowerShell host returns, otherwise its thread-pool cleanup could be cut
+# short when the process exits. The timeout keeps shutdown bounded.
+if (-not [MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(15000)) {
+    try {
+        $warning = '{0:yyyy-MM-dd HH:mm:ss} [WARN] Nettoyage du scan asynchrone non confirmé avant le délai de fermeture.' -f (Get-Date)
+        [IO.File]::AppendAllText($script:LogPath,$warning + [Environment]::NewLine,([System.Text.UTF8Encoding]::new($false)))
+    } catch { }
+}

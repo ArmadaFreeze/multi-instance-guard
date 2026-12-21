@@ -87,6 +87,17 @@ Assert-Contract (
     $startMenuRemoval -gt $taskExitFailure -and
     $installFolderRemoval -gt $taskExitFailure
 ) 'A non-zero elevated task-removal exit code aborts before profile folder deletion'
+
+$postDeleteVerification = $uninstaller.IndexOf('$taskStillExists = Test-ScheduledTaskExists -TaskName $task',[System.StringComparison]::Ordinal)
+$postDeleteFailure = $uninstaller.IndexOf('still exists after the deletion attempt',$postDeleteVerification,[System.StringComparison]::Ordinal)
+$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
+Assert-Contract (
+    $postDeleteVerification -gt $taskExitFailure -and
+    $postDeleteFailure -gt $postDeleteVerification -and
+    $leaveInstallDir -gt $postDeleteFailure -and
+    $startMenuRemoval -gt $postDeleteFailure -and
+    $installFolderRemoval -gt $postDeleteFailure
+) 'The scheduled task is confirmed absent after deletion before profile folders are removed'
 Assert-Contract (
     $taskInventoryStart -ge 0 -and
     $taskInventoryFailure -gt $taskInventoryStart -and
@@ -97,7 +108,6 @@ Assert-Contract (
 Assert-Contract ($uninstaller.Contains('ReleaseComObject($comObject)')) 'Task Scheduler COM references are released'
 Assert-Contract ($uninstaller.Contains('Microsoft\Windows\Start Menu\Programs\MultiInstance Guard')) 'The application Start Menu group is removed'
 Assert-Contract ($uninstaller.Contains('Programs\MultiInstanceGuard') -and $uninstaller.Contains('Remove-Item -LiteralPath $installDir')) 'The current-user application folder is removed'
-$leaveInstallDir = $uninstaller.IndexOf('Set-Location -LiteralPath $systemRoot',[System.StringComparison]::Ordinal)
 $moveProcessWorkingDirectory = $uninstaller.IndexOf('[System.IO.Directory]::SetCurrentDirectory($systemRoot)',[System.StringComparison]::Ordinal)
 Assert-Contract (
     $leaveInstallDir -gt $uacFailureExit -and

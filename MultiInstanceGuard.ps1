@@ -306,18 +306,20 @@ function Test-ScanAdmission {
     return (-not $ExitRequested)
 }
 
-# Dispatcher callbacks may already be queued when the user requests exit.
-# Recheck the lifetime state when the callback actually executes, not only
-# when it is enqueued, so no UI action can create work after shutdown begins.
-function Invoke-QueuedUiAction {
-    param(
-        [Parameter(Mandatory=$true)][scriptblock]$Action,
-        [bool]$ExitRequested
-    )
+# Capture the action and a live reference to the application exit flag. The
+# dispatcher may execute this delegate after Queue-UiAction has returned and
+# after Exit-Guard has changed the flag.
+function New-QueuedUiCallback {
+    param([Parameter(Mandatory=$true)][scriptblock]$Action)
 
-    if ($ExitRequested) { return $false }
-    & $Action
-    return $true
+    $actionToRun = $Action
+    $exitRequestedReference = [ref]$script:ExitRequested
+    $callbackScript = {
+        if ([bool]$exitRequestedReference.Value) { return }
+        & $actionToRun
+    }.GetNewClosure()
+
+    return [Action]$callbackScript
 }
 
 function Import-ConfigurationObject {
@@ -1125,9 +1127,7 @@ function Queue-UiAction {
     try {
         $dispatcher = $script:Window.Dispatcher
         if ($dispatcher.HasShutdownStarted -or $dispatcher.HasShutdownFinished) { return }
-        $callback = [Action]{
-            $null = Invoke-QueuedUiAction -Action $Action -ExitRequested ([bool]$script:ExitRequested)
-        }
+        $callback = New-QueuedUiCallback -Action $Action
         $null = $dispatcher.BeginInvoke($callback, [System.Windows.Threading.DispatcherPriority]::Normal)
     } catch {
         # During shutdown the shell can still deliver a final tray message.

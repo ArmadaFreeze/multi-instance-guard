@@ -570,6 +570,21 @@ Assert-Check (
 ) 'La suite verrouille les 39 cas attendus selon la répartition 9/19/4/7'
 & $processIdentityTestPath
 
+# Run mocked startup-task behavior tests. Their command shims guarantee that
+# no real Windows scheduled task is created, queried or removed by this suite.
+$startupTaskTestPath = Join-Path $PSScriptRoot 'Test-StartupTask.ps1'
+if (-not (Test-Path -LiteralPath $startupTaskTestPath -PathType Leaf)) {
+    throw 'tests/Test-StartupTask.ps1 was not found.'
+}
+$startupTaskTestContent = [System.IO.File]::ReadAllText($startupTaskTestPath)
+Assert-Check (
+    $startupTaskTestContent.Contains('function Test-StartupTaskExists') -and
+    $startupTaskTestContent.Contains('function Unregister-ScheduledTask') -and
+    $startupTaskTestContent.Contains('function schtasks.exe') -and
+    $startupTaskTestContent.Contains('$script:StartupTaskTestCount -ne 8')
+) 'La suite de démarrage utilise des mocks et verrouille les 8 scénarios attendus'
+& $startupTaskTestPath
+
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
 }

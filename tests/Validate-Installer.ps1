@@ -39,7 +39,12 @@ Assert-Contract (
     $startMenuRemoval -gt $uacFailureExit -and
     $installFolderRemoval -gt $startMenuRemoval
 ) 'UAC cancellation exits before either profile-specific folder is deleted'
-Assert-Contract ($uninstaller.Contains('$startMenu = Join-Path $env:APPDATA') -and $uninstaller.Contains('$installDir = Join-Path $env:LOCALAPPDATA')) 'Profile-specific paths are resolved in the original user session'
+Assert-Contract (
+    $uninstaller.Contains('$appDataRoot = [string]$env:APPDATA') -and
+    $uninstaller.Contains('$localAppDataRoot = [string]$env:LOCALAPPDATA') -and
+    $uninstaller.Contains('$startMenu = Join-Path $appDataRoot') -and
+    $uninstaller.Contains('$installDir = Join-Path $localAppDataRoot')
+) 'Profile-specific paths are derived from the validated original-user environment'
 Assert-Contract ($uninstaller.Contains('Administrator permission was not granted') -and $uninstaller.Contains('application and user files were left in place')) 'Cancelling task-removal UAC leaves application files intact'
 Assert-Contract ($uninstaller.Contains("Read-Host 'Type OUI to continue'")) 'Uninstallation requires explicit confirmation'
 Assert-Contract ($uninstaller.Contains("`$taskFolder = `$taskService.GetFolder('\')")) 'The Task Scheduler root folder is resolved with a single separator'

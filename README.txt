@@ -83,13 +83,17 @@ Double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerSh
 Le script supprime l'application installée, son raccourci et sa tâche de démarrage, mais
 conserve volontairement %APPDATA%\MultiInstanceGuard pour ne pas effacer vos règles/journaux.
 
-CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
-AJOUT 2.0.4 — RÉGLAGE DU DOUBLE-CLIC
-----------------------------------
-- Le comportement de restauration au double-clic sur l'icône est maintenant réglable dans les paramètres.
-- Les options clic gauche et double-clic sont indépendantes et conservées dans les sauvegardes JSON.
+AJOUT 2.0.4 — ZONE DE NOTIFICATION ET ARRÊT
+------------------------------------------
+- Les réglages de restauration au clic gauche et au double-clic sont indépendants et
+  enregistrés dans la configuration JSON.
+- Une fermeture réelle de la fenêtre marque l'arrêt avant de stopper les timers ;
+  les callbacks de notification déjà en attente sont ignorés après cette demande.
+- Huit contrôles non destructifs vérifient l'admission des scans, les callbacks
+  différés et le gestionnaire WPF Closing. Ils n'ouvrent pas de fenêtre WPF.
 
---------------------------------------
+CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
+---------------------------------------
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.
 - Trente-neuf cas de test non destructifs couvrent 9 comparaisons d'identité, 19 décisions de fermeture, 4 validations d'identité du keeper et 7 sélections du keeper ; leur exécution Windows doit être confirmée sur le commit de la PR.

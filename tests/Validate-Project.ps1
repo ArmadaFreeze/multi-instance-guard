@@ -141,6 +141,69 @@ Assert-Check (
     $mainContent -notmatch '\$script:Options\.ProtectCriticalProcesses\s*=\s*\[bool\]\(Get-Control'
 ) 'Configuration existante incapable de désactiver la protection critique'
 
+$guardEnd = $mainContent.IndexOf('function Stop-GuardDuplicate {', $guardFunctionIndex, [System.StringComparison]::Ordinal)
+$guardBody = $mainContent.Substring($guardFunctionIndex, $guardEnd - $guardFunctionIndex)
+Assert-Check (
+    $guardBody.Contains("'multiinstanceguard'") -and
+    $guardBody.Contains("'powershell'") -and
+    $guardBody.Contains("'pwsh'") -and
+    $guardBody -notmatch '\$script:Options\.ProtectCriticalProcesses'
+) 'Protection fixe des processus applicatifs et PowerShell non désactivable'
+
+# Exercise the pure termination decision helper. These tests do not create or
+# terminate operating-system processes.
+$mainTokens = $null
+$mainParseErrors = $null
+$mainAst = [System.Management.Automation.Language.Parser]::ParseInput(
+    $mainContent,
+    [ref]$mainTokens,
+    [ref]$mainParseErrors
+)
+$guardFunctionAst = $mainAst.Find({
+    param($candidate)
+    ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+        ($candidate.Name -eq 'Get-GuardTerminationBlockReason')
+}, $true)
+Assert-Check ($null -ne $guardFunctionAst) 'Fonction de décision de fermeture présente'
+Invoke-Expression $guardFunctionAst.Extent.Text
+
+$testStartTime = [datetime]'2026-01-01T12:00:00'
+$terminationBaseline = @{
+    ExpectedId = 120
+    ActualId = 120
+    ExpectedPath = 'C:\Apps\sample.exe'
+    ActualPath = 'C:\Apps\sample.exe'
+    ExpectedStartTime = $testStartTime
+    ActualStartTime = $testStartTime
+    ApplicationId = 999
+    WindowsRoot = 'C:\Windows\'
+    ApplicationImagePath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+}
+$script:Options = [ordered]@{ ProtectCriticalProcesses = $false }
+Assert-Check (
+    $null -eq (Get-GuardTerminationBlockReason @terminationBaseline)
+) 'Identité ordinaire et complète autorisée en mode de test'
+
+function Assert-BlockedTermination {
+    param([string]$Description,[hashtable]$Overrides)
+    $identity = @{}
+    foreach ($key in $terminationBaseline.Keys) { $identity[$key] = $terminationBaseline[$key] }
+    foreach ($key in $Overrides.Keys) { $identity[$key] = $Overrides[$key] }
+    $reason = Get-GuardTerminationBlockReason @identity
+    Assert-Check (-not [string]::IsNullOrWhiteSpace([string]$reason)) $Description
+}
+
+Assert-BlockedTermination 'PID courant MultiInstance Guard bloqué' @{ ExpectedId = 999; ActualId = 999 }
+Assert-BlockedTermination 'PID modifié ou réutilisé bloqué' @{ ActualId = 121 }
+Assert-BlockedTermination 'Nom critique csrss bloqué même si l’option legacy est false' @{ ExpectedPath = 'C:\Apps\csrss.exe'; ActualPath = 'C:\Apps\csrss.exe' }
+Assert-BlockedTermination 'Chemin sous Windows bloqué' @{ ExpectedPath = 'C:\Windows\System32\unlisted.exe'; ActualPath = 'C:\Windows\System32\unlisted.exe' }
+Assert-BlockedTermination 'Chemin Windows bloqué sans sensibilité à la casse' @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
+Assert-BlockedTermination 'Binaire MultiInstance Guard protégé par chemin' @{ ExpectedPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'; ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe' }
+Assert-BlockedTermination 'Binaire MultiInstance Guard protégé par chemin sans sensibilité à la casse' @{ ExpectedPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE'; ActualPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE' }
+Assert-BlockedTermination 'Hôte PowerShell du mode script protégé' @{ ExpectedPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ActualPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ApplicationImagePath = $null }
+Assert-BlockedTermination 'Heure de démarrage inconnue bloquée' @{ ExpectedStartTime = [datetime]::MaxValue }
+Assert-BlockedTermination 'Chemin exécutable inconnu bloqué' @{ ActualPath = '' }
+
 Assert-Check (
     $mainContent.Contains('$script:ProtectedApplicationImagePath') -and
     $mainContent.Contains('$ExcludedApplicationImagePath') -and
@@ -188,10 +251,27 @@ Assert-Check (
     $scanBody.Contains('$script:Busy') -and
     -not $scanBody.Contains('$item.Process')
 ) 'Analyses non chevauchantes et absence de transfert des objets Process'
-Assert-Check (
-    $completionBody.Contains('$script:MonitoringPaused -and -not $script:ManualScanPending') -and
+$scanVersionCaptured = $scanBody.Contains('$script:ScanMonitoringStateVersion = [int]$script:MonitoringStateVersion')
+$resultVersionValidated = (
+    $completionBody.Contains('Test-ScanResultValidity') -and
+    $completionBody.Contains('$script:ScanMonitoringStateVersion') -and
+    $completionBody.Contains('$script:MonitoringStateVersion') -and
     $completionBody.Contains('Stop-GuardDuplicate $item')
-) 'Pause vérifiée avant traitement des résultats et actions de surveillance'
+)
+$pauseSetterStart = $mainContent.IndexOf('function Set-MonitoringPaused {', [System.StringComparison]::Ordinal)
+$pauseValidityStart = $mainContent.IndexOf('function Test-ScanResultValidity {', $pauseSetterStart, [System.StringComparison]::Ordinal)
+$pauseSetterBody = $mainContent.Substring($pauseSetterStart, $pauseValidityStart - $pauseSetterStart)
+$pauseSetterConnected = (
+    $pauseSetterBody.Contains('$script:MonitoringStateVersion++') -and
+    $mainContent.Contains('Set-MonitoringPaused -Paused (-not [bool]$script:MonitoringPaused)') -and
+    $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$script:PauseCheck.IsChecked)') -and
+    $mainContent.Contains('Set-MonitoringPaused -Paused $false') -and
+    $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$menuPause.Checked)') -and
+    $mainContent.Contains('Set-MonitoringPaused -Paused ([bool]$Data.MonitoringPaused)')
+)
+Assert-Check (
+    $scanVersionCaptured -and $resultVersionValidated -and $pauseSetterConnected
+) 'Pause/reprise invalide tout ancien résultat automatique, même après reprise'
 $stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {', [System.StringComparison]::Ordinal)
 $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart, [System.StringComparison]::Ordinal)
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)
@@ -199,6 +279,29 @@ Assert-Check (
     $stopScanBody.Contains('$powerShellToStop.BeginStop') -and
     $stopScanBody.Contains('$stoppedPowerShell.EndStop')
 ) 'Arrêt asynchrone du worker lors de la fermeture'
+
+# Exercise the pause-generation decision without starting a worker or WPF UI.
+$scanValidityStart = $mainContent.IndexOf('function Test-ScanResultValidity {', [System.StringComparison]::Ordinal)
+$scanValidityEnd = $mainContent.IndexOf('function Import-ConfigurationObject {', $scanValidityStart, [System.StringComparison]::Ordinal)
+$scanValidityAst = $mainAst.Find({
+    param($candidate)
+    ($candidate -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
+        ($candidate.Name -eq 'Test-ScanResultValidity')
+}, $true)
+Assert-Check ($null -ne $scanValidityAst) 'Fonction de validité des résultats de scan présente'
+Invoke-Expression $scanValidityAst.Extent.Text
+Assert-Check (
+    (Test-ScanResultValidity -ManualScan $false -MonitoringPaused $false -ScanStateVersion 4 -CurrentStateVersion 4) -eq $true
+) 'Résultat automatique accepté lorsque la surveillance est restée inchangée'
+Assert-Check (
+    (Test-ScanResultValidity -ManualScan $false -MonitoringPaused $false -ScanStateVersion 4 -CurrentStateVersion 6) -eq $false
+) 'Résultat automatique rejeté après pause puis reprise pendant le scan'
+Assert-Check (
+    (Test-ScanResultValidity -ManualScan $false -MonitoringPaused $true -ScanStateVersion 4 -CurrentStateVersion 5) -eq $false
+) 'Résultat automatique rejeté si la surveillance est toujours en pause'
+Assert-Check (
+    (Test-ScanResultValidity -ManualScan $true -MonitoringPaused $true -ScanStateVersion 4 -CurrentStateVersion 6) -eq $true
+) 'Analyse manuelle explicitement indépendante des transitions de pause'
 
 # Verify the scan-time identity is carried into both enforcement paths.
 $scanIdentityCaptured = $scanBody.Contains('StartTime = $startTime')

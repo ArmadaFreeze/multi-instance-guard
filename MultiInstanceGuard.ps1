@@ -129,6 +129,7 @@ $script:TrayMenu = $null
 $script:Window = $null
 $script:Timer = $null
 $script:ScanPollTimer = $null
+$script:TraySingleClickTimer = $null
 $script:ScanPowerShell = $null
 $script:ScanRunspace = $null
 $script:ScanAsyncResult = $null
@@ -304,6 +305,21 @@ function Test-ScanResultValidity {
 function Test-ScanAdmission {
     param([bool]$ExitRequested)
     return (-not $ExitRequested)
+}
+
+# Keep the single- and double-click preferences independent. NotifyIcon raises
+# MouseClick for the first click before it knows whether a second click follows.
+function Test-TrayRestoreGesture {
+    param(
+        [ValidateSet('SingleClick','DoubleClick')][string]$Gesture,
+        [bool]$IsLeftButton,
+        [bool]$RestoreOnTrayClick,
+        [bool]$RestoreOnTrayDoubleClick
+    )
+
+    if (-not $IsLeftButton) { return $false }
+    if ($Gesture -eq 'SingleClick') { return [bool]$RestoreOnTrayClick }
+    return [bool]$RestoreOnTrayDoubleClick
 }
 
 # Capture the action and a live reference to the application exit flag. The
@@ -1147,6 +1163,7 @@ function Exit-Guard {
     $script:ExitRequested = $true
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
     if ($null -ne $script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+    if ($null -ne $script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     Stop-GuardScan
     if ($null -ne $script:NotifyIcon) {
         try {
@@ -1552,6 +1569,19 @@ $script:ScanPollTimer.Add_Tick({
     }
 })
 
+# Wait for the operating-system double-click interval before treating a left
+# MouseClick as a single click. NotifyIcon reports the first click immediately;
+# a subsequent DoubleClick must be allowed to cancel this pending restoration.
+$script:TraySingleClickTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:TraySingleClickTimer.Interval = [TimeSpan]::FromMilliseconds([System.Windows.Forms.SystemInformation]::DoubleClickTime)
+$script:TraySingleClickTimer.Add_Tick({
+    $script:TraySingleClickTimer.Stop()
+    if ($script:ExitRequested) { return }
+    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton $true -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+        Queue-UiAction { Show-MainWindow }
+    }
+})
+
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
 (Get-Control 'TrayCheck').IsChecked = $script:MinimizeToTray
@@ -1753,13 +1783,16 @@ $script:PauseCheck.Add_Click({
 $menuShow.Add_Click({ Queue-UiAction { Show-MainWindow } })
 $script:NotifyIcon.Add_MouseClick({
     param($sender,$eventArgs)
-    if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left -and $script:Options.RestoreOnTrayClick) {
-        Queue-UiAction { Show-MainWindow }
+    if (Test-TrayRestoreGesture -Gesture SingleClick -IsLeftButton ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+        $script:TraySingleClickTimer.Stop()
+        $script:TraySingleClickTimer.Start()
     }
 })
-$script:NotifyIcon.Add_DoubleClick({
-    Queue-UiAction {
-        if ($script:Options.RestoreOnTrayDoubleClick) { Show-MainWindow }
+$script:NotifyIcon.Add_MouseDoubleClick({
+    param($sender,$eventArgs)
+    $script:TraySingleClickTimer.Stop()
+    if (Test-TrayRestoreGesture -Gesture DoubleClick -IsLeftButton ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) -RestoreOnTrayClick ([bool]$script:Options.RestoreOnTrayClick) -RestoreOnTrayDoubleClick ([bool]$script:Options.RestoreOnTrayDoubleClick)) {
+        Queue-UiAction { Show-MainWindow }
     }
 })
 $menuScan.Add_Click({
@@ -2029,6 +2062,7 @@ $script:Window.Add_Closing({
     # cancel the event. Set the flag before stopping timers so queued callbacks
     # are rejected before the Dispatcher begins shutting down.
     $script:ExitRequested = $true
+    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     if ($script:Options.RememberWindowPosition) {
         $script:WindowGeometry = [pscustomobject]@{
             Left=[double]$script:Window.Left; Top=[double]$script:Window.Top
@@ -2043,6 +2077,7 @@ $script:Window.Add_Closed({
     param($sender,$eventArgs)
     if ($script:Timer) { $script:Timer.Stop() }
     if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+    if ($script:TraySingleClickTimer) { $script:TraySingleClickTimer.Stop() }
     Stop-GuardScan
     if ($script:NotifyIcon) {
         try {

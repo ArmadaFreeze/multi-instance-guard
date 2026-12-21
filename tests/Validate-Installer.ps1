@@ -173,12 +173,17 @@ Assert-Contract (
     $uninstaller.Contains('$taskFolder.GetTasks(1)') -and
     $uninstaller.Contains('[StringComparison]::OrdinalIgnoreCase')
 ) 'Scheduled task inventory uses the Task Scheduler COM API'
-Assert-Contract ($uninstaller.Contains("'System32\schtasks.exe'") -and -not $uninstaller.Contains("'System32\\schtasks.exe'")) 'The elevated schtasks.exe path uses a single Windows path separator'
-Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is removed'
+Assert-Contract (
+    $uninstaller.Contains("Join-Path $systemRoot 'System32\schtasks.exe'") -and
+    $uninstaller.Contains('& $taskExe /Delete') -and
+    -not $uninstaller.Contains('& schtasks.exe')
+) 'The unelevated and elevated task deletion attempts use the validated Windows system executable'
 
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)
 $taskInventoryFailure = $uninstaller.IndexOf('Could not inspect scheduled task',[System.StringComparison]::Ordinal)
-$taskDeleteStart = $uninstaller.IndexOf('& schtasks.exe /Delete',[System.StringComparison]::Ordinal)
+$taskExeAssignment = $uninstaller.IndexOf('$taskExe = Join-Path $systemRoot', [System.StringComparison]::Ordinal)
+$taskExeValidation = $uninstaller.IndexOf('Test-Path -LiteralPath $taskExe -PathType Leaf', $taskExeAssignment, [System.StringComparison]::Ordinal)
+$taskDeleteStart = $uninstaller.IndexOf('& $taskExe /Delete',[System.StringComparison]::Ordinal)
 
 $systemRootValidation = $uninstaller.IndexOf('The Windows system directory could not be resolved.',[System.StringComparison]::Ordinal)
 $appDataValidation = $uninstaller.IndexOf('The current user APPDATA directory could not be resolved.',[System.StringComparison]::Ordinal)
@@ -195,7 +200,9 @@ Assert-Contract (
     $uninstaller.Contains('[IO.Path]::IsPathRooted($appDataRoot)') -and
     $uninstaller.Contains('[IO.Path]::IsPathRooted($localAppDataRoot)') -and
     $taskInventoryStart -gt $installPathAssignment -and
-    $taskDeleteStart -gt $taskInventoryStart -and
+    $taskExeAssignment -gt $taskInventoryStart -and
+    $taskExeValidation -gt $taskExeAssignment -and
+    $taskDeleteStart -gt $taskExeValidation -and
     $startMenuRemoval -gt $taskDeleteStart -and
     $installFolderRemoval -gt $startMenuRemoval
 ) 'Windows and both profile removal targets are validated before task or file removal'

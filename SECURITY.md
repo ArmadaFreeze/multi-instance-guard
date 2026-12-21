@@ -10,7 +10,7 @@ MultiInstance Guard inspecte les métadonnées des processus et peut, lorsque l'
 
 **N'ouvrez pas de ticket public contenant une preuve d'exploitation, un code d'exploitation ou des détails permettant à un tiers de reproduire une vulnérabilité non corrigée.**
 
-Lorsque le dépôt propose le signalement privé de vulnérabilités GitHub, utilisez l'option **Report a vulnerability** dans l'onglet **Security** du dépôt. Si cette option n'est pas disponible, contactez le mainteneur par un canal GitHub direct avant toute divulgation publique et demandez un moyen de transmission privé.
+Lorsque le signalement privé de vulnérabilités GitHub est activé pour ce dépôt, utilisez l'onglet **Security** puis **Advisories**, ou ouvrez directement [le formulaire de signalement privé](https://github.com/ArmadaFreeze/multi-instance-guard/security/advisories/new). Ce lien n'est utilisable que si la fonctionnalité est activée. Si elle n'est pas disponible, contactez le mainteneur par un canal GitHub direct et demandez un moyen de transmission privé avant toute divulgation publique.
 
 Un signalement utile peut contenir :
 
@@ -22,6 +22,8 @@ Un signalement utile peut contenir :
 - des journaux expurgés des chemins personnels, noms de compte, identifiants et autres données sensibles.
 
 Ne transmettez jamais de mots de passe, jetons d'accès, clés privées, fichiers de configuration contenant des secrets ou données personnelles inutiles.
+
+N'envoyez pas de liste complète de processus, d'arguments de ligne de commande, de dump mémoire ni de fichier de configuration utilisateur. Même pour un diagnostic, ne joignez que les informations strictement nécessaires et expurgées ; les chemins, noms de compte, arguments et données de processus peuvent révéler des informations privées.
 
 Le mainteneur pourra demander des précisions et coordonner une correction avant publication. Aucun délai de réponse ou de correction n'est garanti par cette politique.
 

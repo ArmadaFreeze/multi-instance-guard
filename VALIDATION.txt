@@ -1,6 +1,13 @@
 ﻿VALIDATION — MULTIINSTANCE GUARD 2.0.2
 ======================================
 
+Optimisation du cycle d’analyse :
+- L’énumération et la lecture des métadonnées des processus utilisent une tâche .NET dédiée avec un thread long-running.
+- Le worker retourne uniquement des métadonnées détachées (PID, nom, chemin, heure de démarrage) et libère chaque handle Process avant de terminer.
+- Le regroupement, l’application des règles, les confirmations, la journalisation et toute fermeture éventuelle restent sur le Dispatcher WPF.
+- Un DispatcherTimer séparé récupère les snapshots terminés sans bloquer la boucle d’interface ; le timer d’analyse conserve l’intervalle configuré.
+- En cas d’échec ou d’annulation du worker, l’état Busy et la référence de tâche sont réinitialisés.
+
 Améliorations UI/UX et accessibilité :
 - Le badge de version est relié à la constante applicative et affiche la version complète.
 - Les commandes de modification/suppression et les actions de l’explorateur sont désactivées jusqu’à la sélection d’un élément ; leur disponibilité suit les événements de sélection.
@@ -18,7 +25,8 @@ Correctif du blocage du menu de zone de notification :
   quitter) utilisent toutes la file du dispatcher.
 
 Contrôles statiques effectués dans l’environnement de préparation :
-- XAML WPF embarqué valide en XML : OK.
+- XAML WPF embarqué valide en XML : à confirmer par la validation Windows CI après ajout du lecteur asynchrone.
+- Les assertions statiques du lecteur asynchrone vérifient l’usage d’une tâche .NET, l’exclusion du PID applicatif et la consommation des résultats sur le Dispatcher.
 - Noms x:Name uniques : 68 contrôles (à confirmer par la validation Windows CI).
 - Tous les noms Get-Control existent dans le XAML : 65 références distinctes (à confirmer par la validation Windows CI).
 - Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et
@@ -33,8 +41,8 @@ Contrôles statiques effectués dans l’environnement de préparation :
 
 Limites de validation :
 - PowerShell 5.1, WPF et le shell Windows ne sont pas disponibles ici. Le parseur
-  PowerShell officiel et le comportement de la zone de notification ne peuvent donc
-  pas être exécutés dans cet environnement.
+  PowerShell officiel, la compilation du lecteur C#, l'exécution du worker et le
+  comportement de la zone de notification ne peuvent donc pas être exécutés ici.
 - Le correctif cible l’interaction entre la fenêtre WPF modale et le menu natif WinForms ;
   il devra être confirmé sur le PC Windows où le blocage a été observé.
 

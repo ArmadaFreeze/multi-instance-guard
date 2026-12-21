@@ -91,6 +91,22 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+# Asynchronous process-enumeration regression guards.
+Assert-Check (
+    $mainContent.Contains('public static Task<ProcessSnapshotEntry[]> Start') -and
+    $mainContent.Contains('TaskCreationOptions.LongRunning') -and
+    $mainContent.Contains('Process.GetProcesses()')
+) 'Énumération des processus effectuée par une tâche .NET dédiée'
+Assert-Check (
+    $mainContent.Contains('function Complete-GuardScan') -and
+    $mainContent.Contains('$scanTask.Result') -and
+    $mainContent.Contains('$script:ScanCompletionTimer.Add_Tick')
+) 'Résultats du worker consommés sur le Dispatcher WPF'
+Assert-Check (
+    $mainContent.Contains('Stop-GuardDuplicate $item $path') -and
+    -not $mainContent.Contains('Stop-GuardDuplicate $item.Process $path')
+) 'Décisions de protection basées sur les métadonnées détachées'
+
 # UI feedback and accessibility regression guards.
 Assert-Check (
     $mainContent.Contains('x:Name="VersionText"') -and
@@ -123,7 +139,10 @@ Assert-Check (
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
-Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
+Assert-Check (
+    $mainContent.Contains('process.Id == excludedProcessId') -and
+    $mainContent.Contains('::Start([int]$PID)')
+) 'PID du processus applicatif ignoré par le lecteur de snapshot'
 
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)

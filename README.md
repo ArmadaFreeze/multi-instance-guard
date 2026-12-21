@@ -149,7 +149,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération des processus et une partie du traitement sont synchrones sur le thread de l'interface. Sur un système chargé, avec de nombreux processus ou des accès bloqués, l'interface peut connaître des ralentissements ponctuels.
+- L'énumération des processus et la lecture des métadonnées sont exécutées sur un worker .NET dédié ; le regroupement, l'application des règles et les mises à jour WPF restent sur le Dispatcher. Une machine très chargée peut donc encore entraîner un bref travail sur le thread UI lors de l'application d'un grand snapshot.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.
@@ -157,7 +157,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La suite de validation statique couvre notamment :
+L'énumération des processus est maintenant effectuée sur une tâche .NET dédiée ; les résultats détachés sont appliqués par le Dispatcher WPF. La suite de validation statique couvre également les invariants de ce cycle asynchrone.
 
 - XML WPF valide ;
 - 68 noms de contrôles WPF uniques ;

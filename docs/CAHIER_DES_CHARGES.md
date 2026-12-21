@@ -157,7 +157,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- Limite actuelle : l'énumération et une partie du traitement sont synchrones sur le thread UI, ce qui peut provoquer des ralentissements ponctuels.
+- L'énumération des processus et la lecture des métadonnées sont exécutées sur une tâche .NET dédiée. Le regroupement, l'application des règles, les décisions de fermeture et les mises à jour WPF restent sur le Dispatcher afin de préserver la sérialisation des actions sensibles ; l'application d'un snapshot volumineux peut encore entraîner un travail UI ponctuel.
 
 ## 9. Données locales et fichiers
 
@@ -224,7 +224,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
 | PID réutilisé | Mauvais processus ciblé lors d'une fermeture. | Revalidation du chemin et de l'heure de démarrage. |
-| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Limite connue documentée ; évolution possible vers une analyse asynchrone. |
+| Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Lecture des métadonnées déplacée sur un worker .NET dédié ; l'application du snapshot reste sur le Dispatcher et doit être observée sur des machines chargées. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |
 
@@ -232,7 +232,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 
 Ces pistes ne sont pas annoncées comme déjà implémentées :
 
-1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
+1. L'énumération et la lecture des métadonnées ont été déplacées sur un worker .NET ; le découpage éventuel du regroupement et de l'application des règles reste à évaluer avec des mesures sur Windows.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.

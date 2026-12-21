@@ -68,6 +68,92 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Process metadata is read on a dedicated .NET worker. The worker returns only
+# detached metadata; rule decisions, enforcement and WPF updates remain on the UI dispatcher.
+if (-not ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace MultiInstanceGuard.Threading
+{
+    public sealed class ProcessSnapshotEntry
+    {
+        public int Id { get; private set; }
+        public string Name { get; private set; }
+        public string Path { get; private set; }
+        public DateTime StartTime { get; private set; }
+
+        public ProcessSnapshotEntry(int id, string name, string path, DateTime startTime)
+        {
+            Id = id;
+            Name = name;
+            Path = path;
+            StartTime = startTime;
+        }
+    }
+
+    public static class ProcessSnapshotReader
+    {
+        public static Task<ProcessSnapshotEntry[]> Start(int excludedProcessId)
+        {
+            return Task.Factory.StartNew<ProcessSnapshotEntry[]>(
+                delegate { return Read(excludedProcessId); },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+
+        private static ProcessSnapshotEntry[] Read(int excludedProcessId)
+        {
+            var entries = new List<ProcessSnapshotEntry>();
+            Process[] processes = Process.GetProcesses();
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    try
+                    {
+                        if (process.Id == excludedProcessId)
+                            continue;
+
+                        string path = process.MainModule.FileName;
+                        if (String.IsNullOrEmpty(path))
+                            continue;
+
+                        path = System.IO.Path.GetFullPath(path);
+                        string name = process.ProcessName;
+                        DateTime startTime;
+                        try { startTime = process.StartTime; }
+                        catch { startTime = DateTime.MaxValue; }
+
+                        entries.Add(new ProcessSnapshotEntry(process.Id, name, path, startTime));
+                    }
+                    catch
+                    {
+                        // Access-denied or exited processes are omitted from this snapshot.
+                    }
+                }
+            }
+            finally
+            {
+                foreach (Process process in processes)
+                {
+                    try { process.Dispose(); }
+                    catch { }
+                }
+            }
+
+            return entries.ToArray();
+        }
+    }
+}
+'@ -Language CSharp -ErrorAction Stop
+}
+
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
@@ -96,6 +182,9 @@ $script:MinimizeToTray = $true
 $script:NotificationsEnabled = $true
 $script:SoundEnabled = $true
 $script:Busy = $false
+$script:ScanTask = $null
+$script:ScanManual = $false
+$script:ScanCompletionTimer = $null
 $script:ExitRequested = $false
 $script:ScanCount = 0
 $script:LastScan = $null
@@ -543,29 +632,17 @@ function Refresh-ProcessGrid {
     $script:ProcessGrid.ItemsSource = $rows
 }
 
-function Invoke-GuardScan {
-    param([switch]$Manual)
-    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return }
-    $script:Busy = $true
-    $rawProcesses = $null
-    try {
-        $processes = New-Object 'System.Collections.Generic.List[object]'
-        $rawProcesses = [Diagnostics.Process]::GetProcesses()
-        foreach ($proc in $rawProcesses) {
-            try {
-                if ($proc.Id -eq $PID) { continue }
-                $path = Get-ProcessPath $proc
-                if (-not $path) { continue }
-                $processes.Add([pscustomobject]@{
-                    Process = $proc
-                    Id = [int]$proc.Id
-                    Name = [string]$proc.ProcessName
-                    Path = $path
-                    StartTime = Get-ProcessStartTime $proc
-                })
-            } catch { }
-        }
+function Complete-GuardScan {
+    $scanTask = $script:ScanTask
+    if ($null -eq $scanTask -or -not $scanTask.IsCompleted) { return }
 
+    try {
+        if ($scanTask.IsCanceled) { throw 'L’analyse des processus a été annulée.' }
+        if ($scanTask.IsFaulted) { throw $scanTask.Exception.GetBaseException() }
+
+        # The worker returns detached metadata records, not Process handles.
+        # All state changes and destructive decisions remain on the UI thread.
+        $processes = @($scanTask.Result)
         $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($item in $processes) {
             if (-not $groups.ContainsKey($item.Path)) {
@@ -585,12 +662,11 @@ function Invoke-GuardScan {
             if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
 
             if ($script:GlobalEnabled -and $items.Count -gt 1) {
-                $wrapped = @($items | ForEach-Object { $_.Process })
-                $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:GlobalKeepers -Key $path
+                $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
                 foreach ($item in $items) {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'GLOBAL' }
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
@@ -604,12 +680,11 @@ function Invoke-GuardScan {
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
             $items = @($groups[$path].ToArray())
             if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
-            $wrapped = @($items | ForEach-Object { $_.Process })
-            $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:Keepers -Key $path
+            $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'RÈGLE' }
                 }
             }
         }
@@ -638,11 +713,32 @@ function Invoke-GuardScan {
         $script:LastScan = Get-Date
         Refresh-Dashboard
         if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        if ($null -ne $script:FooterStatus) { $script:FooterStatus.Text = 'Analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
+        if ($script:ScanManual) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
     } finally {
-        if ($null -ne $rawProcesses) {
-            foreach ($rawProcess in $rawProcesses) { try { $rawProcess.Dispose() } catch { } }
-        }
+        $script:ScanTask = $null
+        $script:ScanManual = $false
         $script:Busy = $false
+    }
+}
+
+function Invoke-GuardScan {
+    param([switch]$Manual)
+    if ($script:Busy -or $null -ne $script:ScanTask -or ($script:MonitoringPaused -and -not $Manual)) { return }
+
+    $script:Busy = $true
+    $script:ScanManual = [bool]$Manual
+    try {
+        $script:ScanTask = [MultiInstanceGuard.Threading.ProcessSnapshotReader]::Start([int]$PID)
+        if ($null -ne $script:FooterStatus) {
+            if ($Manual) { $script:FooterStatus.Text = 'Analyse manuelle en arrière-plan…' }
+            else { $script:FooterStatus.Text = 'Analyse des processus en arrière-plan…' }
+        }
+    } catch {
+        $script:Busy = $false
+        $script:ScanManual = $false
+        $script:ScanTask = $null
+        throw
     }
 }
 
@@ -674,6 +770,7 @@ function Show-MainWindow {
 function Exit-Guard {
     $script:ExitRequested = $true
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
+    if ($null -ne $script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($null -ne $script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -1132,6 +1229,7 @@ function Update-SelectionActions {
 
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
+$script:FooterStatus = Get-Control 'FooterStatus'
 $script:RulesGrid = Get-Control 'RulesGrid'
 $script:ExcludeList = Get-Control 'ExcludeList'
 $script:ProcessGrid = Get-Control 'ProcessGrid'
@@ -1290,7 +1388,13 @@ Update-SelectionActions
     try { [System.Windows.Clipboard]::SetText([string]$script:ProcessGrid.SelectedItem.Path); Add-Log 'Chemin copié dans le presse-papiers.' 'SUCCESS' } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ScanNowButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Analyse manuelle terminée.' 'SUCCESS' } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
+    try {
+        $previousTask = $script:ScanTask
+        Invoke-GuardScan -Manual
+        if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+            Add-Log 'Analyse manuelle démarrée en arrière-plan.'
+        }
+    } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
 })
 (Get-Control 'PauseResumeButton').Add_Click({
     $script:MonitoringPaused = -not $script:MonitoringPaused
@@ -1567,8 +1671,17 @@ $script:ActivitySearch.Add_TextChanged({
 
 # Timer events remain on the WPF dispatcher so every UI update is thread-safe.
 $script:Timer.Add_Tick({
-    if (-not $script:MonitoringPaused -and -not $script:Busy) {
-        try { Invoke-GuardScan; (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss')) }
+    if (-not $script:MonitoringPaused -and -not $script:Busy -and $null -eq $script:ScanTask) {
+        try { Invoke-GuardScan }
+        catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
+    }
+})
+$script:ScanCompletionTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ScanCompletionTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$script:ScanCompletionTimer.Priority = [System.Windows.Threading.DispatcherPriority]::Background
+$script:ScanCompletionTimer.Add_Tick({
+    if ($null -ne $script:ScanTask -and $script:ScanTask.IsCompleted) {
+        try { Complete-GuardScan }
         catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })
@@ -1599,10 +1712,12 @@ $script:Window.Add_Closing({
         try { Save-Configuration } catch { }
     }
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
 })
 $script:Window.Add_Closed({
     param($sender,$eventArgs)
     if ($script:Timer) { $script:Timer.Stop() }
+    if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Stop() }
     if ($script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -1637,6 +1752,7 @@ if ($script:Options.ScanAtStartup) {
     try { Invoke-GuardScan } catch { Add-Log ("Analyse initiale impossible : {0}" -f $_.Exception.Message) 'ERROR' }
 }
 $script:Timer.Start()
+$script:ScanCompletionTimer.Start()
 # Run the main window modelessly. ShowDialog() creates a modal WPF frame;
 # hiding that modal window to the tray can interfere with WinForms NotifyIcon
 # context menus (especially when the user clicks the tray icon repeatedly).

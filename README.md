@@ -147,7 +147,8 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Limites connues
 
-- L'énumération des processus et une partie du traitement sont synchrones sur le thread de l'interface. Sur un système chargé, avec de nombreux processus ou des accès bloqués, l'interface peut connaître des ralentissements ponctuels.
+- L'inventaire des processus (énumération, chemin et heure de démarrage) est exécuté dans un runspace PowerShell distinct. Le regroupement, l'évaluation des règles, les actions de protection et les mises à jour WPF restent sur le dispatcher de l'interface.
+- Le chemin asynchrone doit encore être validé sur Windows PowerShell 5.1, notamment pour la pause pendant un inventaire, l'arrêt de l'application pendant un scan et la réactivité réelle de la zone de notification. Une validation statique ne remplace pas ces essais.
 - Le mode global ne connaît pas la logique interne de chaque application et ne peut pas savoir si plusieurs instances sont légitimes.
 - Certains chemins et informations de processus peuvent être inaccessibles selon les droits ou l'état du processus.
 - Le correctif de la zone de notification de la version 2.0.2 a été vérifié statiquement, mais son comportement doit être confirmé sur les versions de Windows visées.

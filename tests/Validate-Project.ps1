@@ -501,6 +501,8 @@ $stopCallbackEndMarker = [string][char]10 + '            }' + [string][char]10 +
 $stopCallbackEnd = $stopScanBody.IndexOf($stopCallbackEndMarker, $stopCallbackStart, [System.StringComparison]::Ordinal)
 $stopCallbackBody = if ($stopCallbackStart -ge 0 -and $stopCallbackEnd -gt $stopCallbackStart) { $stopScanBody.Substring($stopCallbackStart,$stopCallbackEnd-$stopCallbackStart) } else { '' }
 $stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop', [System.StringComparison]::Ordinal)
+$stopAsyncStatePassed = $stopScanBody.Contains('$powerShellToStop.BeginStop($stopCallback,$powerShellToStop)')
+$stopAsyncStateRead = $stopCallbackBody.Contains('$stoppedPowerShell = $stopResult.AsyncState')
 $stopEndIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.EndStop', [System.StringComparison]::Ordinal)
 $stopPowerShellDisposeIndex = $stopCallbackBody.IndexOf('$stoppedPowerShell.Dispose()', [System.StringComparison]::Ordinal)
 $stopRunspaceCloseIndex = $stopCallbackBody.IndexOf('$stoppedRunspace.Close()', [System.StringComparison]::Ordinal)
@@ -510,6 +512,8 @@ $stopFallbackEndInvokeIndex = $stopScanBody.IndexOf('$powerShellToStop.EndInvoke
 Assert-Check (
     $stopCallbackStart -ge 0 -and
     $stopCallbackEnd -gt $stopCallbackStart -and
+    $stopAsyncStatePassed -and
+    $stopAsyncStateRead -and
     $stopEndIndex -ge 0 -and
     $stopPowerShellDisposeIndex -gt $stopEndIndex -and
     $stopRunspaceCloseIndex -gt $stopPowerShellDisposeIndex -and

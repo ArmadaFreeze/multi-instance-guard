@@ -105,6 +105,24 @@ try {
     Assert-NativeProcessHandleCase (
         $waitSucceeded -and $isRunning -and ($waitError -eq 0)
     ) 'The synchronized native handle reports the current test process is still running'
+
+    $keeperId = 0
+    [string]$keeperPath = [string]::Empty
+    $keeperStartTime = [datetime]::MaxValue
+    $keeperIdentityError = 0
+    $keeperIdentityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
+        $verificationHandle,
+        [ref]$keeperId,
+        [ref]$keeperPath,
+        [ref]$keeperStartTime,
+        [ref]$keeperIdentityError
+    )
+    Assert-NativeProcessHandleCase $keeperIdentityRead 'Keeper PID, image path and creation time are read from the pinned verification handle'
+    Assert-NativeProcessHandleCase (
+        ($keeperId -eq $expectedId) -and
+        [IO.Path]::IsPathRooted($keeperPath) -and
+        ($keeperStartTime -eq $expectedStartTime)
+    ) 'The pinned keeper handle reports the expected PID, path and local creation time'
 }
 finally {
     if ($verificationHandle -ne [IntPtr]::Zero) {
@@ -118,7 +136,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 7) {
-    throw ("Expected 7 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 9) {
+    throw ("Expected 9 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 7 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 9 native process handle integration tests passed.' -ForegroundColor Green

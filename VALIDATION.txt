@@ -3,7 +3,7 @@
 
 Optimisation du rendu et de l’explorateur :
 - Les tableaux de processus/règles et les listes utilisent la virtualisation et le recyclage des conteneurs.
-- La sélection de l’explorateur est restaurée après un snapshot seulement si PID et chemin complet sont inchangés ; sinon, les actions dépendantes d'une sélection restent désactivées.
+- La sélection de l’explorateur est restaurée après un snapshot seulement si PID, chemin complet et heure de démarrage sont inchangés ; sinon, les actions dépendantes d'une sélection restent désactivées.
 
 Optimisation du cycle d’analyse :
 - L’énumération et la lecture des métadonnées des processus utilisent une tâche .NET dédiée avec un thread long-running.

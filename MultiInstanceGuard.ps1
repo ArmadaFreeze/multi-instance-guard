@@ -624,9 +624,11 @@ function Refresh-ProcessGrid {
     # row is restored only when both PID and executable path still match.
     $selectedProcessId = $null
     $selectedProcessPath = $null
+    $selectedProcessStartTime = $null
     if ($null -ne $script:ProcessGrid.SelectedItem) {
         $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
         $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+        $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
     }
 
     $filter = ''
@@ -634,7 +636,7 @@ function Refresh-ProcessGrid {
     $rows = @(
         foreach ($proc in $script:ProcessSnapshot) {
             if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
+                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path; StartTime=$proc.StartTime }
             }
         }
     )
@@ -645,6 +647,7 @@ function Refresh-ProcessGrid {
         $selectedRow = $rows |
             Where-Object {
                 ([int]$_.PID -eq $selectedProcessId) -and
+                [datetime]$_.StartTime -eq $selectedProcessStartTime -and
                 [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
             } |
             Select-Object -First 1
@@ -725,6 +728,7 @@ function Complete-GuardScan {
                         Id = $item.Id
                         Instances = $items.Count
                         Path = $path
+                        StartTime = $item.StartTime
                     }
                 }
             }

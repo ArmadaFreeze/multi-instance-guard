@@ -138,7 +138,7 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 
 - Interface en français, organisée en espaces distincts.
 - Recherche dans les règles, processus et journaux.
-- Conservation de la sélection du processus dans l’explorateur pendant les actualisations, si son identité reste identique.
+- Conservation de la sélection du processus dans l’explorateur pendant les actualisations si PID, chemin et heure de démarrage restent identiques.
 - Virtualisation des lignes et recyclage des conteneurs des tableaux/lists.
 - Actions importantes disponibles depuis le menu de notification.
 - Les commandes dépendant d’une sélection sont désactivées tant qu’aucun élément n’est sélectionné ; les états de focus clavier restent clairement visibles.
@@ -232,9 +232,9 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 
 ## 14. Évolutions recommandées
 
-Ces pistes ne sont pas annoncées comme déjà implémentées :
+Pistes d’évolution restantes, non implémentées :
 
-1. L'énumération et la lecture des métadonnées ont été déplacées sur un worker .NET ; le découpage éventuel du regroupement et de l'application des règles reste à évaluer avec des mesures sur Windows.
+1. Évaluer le découpage du regroupement et de l'application des règles en tranches courtes sur le Dispatcher si les mesures Windows montrent encore des ralentissements.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.

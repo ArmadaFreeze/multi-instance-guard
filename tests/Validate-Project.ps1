@@ -122,6 +122,8 @@ $refreshBody = $mainContent.Substring($refreshStart,$refreshEnd - $refreshStart)
 Assert-Check (
     $refreshBody.Contains('$selectedProcessId') -and
     $refreshBody.Contains('$selectedProcessPath') -and
+    $refreshBody.Contains('$selectedProcessStartTime') -and
+    $refreshBody.Contains('[datetime]$_.StartTime -eq $selectedProcessStartTime') -and
     $refreshBody.Contains('$script:ProcessGrid.SelectedItem = $selectedRow') -and
     $refreshBody.Contains('Update-SelectionActions')
 ) 'Sélection du processus conservée lorsque son PID et son chemin restent identiques'

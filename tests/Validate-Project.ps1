@@ -733,6 +733,17 @@ $exitLifecycleTestPath = Join-Path $PSScriptRoot 'Test-ExitLifecycle.ps1'
 if (-not (Test-Path -LiteralPath $exitLifecycleTestPath -PathType Leaf)) {
     throw 'tests/Test-ExitLifecycle.ps1 was not found.'
 }
+$exitLifecycleTestContent = [System.IO.File]::ReadAllText($exitLifecycleTestPath)
+$exitLifecycleAssertionCount = [regex]::Matches(
+    $exitLifecycleTestContent,
+    '(?m)^\s*Assert-ExitLifecycleCase\s*\('
+).Count
+Assert-Check (
+    $exitLifecycleTestContent.Contains('Test-ScanAdmission') -and
+    $exitLifecycleTestContent.Contains('New-QueuedUiCallback') -and
+    $exitLifecycleTestContent.Contains('$script:Window.Add_Closing({') -and
+    $exitLifecycleAssertionCount -eq 8
+) 'La suite du cycle d’arrêt verrouille les huit contrôles, y compris la fermeture directe de la fenêtre'
 & $exitLifecycleTestPath
 
 # Run mocked startup-task behavior tests. Their command shims guarantee that

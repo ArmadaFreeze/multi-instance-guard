@@ -27,20 +27,21 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 
 À exécuter sur une machine Windows 10/11 de test, après chaque changement qui touche l'interface, le moteur de surveillance, le démarrage ou l'arrêt. Pour les essais de fermeture, utiliser exclusivement un petit exécutable de test contrôlé.
 
-| Domaine | Vérification |
-|---|---|
-| Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. |
-| Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. |
-| Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. |
-| Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. |
+| Domaine | Vérification | Critère attendu |
+|---|---|---|
+| Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. | L'application s'ouvre en mode élevé et STA ; une annulation UAC interrompt le lancement proprement. |
+| Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. | Tous les onglets restent accessibles ; les contrôles essentiels ne sont pas coupés. |
+| Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. | Chaque commande déclenche l'action correspondante sans bloquer le shell ni laisser d'icône résiduelle. |
+| Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. | Aucun scan ne se chevauche ; un processus terminé pendant la collecte n'interrompt pas l'analyse. |
 | Réactivité asynchrone | Lancer une analyse pendant la navigation entre les onglets et la saisie dans les recherches. | La fenêtre reste interactive ; aucun contrôle WPF n'est modifié depuis le runspace de collecte. |
 | Pause pendant une collecte | Démarrer une analyse automatique ou manuelle, activer Pause avant sa fin, puis éventuellement reprendre avant le retour du worker. | Le résultat en attente reste ignoré, même après Reprendre ; aucune règle ni fermeture n'est appliquée avec ce résultat. Les boutons de scan restent désactivés tant que la surveillance est en pause. |
 | Arrêt pendant une collecte | Quitter l'application pendant une énumération en cours. | Le runspace et le pipeline sont arrêtés et libérés sans rappel UI tardif. |
-| Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
-| Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
-| Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. |
-| Installation | Installation propre, prévalidation de l'environnement, sauvegarde préalable des dossiers existants, mise à niveau avec échec forcé pendant la copie, restauration du programme et du menu Démarrer, rollback des seuls dossiers créés lors d'une première installation, conservation des données et réinstallation. |
-| Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
+| Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. | Les règles individuelles détectent uniquement les chemins exacts configurés ; l'instance conservée suit l'option choisie. |
+| Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. | En mode aperçu aucun processus n'est fermé ; en mode protection, seuls les doublons ciblés sont candidats et leur identité est revalidée. |
+| Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. | Les données restent lisibles et cohérentes ; une configuration corrompue est préservée pour diagnostic. |
+| Recherche du journal | Filtrer sur une heure, un niveau (INFO/WARN/ERROR) et un fragment de message ; laisser le journal atteindre sa limite. | Les nouveaux événements suivent le même filtre et les anciennes entrées supprimées ne restent pas visibles. |
+| Installation | Installation propre, prévalidation de l'environnement, sauvegarde préalable des dossiers existants, mise à niveau avec échec forcé pendant la copie, restauration du programme et du menu Démarrer, rollback des seuls dossiers créés lors d'une première installation, conservation des données et réinstallation. | L'échec restaure l'état préexistant ; les dossiers utilisateur et données locales restent intacts. |
+| Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. | L'EXE démarre sur une machine de test sans dépendance de développement manquante. |
 
 ## Règle de compte rendu
 

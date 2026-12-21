@@ -91,6 +91,14 @@ Assert-Check (
     $mainContent.Contains('$script:ScanPollTimer.Start()') -and
     $mainContent.Contains('$script:ScanPollTimer.Stop()')
 ) 'Résultats asynchrones repris sur le Dispatcher WPF'
+$testDocPath = Join-Path $repositoryRoot 'docs/TESTS.md'
+$testDocContent = [System.IO.File]::ReadAllText($testDocPath)
+Assert-Check (
+    $testDocContent.Contains('| Domaine | Vérification | Critère attendu |') -and
+    $testDocContent.Contains('| Pause pendant une collecte |') -and
+    $testDocContent.Contains('| Recherche du journal |')
+) 'Matrice manuelle Windows avec colonnes de critères attendus complète'
+
 Assert-Check (
     $mainContent.Contains('function Format-ActivityLogLine') -and
     $mainContent.Contains('$displayLine -match [regex]::Escape($filter)') -and
@@ -119,11 +127,21 @@ if ($workerStart -ge 0 -and $workerEnd -gt $workerStart) {
 }
 Assert-Check (
     $workerBody.Contains('[Diagnostics.Process]::GetProcesses()') -and
+    $workerBody.Contains('MainModule.FileName') -and
+    $workerBody.Contains('Id = [int]$proc.Id') -and
+    $workerBody.Contains('Name = $name') -and
+    $workerBody.Contains('Path = $path') -and
     $workerBody.Contains('StartTime = $startTime') -and
     -not $workerBody.Contains('Stop-GuardDuplicate') -and
     -not $workerBody.Contains('Add-Log') -and
     -not $workerBody.Contains('Refresh-ProcessGrid')
 ) 'Worker limité à la collecte des métadonnées sans effet de bord UI ou fermeture'
+Assert-Check (
+    $mainContent.Contains('function Get-ProcessPath') -and
+    $mainContent.Contains('$Process.MainModule.FileName') -and
+    $mainContent.Contains('function Get-ProcessStartTime') -and
+    $mainContent.Contains('Get-ProcessStartTime $_')
+) 'Sémantique du chemin et du démarrage conservée pour la sélection du keeper'
 Assert-Check (
     $mainContent.Contains('$cancelledByPause -or $script:MonitoringPaused') -and
     $mainContent.Contains('$script:ScanCancelledByPause = $true') -and

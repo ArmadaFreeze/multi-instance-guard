@@ -712,7 +712,9 @@ $ErrorActionPreference = 'Stop'
 $processes = New-Object 'System.Collections.Generic.List[object]'
 $rawProcesses = $null
 try {
-    $rawProcesses = [Diagnostics.Process]::GetProcesses()
+    # Keep the path and start-time semantics aligned with Get-ProcessPath/Get-ProcessStartTime.
+# Emit plain metadata records only; no live Process handle crosses the runspace boundary.
+$rawProcesses = [Diagnostics.Process]::GetProcesses()
     foreach ($proc in $rawProcesses) {
         try {
             if ($proc.Id -eq $PID) { continue }

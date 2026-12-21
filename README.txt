@@ -100,7 +100,7 @@ AJOUT 2.0.4 — INTERACTIONS DE LA ZONE DE NOTIFICATION
 - Le clic gauche simple et le double-clic disposent de réglages indépendants pour restaurer la fenêtre.
 - Les préférences sont chargées, enregistrées et restaurées avec la configuration JSON.
 - La fermeture effective via la croix marque la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
-- Les suites automatisées comportent 67 cas non destructifs : 12 exclusions globales, 39 cas d'identité/fermeture, 8 contrôles de cycle de sortie et 8 transitions simulées de tâche planifiée. Leur exécution doit être confirmée sur Windows PowerShell 5.1.
+- Les cinq suites automatisées comportent 76 cas non destructifs : 12 exclusions globales, 40 cas d'identité/fermeture, 8 contrôles du cycle de sortie, 8 transitions simulées de tâche planifiée et 8 combinaisons de gestes NotifyIcon (clic gauche simple/double, préférences indépendantes et rejet du clic droit). Leur exécution doit être confirmée sur Windows PowerShell 5.1.
 
 CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 ---------------------------------------

@@ -1293,6 +1293,16 @@ function Refresh-ExclusionList {
 
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
+
+    # Preserve the selected process across periodic refreshes when the same
+    # PID still points to the same executable path.
+    $selectedProcessId = $null
+    $selectedProcessPath = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+    }
+
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     $rows = @(
@@ -1304,6 +1314,18 @@ function Refresh-ProcessGrid {
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+
+    # Do not carry a selection into a different process after PID reuse, and
+    # do not restore a row that no longer matches the user's current filter.
+    if ($null -ne $selectedProcessId -and $selectedProcessPath) {
+        $selectedRow = $rows | Where-Object {
+            $_.PID -eq $selectedProcessId -and
+            [string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+        } | Select-Object -First 1
+        if ($null -ne $selectedRow) {
+            $script:ProcessGrid.SelectedItem = $selectedRow
+        }
+    }
 }
 
 function Invoke-GuardScan {
@@ -1373,6 +1395,7 @@ function Invoke-GuardScan {
         $script:ScanPowerShell = $powerShell
         $script:ScanAsyncResult = $powerShell.BeginInvoke()
         (Get-Control 'FooterStatus').Text = 'Inventaire des processus en cours…'
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Visible
 
         if ($Manual) { Add-Log 'Analyse manuelle démarrée en arrière-plan.' }
         return $true
@@ -1386,6 +1409,7 @@ function Invoke-GuardScan {
         $script:ScanAsyncResult = $null
         $script:ManualScanPending = $false
         $script:Busy = $false
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed
         throw
     }
 }
@@ -1528,6 +1552,7 @@ function Complete-GuardScan {
         $script:ScanAsyncResult = $null
         $script:ManualScanPending = $false
         $script:Busy = $false
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed
     }
 }
 
@@ -1967,6 +1992,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <DockPanel Grid.Row="3" Margin="2,12,2,0">
       <TextBlock Text="MultiInstance Guard  •  Surveillance locale uniquement" Foreground="#7589A5" FontSize="10.5" DockPanel.Dock="Left" VerticalAlignment="Center"/>
       <Button x:Name="ExitButton" Content="Quitter" DockPanel.Dock="Right" Background="#512B3B" BorderBrush="#71354A" Margin="8,0,0,0"/>
+      <ProgressBar x:Name="ScanProgress" DockPanel.Dock="Right" Width="76" Height="4" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="Inventaire des processus en cours"/>
       <TextBlock x:Name="FooterStatus" Text="Prêt" Foreground="#91A2BA" FontSize="10.5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
     </DockPanel>
   </Grid>

@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 [CmdletBinding()]
 param()
 
@@ -47,24 +47,6 @@ try {
         $manifestEntry = @(
             $manifestLines | Where-Object {
                 $_ -match ('^[A-Fa-f0-9]{64}\s+' + [regex]::Escape($entry.Name) + '\s*' + '$')
-            }
-        )
-        Assert-Contract ($manifestEntry.Count -eq 1) ("Exactly one checksum entry exists for {0}" -f $entry.Name)
-        $sourceText = [System.IO.File]::ReadAllText($entry.Path)
-        $sourceText = $sourceText.Replace(([string][char]13 + [string][char]10),[string][char]10)
-        $encoding = New-Object System.Text.UTF8Encoding($true)
-        $sourceBytes = [byte[]]($encoding.GetPreamble() + $encoding.GetBytes($sourceText))
-        $actualHash = ([BitConverter]::ToString($shaProvider.ComputeHash($sourceBytes))).Replace('-','').ToLowerInvariant()
-        $expectedHash = ($manifestEntry[0] -split '\s+')[0].ToLowerInvariant()
-        Assert-Contract ($actualHash -eq $expectedHash) ("SHA-256 manifest matches {0}" -f $entry.Name)
-    }
-}
-finally {
-    $shaProvider.Dispose()
-}
-
-Write-Host 'All installer/uninstaller contract checks passed.' -ForegroundColor Green
-)
             }
         )
         Assert-Contract ($manifestEntry.Count -eq 1) ("Exactly one checksum entry exists for {0}" -f $entry.Name)

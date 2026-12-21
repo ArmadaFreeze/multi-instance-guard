@@ -58,6 +58,11 @@ namespace MultiInstanceGuard
             finally { Completed.Set(); }
         }
 
+        public static void Reset()
+        {
+            Completed.Reset();
+        }
+
         public static bool Wait(int millisecondsTimeout)
         {
             return Completed.WaitOne(millisecondsTimeout);
@@ -241,6 +246,7 @@ try {
     $callbackStoppedPipeline = $false
     $callbackCompleted = $false
     if ($stopPipelineStarted) {
+        [MultiInstanceGuard.ScanStopCallbackTestProbe]::Reset()
         $null = $stopTestPowerShell.BeginStop(
             [MultiInstanceGuard.ScanStopCallbackTestProbe]::Handler,
             $stopTestPowerShell

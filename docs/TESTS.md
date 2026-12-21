@@ -34,7 +34,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 - **Mise à niveau interrompue :** provoque une erreur à la première sauvegarde de raccourci, après la copie des fichiers du paquet, puis vérifie la restauration de l'ancien script, du README, d'un fichier non géré et du groupe du menu Démarrer.
 - **Première installation interrompue :** provoque la même erreur après création des destinations et vérifie que seuls les dossiers créés par l'appel sont retirés.
 - **Mise à niveau réussie :** vérifie que le script applicatif du paquet a été copié, que les fichiers non gérés sont conservés et que les deux raccourcis factices ont été écrits.
-- **Installation concurrente :** détient le mutex global du SID de test et vérifie qu'une seconde exécution s'arrête avant toute création de dossier ou de raccourci.
+- **Verrou partagé installateur/désinstalleur :** détient le mutex global propre au SID sur un thread et lance, dans d'autres runspaces, l'installateur puis le désinstalleur ; les deux doivent être refusés avant toute opération COM ou modification des dossiers. Des marqueurs confirment que les destinations restent intactes.
 
 Le test remplace uniquement l'activation COM de `WScript.Shell` par un objet factice ; les chemins Windows et profils sont redirigés vers l'arborescence temporaire du test. Aucun raccourci réel, objet COM Windows, tâche planifiée, élévation UAC ou installation sous le vrai `%LOCALAPPDATA%` n'est utilisé. Le cas de rollback lui-même incomplet reste contrôlé statiquement par `tests/Validate-Installer.ps1`, qui vérifie que la sauvegarde n'est pas effacée lorsque la restauration échoue.
 

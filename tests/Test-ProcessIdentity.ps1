@@ -1,10 +1,10 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Tests the fail-closed process identity comparison used before automatic closure.
+  Non-destructive tests for process identity and termination safety decisions.
 .DESCRIPTION
-  The test extracts only the pure helper function from the application AST. It does
-  not start the WPF application and does not open or terminate real processes.
+  The test extracts only pure decision functions from the application AST.
+  It does not start WPF or open, signal, or terminate operating-system processes.
 #>
 $ErrorActionPreference = 'Stop'
 
@@ -35,12 +35,23 @@ if ($null -eq $identityFunction) {
     throw 'Test-ProcessIdentity function was not found in MultiInstanceGuard.ps1.'
 }
 
+$policyFunction = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq 'Get-GuardTerminationBlockReason'
+}, $true)
+if ($null -eq $policyFunction) {
+    throw 'Get-GuardTerminationBlockReason function was not found in MultiInstanceGuard.ps1.'
+}
+
 . ([scriptblock]::Create($identityFunction.Extent.Text))
+. ([scriptblock]::Create($policyFunction.Extent.Text))
 
 $startTime = [datetime]::Parse('2026-01-02T03:04:05Z').ToUniversalTime()
 $otherStartTime = $startTime.AddSeconds(1)
 $unknownTime = [datetime]::MaxValue
-$cases = @(
+
+$identityCases = @(
     [pscustomobject]@{
         Name = 'Matching executable path and start time are accepted'
         Expected = $true
@@ -115,7 +126,7 @@ $cases = @(
     }
 )
 
-foreach ($case in $cases) {
+foreach ($case in $identityCases) {
     $arguments = @{
         ExpectedPath = $case.ExpectedPath
         ActualPath = $case.ActualPath
@@ -129,4 +140,122 @@ foreach ($case in $cases) {
     Write-Host ("PASS: {0}" -f $case.Name)
 }
 
-Write-Host ("All {0} process identity tests passed." -f $cases.Count) -ForegroundColor Green
+$policyBaseline = @{
+    ExpectedId = 120
+    ActualId = 120
+    ExpectedPath = 'C:\Tools\Sample.exe'
+    ActualPath = 'C:\Tools\Sample.exe'
+    ExpectedStartTime = $startTime
+    ActualStartTime = $startTime
+    ApplicationId = 999
+    WindowsRoot = 'C:\Windows\'
+    ApplicationImagePath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+}
+
+$policyCases = @(
+    [pscustomobject]@{
+        Name = 'A complete ordinary process identity is permitted'
+        Blocked = $false
+        Overrides = @{}
+    }
+    [pscustomobject]@{
+        Name = 'Case-insensitive ordinary paths are permitted'
+        Blocked = $false
+        Overrides = @{ ExpectedPath = 'c:\tools\SAMPLE.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'The current application PID is always blocked'
+        Blocked = $true
+        Overrides = @{ ExpectedId = 999; ActualId = 999 }
+    }
+    [pscustomobject]@{
+        Name = 'A fresh lookup returning the application PID is blocked'
+        Blocked = $true
+        Overrides = @{ ActualId = 999 }
+    }
+    [pscustomobject]@{
+        Name = 'A changed PID is blocked'
+        Blocked = $true
+        Overrides = @{ ActualId = 121 }
+    }
+    [pscustomobject]@{
+        Name = 'A changed executable path is blocked'
+        Blocked = $true
+        Overrides = @{ ActualPath = 'C:\Other\Sample.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'A missing expected path is blocked'
+        Blocked = $true
+        Overrides = @{ ExpectedPath = $null }
+    }
+    [pscustomobject]@{
+        Name = 'A missing current path is blocked'
+        Blocked = $true
+        Overrides = @{ ActualPath = '' }
+    }
+    [pscustomobject]@{
+        Name = 'An unavailable captured start time is blocked'
+        Blocked = $true
+        Overrides = @{ ExpectedStartTime = $unknownTime }
+    }
+    [pscustomobject]@{
+        Name = 'An unavailable current start time is blocked'
+        Blocked = $true
+        Overrides = @{ ActualStartTime = $unknownTime }
+    }
+    [pscustomobject]@{
+        Name = 'A changed start time is blocked'
+        Blocked = $true
+        Overrides = @{ ActualStartTime = $otherStartTime }
+    }
+    [pscustomobject]@{
+        Name = 'A critical Windows process name is blocked'
+        Blocked = $true
+        Overrides = @{ ExpectedPath = 'C:\Tools\csrss.exe'; ActualPath = 'C:\Tools\csrss.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'An executable below the Windows directory is blocked'
+        Blocked = $true
+        Overrides = @{ ExpectedPath = 'C:\Windows\System32\unlisted.exe'; ActualPath = 'C:\Windows\System32\unlisted.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'The Windows directory check is case-insensitive'
+        Blocked = $true
+        Overrides = @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
+    }
+    [pscustomobject]@{
+        Name = 'The application executable image is blocked'
+        Blocked = $true
+        Overrides = @{
+            ExpectedPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+            ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+        }
+    }
+    [pscustomobject]@{
+        Name = 'The application executable image is blocked on current path too'
+        Blocked = $true
+        Overrides = @{
+            ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'
+        }
+    }
+)
+
+foreach ($case in $policyCases) {
+    $arguments = @{}
+    foreach ($key in $policyBaseline.Keys) {
+        $arguments[$key] = $policyBaseline[$key]
+    }
+    foreach ($key in $case.Overrides.Keys) {
+        $arguments[$key] = $case.Overrides[$key]
+    }
+
+    $reason = Get-GuardTerminationBlockReason @arguments
+    $hasReason = -not [string]::IsNullOrWhiteSpace([string]$reason)
+    if ([bool]$hasReason -ne [bool]$case.Blocked) {
+        throw ("FAIL: {0} (blocked expected {1}; reason was '{2}')" -f $case.Name,$case.Blocked,$reason)
+    }
+    Write-Host ("PASS: {0}" -f $case.Name)
+}
+
+$totalCases = $identityCases.Count + $policyCases.Count
+Write-Host ("All {0} process identity and termination policy tests passed." -f $totalCases) -ForegroundColor Green

@@ -170,6 +170,8 @@ Le script `tests/Test-ProcessIdentity.ps1` définit 39 scénarios non destructif
 
 Le script `tests/Test-StartupTask.ps1` ajoute 8 scénarios simulés : tâche déjà absente, suppression réussie, refus de suppression, tâche toujours présente, erreur de lecture du Planificateur, création réussie, code de création en échec et tâche non visible après création. Les appels au Planificateur et à `schtasks.exe` sont remplacés par des mocks ; aucune tâche réelle n'est manipulée.
 
+Les deux suites couvrent **47 scénarios unitaires simulés** au total. `tests/Validate-Installer.ps1` ajoute des contrôles statiques sur les prérequis, les raccourcis, le périmètre UAC, la conservation des données et les empreintes des scripts d'installation/désinstallation ; il n'exécute pas ces scripts.
+
 **État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.
 
 **Non vérifié sur une machine Windows réelle :** démarrage WPF, interactions clic gauche/droit et menus du NotifyIcon, séquences répétées réduire/restaurer, UAC, fermeture d'un processus de test réel, installation, désinstallation et génération/exécution PS2EXE. Ces scénarios sont détaillés dans `docs/TESTS.md`.

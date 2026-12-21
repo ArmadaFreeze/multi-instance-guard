@@ -25,7 +25,7 @@ Elle crée le groupe **MultiInstance Guard** dans le menu Démarrer avec deux ra
 - **MultiInstance Guard** : démarre l'application en mode STA ;
 - **Désinstaller MultiInstance Guard** : lance le désinstalleur installé.
 
-L'installation est limitée au profil Windows courant. Elle ne modifie pas les paramètres utilisateur existants dans %APPDATA%\MultiInstanceGuard. Relancez l'installateur pour remplacer les fichiers lors d'une mise à jour ; fermez d'abord l'application pour éviter de remplacer des fichiers utilisés.
+L'installation est limitée au profil Windows courant. Avant de créer le dossier du programme ou de copier des fichiers, le script vérifie que SystemRoot, APPDATA, LOCALAPPDATA et Windows PowerShell 5.1 sont présents et accessibles, puis initialise Windows Script Host. Elle ne modifie pas les paramètres utilisateur existants dans %APPDATA%\MultiInstanceGuard. Relancez l'installateur pour remplacer les fichiers lors d'une mise à jour ; fermez d'abord l'application pour éviter de remplacer des fichiers utilisés.
 
 ## Données et démarrage avec Windows
 
@@ -63,7 +63,7 @@ La présence du script de build ne signifie pas qu'un EXE a été généré ou v
 ## Dépannage
 
 - **L'application ne démarre pas :** vérifiez que Windows PowerShell 5.1 est disponible, acceptez l'UAC et lancez le fichier BAT depuis le paquet complet.
-- **L'installateur ne crée pas les raccourcis :** vérifiez que Windows Script Host (WScript.Shell) est disponible et que le profil utilisateur autorise l'écriture dans le menu Démarrer.
+- **L'installateur ne crée pas les raccourcis :** vérifiez que Windows Script Host (WScript.Shell) est disponible et que le profil utilisateur autorise l'écriture dans le menu Démarrer. Les chemins SystemRoot, APPDATA et LOCALAPPDATA doivent être absolus et accessibles ; l'installateur s'arrête avant la copie si un de ces prérequis ou Windows PowerShell 5.1 manque.
 - **Le désinstalleur ne peut pas inspecter la tâche de démarrage :** il interrompt la procédure avant de supprimer les raccourcis ou les fichiers. Vérifiez que le service Planificateur de tâches Windows fonctionne et que la tâche racine `MultiInstanceGuard` est lisible, puis relancez le désinstalleur. Ne lancez pas tout le désinstalleur sous le profil d'un autre administrateur : cela pourrait viser son propre dossier `APPDATA` / `LOCALAPPDATA`.
 - **Un dossier de profil ou SystemRoot est inaccessible :** le désinstalleur s'arrête avant toute suppression. Ouvrez une session Windows avec le profil qui a installé l'application et vérifiez que les dossiers APPDATA, LOCALAPPDATA et Windows sont disponibles.
 - **La tâche est visible mais sa suppression est refusée :** le désinstalleur demande l'UAC uniquement pour l'opération `schtasks.exe`; une annulation ou un échec laisse les fichiers du programme et les raccourcis en place.

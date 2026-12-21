@@ -34,6 +34,7 @@ $powerShellValidation = $installer.IndexOf('Windows PowerShell 5.1 could not be 
 $wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAction Stop',[System.StringComparison]::Ordinal)
 $installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
 $startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
+$backupRootCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $backupRoot',[System.StringComparison]::Ordinal)
 $firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
 $backupInstallCopy = $installer.IndexOf('Copy-DirectoryContents -SourcePath $installDir -DestinationPath $installBackup',[System.StringComparison]::Ordinal)
 $backupStartMenuCopy = $installer.IndexOf('Copy-DirectoryContents -SourcePath $startMenu -DestinationPath $startMenuBackup',[System.StringComparison]::Ordinal)
@@ -56,7 +57,9 @@ Assert-Contract (
     $localAppDataValidation -gt $appDataValidation -and
     $powerShellValidation -gt $localAppDataValidation -and
     $wshCreation -gt $powerShellValidation -and
-    $installFolderCreation -gt $wshCreation -and
+    $backupRootCreation -gt $wshCreation -and
+    $backupInstallCopy -gt $backupRootCreation -and
+    $installFolderCreation -gt $transactionStart -and
     $startMenuCreation -gt $installFolderCreation -and
     $backupInstallCopy -gt $wshCreation -and
     $backupStartMenuCopy -gt $backupInstallCopy -and
@@ -71,6 +74,9 @@ Assert-Contract (
     $installer.Contains('Copy-Item -LiteralPath $item.FullName -Destination $DestinationPath -Recurse -Force') -and
     $installer.Contains('$hadExistingInstallDir = Test-Path') -and
     $installer.Contains('$hadExistingStartMenu = Test-Path') -and
+    $installer.Contains('$backupRoot = Join-Path ([IO.Path]::GetTempPath())') -and
+    $installer.Contains('$installBackup = Join-Path $backupRoot') -and
+    $installer.Contains('$startMenuBackup = Join-Path $backupRoot') -and
     $installer.Contains('$installBackupComplete = $true') -and
     $installer.Contains('$startMenuBackupComplete = $true') -and
     $installer.Contains('Copy-DirectoryContents -SourcePath $startMenuBackup -DestinationPath $startMenu') -and

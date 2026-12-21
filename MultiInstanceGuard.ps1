@@ -637,11 +637,13 @@ foreach ($row in $rows) { Write-Output $row }
 '@
 
 function Dispose-ScanResources {
+    param([switch]$CloseRunspace)
+
     if ($script:ScanPowerShell) {
         try { $script:ScanPowerShell.Dispose() } catch { }
         $script:ScanPowerShell = $null
     }
-    if ($script:ScanRunspace) {
+    if ($CloseRunspace -and $script:ScanRunspace) {
         try { $script:ScanRunspace.Close() } catch { }
         try { $script:ScanRunspace.Dispose() } catch { }
         $script:ScanRunspace = $null
@@ -669,10 +671,12 @@ function Invoke-GuardScan {
 
     try {
         Dispose-ScanResources
-        $script:ScanRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
-        $script:ScanRunspace.ApartmentState = [Threading.ApartmentState]::MTA
-        $script:ScanRunspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
-        $script:ScanRunspace.Open()
+        if (-not $script:ScanRunspace) {
+            $script:ScanRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+            $script:ScanRunspace.ApartmentState = [Threading.ApartmentState]::MTA
+            $script:ScanRunspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+            $script:ScanRunspace.Open()
+        }
 
         $script:ScanPowerShell = [System.Management.Automation.PowerShell]::Create()
         $script:ScanPowerShell.Runspace = $script:ScanRunspace
@@ -682,7 +686,7 @@ function Invoke-GuardScan {
         if ($script:ScanCompletionTimer) { $script:ScanCompletionTimer.Start() }
     } catch {
         $scanMessage = $_.Exception.Message
-        Dispose-ScanResources
+        Dispose-ScanResources -CloseRunspace
         $script:Busy = $false
         $script:ScanIsManual = $false
         if ($footerStatus) { $footerStatus.Text = 'Échec de l’analyse' }
@@ -1755,7 +1759,7 @@ $script:Window.Add_Closed({
     if ($script:ScanPowerShell -and $script:Busy) {
         try { $script:ScanPowerShell.Stop() } catch { }
     }
-    Dispose-ScanResources
+    Dispose-ScanResources -CloseRunspace
     if ($script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false

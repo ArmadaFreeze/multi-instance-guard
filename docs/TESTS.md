@@ -29,9 +29,9 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 
 ## Tests d'installation transactionnelle
 
-`tests/Test-InstallerTransaction.ps1` est appelé par `tests/Validate-Project.ps1` dans le même job Windows PowerShell 5.1 que les autres contrôles, et par le workflow manuel `installer-validation.yml`. Il exécute quatre scénarios et verrouille **21 assertions** sur de vrais fichiers et dossiers temporaires, mais sans écrire dans le profil Windows de l'utilisateur :
+`tests/Test-InstallerTransaction.ps1` est appelé par `tests/Validate-Project.ps1` dans le même job Windows PowerShell 5.1 que les autres contrôles, et par le workflow manuel `installer-validation.yml`. Il exécute quatre scénarios et verrouille **23 assertions** sur de vrais fichiers et dossiers temporaires, mais sans écrire dans le profil Windows de l'utilisateur :
 
-- **Mise à niveau interrompue :** provoque une erreur à la première sauvegarde de raccourci, après la copie des fichiers du paquet, puis vérifie la restauration de l'ancien script, du README, d'un fichier non géré et du groupe du menu Démarrer.
+- **Mise à niveau interrompue :** provoque une erreur lors de la deuxième sauvegarde de raccourci, après le remplacement du raccourci de l'application et la copie des fichiers du paquet ; vérifie la restauration de l'ancien script, du README, des deux anciens raccourcis, d'un fichier non géré et du groupe du menu Démarrer.
 - **Première installation interrompue :** provoque la même erreur après création des destinations et vérifie que seuls les dossiers créés par l'appel sont retirés.
 - **Mise à niveau réussie :** vérifie que le script applicatif du paquet a été copié, que les fichiers non gérés sont conservés et que les deux raccourcis factices ont été écrits.
 - **Verrou partagé installateur/désinstalleur :** détient le mutex global propre au SID sur le thread principal et lance, dans des runspaces séparés, l'installateur puis le désinstallateur ; les deux doivent être refusés avant toute opération COM ou modification des dossiers. Des marqueurs confirment que les destinations restent intactes.

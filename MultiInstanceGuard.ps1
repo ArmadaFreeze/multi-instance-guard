@@ -820,18 +820,21 @@ function Complete-GuardScan {
             }
         }
 
-        # Per-executable rules always operate, independently of global mode.
+        # Per-executable rules remain active when global mode is disabled.
+        # If both modes apply, share one keeper identity to avoid competing survivors.
+        $ruleKeeperTable = $script:Keepers
+        if ($script:GlobalEnabled) { $ruleKeeperTable = $script:GlobalKeepers }
         foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
             $path = [IO.Path]::GetFullPath($rule.Path)
             if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
             $items = @($groups[$path].ToArray())
             if ($items.Count -lt 2) {
                 if ($items.Count -eq 1) {
-                    $null = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
+                    $null = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
                 }
                 continue
             }
-            $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
+            $keeper = Select-Keeper -Processes $items -KeeperTable $ruleKeeperTable -Key $path
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)

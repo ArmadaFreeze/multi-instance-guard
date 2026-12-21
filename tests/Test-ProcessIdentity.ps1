@@ -352,5 +352,16 @@ if ($legacyKeeper.Id -ne 402) { throw 'FAIL: A PID-only keeper entry was trusted
 Write-Host 'PASS: A PID-only keeper entry is discarded.'
 $keeperTestCount++
 
+$sharedKeeperTable = @{}
+$script:Options.KeepOldestInstance = $true
+$globalModeKeeper = Select-Keeper -Processes $initialCandidates -KeeperTable $sharedKeeperTable -Key $keeperPath
+$script:Options.KeepOldestInstance = $false
+$ruleModeKeeper = Select-Keeper -Processes $initialCandidates -KeeperTable $sharedKeeperTable -Key $keeperPath
+if ($globalModeKeeper.Id -ne 402 -or $ruleModeKeeper.Id -ne $globalModeKeeper.Id) {
+    throw 'FAIL: Global and per-rule passes did not retain the same shared keeper.'
+}
+Write-Host 'PASS: Global and per-rule passes reuse one keeper identity.'
+$keeperTestCount++
+
 $totalCases = $identityCases.Count + $policyCases.Count + $keeperTestCount
-Write-Host ("All {0} process identity, termination policy and keeper-selection tests passed." -f $totalCases) -ForegroundColor Green
+Write-Host ("All {0} process identity, termination policy and shared keeper-selection tests passed." -f $totalCases) -ForegroundColor Green

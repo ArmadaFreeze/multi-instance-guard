@@ -21,6 +21,8 @@ exécutés sur un environnement Windows.
   capturée au scan avant toute fermeture.
 - Identité du keeper mémorisée avec PID et heure de démarrage afin d'écarter les
   PID réutilisés entre deux scans.
+- Partage du keeper entre les parcours global et individuel lorsqu'ils portent
+  sur le même exécutable, afin d'éviter deux survivants concurrents.
 - Protection fixe du PID courant, de l'image EXE de l'application, des processus
   critiques et des exécutables situés sous le dossier Windows.
 - Protection des processus PowerShell hébergeant le mode script ; en mode compilé,
@@ -38,12 +40,12 @@ Le workflow .github/workflows/windows-static-validation.yml cible Windows Server
 - la transmission de l'heure de démarrage capturée aux deux parcours de règles ;
 - l'invalidation des scans automatiques après pause/reprise ;
 - la cohérence du SHA-256 de MultiInstanceGuard.ps1 avec SHA256SUMS.txt.
-Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 34 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture et 6 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
+Le workflow exécute également tests/Test-ProcessIdentity.ps1 : 35 cas non destructifs (9 comparaisons d'identité, 19 décisions de fermeture et 7 tests de sélection du keeper) sur les fonctions pures extraites de l'AST PowerShell.
 
-Le script tests/Test-ProcessIdentity.ps1 contient 34 cas non destructifs :
-9 comparaisons d'identité, 19 décisions de politique de fermeture et 6 tests de
-sélection du keeper, dont la réutilisation d'un PID et les heures de démarrage
-indisponibles. Les cas utilisent des valeurs synthétiques ; ils ne démarrent pas
+Le script tests/Test-ProcessIdentity.ps1 contient 35 cas non destructifs :
+9 comparaisons d'identité, 19 décisions de politique de fermeture et 7 tests de
+sélection du keeper, dont la réutilisation d'un PID, les heures de démarrage
+indisponibles et le partage de keeper entre les deux parcours. Les cas utilisent des valeurs synthétiques ; ils ne démarrent pas
 WPF et ne ferment aucun processus réel.
 
 État d'exécution

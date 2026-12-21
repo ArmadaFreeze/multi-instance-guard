@@ -28,6 +28,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Comparaison des chemins sans distinction de casse.
 - Conservation de préférence de l'instance la plus ancienne.
 - Identité du keeper mémorisée par PID et heure de démarrage, afin qu'une réutilisation de PID ne conserve pas une nouvelle instance à la place de l'ancienne.
+- Le mode global et les règles individuelles partagent ce keeper lorsqu'ils couvrent le même exécutable.
 - Pause, reprise et analyse manuelle ; un résultat automatique est invalidé si une transition pause/reprise intervient pendant l'inventaire, même si la surveillance a repris avant sa finalisation.
 - Intervalle d'analyse configurable de 2 à 30 secondes (3 secondes par défaut dans la configuration initiale).
 
@@ -162,7 +163,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est configuré pour lancer les contrôles sur un runner Windows 2022 avec Windows PowerShell 5.1. Il vérifie la syntaxe des scripts, le XAML embarqué, les noms et références des contrôles WPF, les garde-fous de fermeture, le cycle de vie du runspace et le manifeste SHA-256.
 
-Le script `tests/Test-ProcessIdentity.ps1` définit 34 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture et 6 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
+Le script `tests/Test-ProcessIdentity.ps1` définit 35 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture et 7 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 
 **État de validation :** aucun résultat de workflow n'est disponible pour le dernier commit de la PR. Il ne faut donc pas considérer ces vérifications comme réussies avant l'exécution effective de GitHub Actions.
 

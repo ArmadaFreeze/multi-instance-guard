@@ -346,6 +346,17 @@ Assert-Check (
     -not $mainContent.Contains('$script:Keepers[$path] = [int]$items[0].Id')
 ) 'Identité du keeper revalidée par PID et heure de démarrage ; PID seul refusé'
 
+$ruleSectionStart = $mainContent.IndexOf('# Per-executable rules remain active when global mode is disabled.', [System.StringComparison]::Ordinal)
+$ruleSectionEnd = $mainContent.IndexOf('# Drop stale keeper entries', $ruleSectionStart, [System.StringComparison]::Ordinal)
+Assert-Check (($ruleSectionStart -ge 0) -and ($ruleSectionEnd -gt $ruleSectionStart)) 'Section des règles individuelles trouvée'
+$ruleSectionBody = $mainContent.Substring($ruleSectionStart, $ruleSectionEnd - $ruleSectionStart)
+Assert-Check (
+    $ruleSectionBody.Contains('$ruleKeeperTable = $script:Keepers') -and
+    $ruleSectionBody.Contains('if ($script:GlobalEnabled) { $ruleKeeperTable = $script:GlobalKeepers }') -and
+    $ruleSectionBody.Contains('-KeeperTable $ruleKeeperTable') -and
+    -not $ruleSectionBody.Contains('-KeeperTable $script:Keepers')
+) 'Mode global et règles individuelles partagent le même keeper pour un exécutable'
+
 # The source checksum manifest must describe the exact checked-in application script.
 $manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {

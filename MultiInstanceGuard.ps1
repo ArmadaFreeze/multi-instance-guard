@@ -571,13 +571,18 @@ function Refresh-ProcessGrid {
     )
     # Keep a user's selection stable across the automatic refresh that runs every scan.
     $selectedProcessId = $null
+    $selectedProcessPath = $null
     if ($null -ne $script:ProcessGrid.SelectedItem) {
         $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
     }
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
     if ($null -ne $selectedProcessId) {
-        $selectedRow = $rows | Where-Object { [int]$_.PID -eq $selectedProcessId } | Select-Object -First 1
+        $selectedRow = $rows | Where-Object {
+            ([int]$_.PID -eq $selectedProcessId) -and
+            [string]::Equals([string]$_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+        } | Select-Object -First 1
         if ($null -ne $selectedRow) {
             $script:ProcessGrid.SelectedItem = $selectedRow
         }

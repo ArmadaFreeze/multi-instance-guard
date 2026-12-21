@@ -77,6 +77,8 @@ Assert-Check (
 ) 'Actions contextuelles activées selon la sélection'
 Assert-Check (
     $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
+    $mainContent.Contains('$selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path') -and
+    $mainContent.Contains('[string]::Equals([string]$_.Path,$selectedProcessPath') -and
     $mainContent.Contains('$script:ProcessGrid.SelectedItem = $selectedRow')
 ) 'Sélection du processus conservée après actualisation si le PID existe encore'
 Assert-Check (

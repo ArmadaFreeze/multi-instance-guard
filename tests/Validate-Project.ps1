@@ -331,7 +331,7 @@ $trayMouseClickBody = if ($trayMouseClickStart -ge 0 -and $trayDoubleClickStart 
 Assert-Check (
     $trayMouseClickStart -ge 0 -and
     $trayDoubleClickStart -gt $trayMouseClickStart -and
-    $trayMouseClickBody.Contains('[System.Windows.Forms.MouseButtons]::Left') -and
+    $trayMouseClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
     $trayMouseClickBody.Contains('$script:Options.RestoreOnTrayClick') -and
     $trayMouseClickBody.Contains('Queue-UiAction { Show-MainWindow }') -and
     $mainContent.Contains('x:Name="RestoreOnTrayClickCheck"')

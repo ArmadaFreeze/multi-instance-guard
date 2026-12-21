@@ -161,7 +161,7 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est configuré pour lancer les contrôles sur un runner Windows 2022 avec Windows PowerShell 5.1. Il vérifie la syntaxe des scripts, le XAML embarqué, la cohérence de la version entre `AppVersion`, le bandeau WPF et les métadonnées PS2EXE, les noms et références des contrôles WPF, les garde-fous de fermeture, le cycle de vie du runspace et le manifeste SHA-256.
+Le workflow GitHub Actions `.github/workflows/windows-static-validation.yml` est configuré pour lancer les contrôles sur un runner Windows 2022 avec Windows PowerShell 5.1. Il vérifie la syntaxe des scripts, le XAML embarqué, la cohérence de la version entre `AppVersion`, le bandeau WPF et les métadonnées PS2EXE, les noms et références des contrôles WPF, les garde-fous de fermeture, le cycle de vie du runspace, la synchronisation des paramètres après restauration d'une sauvegarde et le manifeste SHA-256.
 
 Le script `tests/Test-ProcessIdentity.ps1` définit 35 scénarios non destructifs : 9 comparaisons d'identité, 19 décisions de fermeture et 7 vérifications de sélection du keeper. Les cas couvrent notamment les PID, chemins et heures de démarrage manquants ou divergents, les processus Windows critiques, les exécutables sous le dossier Windows, `Windows.old`, l'image compilée de MultiInstance Guard, le mode script PowerShell et la réutilisation de PID lors du choix de l'instance à conserver. Ces cas utilisent des valeurs simulées ; ils ne démarrent pas WPF et ne ferment aucun processus réel.
 

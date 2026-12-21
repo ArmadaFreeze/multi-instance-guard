@@ -177,6 +177,50 @@ function Ensure-DataDirectory {
     }
 }
 
+
+function Format-ActivityLogLine {
+    param([Parameter(Mandatory=$true)]$Entry)
+    return ('{0:HH:mm:ss}  [{1}]  {2}' -f $Entry.Time,$Entry.Level,$Entry.Message)
+}
+
+function Update-ActivityEmptyState {
+    if ($null -eq $script:LogBox -or $null -eq $script:Window) { return }
+    $activityEmptyState = $script:Window.FindName('ActivityEmptyState')
+    if ($null -eq $activityEmptyState) { return }
+
+    if ($script:LogBox.Items.Count -eq 0) {
+        if ($script:LogEntries.Count -eq 0) {
+            $activityEmptyState.Text = 'Aucun événement pour le moment.'
+        } else {
+            $activityEmptyState.Text = 'Aucun événement ne correspond à votre recherche.'
+        }
+        $activityEmptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $activityEmptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+}
+
+function Refresh-ActivityLog {
+    param([switch]$ScrollToEnd)
+    if ($null -eq $script:LogBox) { return }
+
+    $filter = ''
+    if ($null -ne $script:ActivitySearch) { $filter = [string]$script:ActivitySearch.Text }
+    $escapedFilter = [regex]::Escape($filter)
+    $script:LogBox.Items.Clear()
+    foreach ($entry in $script:LogEntries) {
+        $line = Format-ActivityLogLine -Entry $entry
+        if (-not $filter -or $line -match $escapedFilter) {
+            [void]$script:LogBox.Items.Add($line)
+        }
+    }
+
+    Update-ActivityEmptyState
+    if ($ScrollToEnd -and $script:AutoScrollLog -and $script:LogBox.Items.Count -gt 0) {
+        $script:LogBox.ScrollIntoView($script:LogBox.Items[$script:LogBox.Items.Count - 1])
+    }
+}
+
 function Add-Log {
     param(
         [Parameter(Mandatory=$true)][string]$Message,
@@ -188,7 +232,11 @@ function Add-Log {
         Message = $Message
     }
     $script:LogEntries.Add($entry)
-    while ($script:LogEntries.Count -gt $script:MaxLogEntries) { $script:LogEntries.RemoveAt(0) }
+    $removedEntries = $false
+    while ($script:LogEntries.Count -gt $script:MaxLogEntries) {
+        $script:LogEntries.RemoveAt(0)
+        $removedEntries = $true
+    }
 
     if ($script:Options.LogToFile) {
         try {
@@ -207,23 +255,20 @@ function Add-Log {
         try {
             $filter = ''
             if ($null -ne $script:ActivitySearch) { $filter = [string]$script:ActivitySearch.Text }
-            if (-not $filter -or $Message -match [regex]::Escape($filter)) {
-                [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time, $Level, $Message))
-                while ($script:LogBox.Items.Count -gt $script:MaxLogEntries) { $script:LogBox.Items.RemoveAt(0) }
-                if ($script:AutoScrollLog -and $script:LogBox.Items.Count -gt 0) {
-                    $script:LogBox.ScrollIntoView($script:LogBox.Items[$script:LogBox.Items.Count - 1])
-                }
-            }
-            $activityEmptyState = $script:Window.FindName('ActivityEmptyState')
-            if ($script:LogBox.Items.Count -eq 0) {
-                if ($script:LogEntries.Count -eq 0) {
-                    $activityEmptyState.Text = 'Aucun événement pour le moment.'
-                } else {
-                    $activityEmptyState.Text = 'Aucun événement ne correspond à votre recherche.'
-                }
-                $activityEmptyState.Visibility = [System.Windows.Visibility]::Visible
+            $displayLine = Format-ActivityLogLine -Entry $entry
+
+            if ($removedEntries) {
+                # Rebuild after rotation so filtered rows removed from the history
+                # cannot remain visible as stale entries.
+                Refresh-ActivityLog -ScrollToEnd
             } else {
-                $activityEmptyState.Visibility = [System.Windows.Visibility]::Collapsed
+                if (-not $filter -or $displayLine -match [regex]::Escape($filter)) {
+                    [void]$script:LogBox.Items.Add($displayLine)
+                    if ($script:AutoScrollLog -and $script:LogBox.Items.Count -gt 0) {
+                        $script:LogBox.ScrollIntoView($script:LogBox.Items[$script:LogBox.Items.Count - 1])
+                    }
+                }
+                Update-ActivityEmptyState
             }
         } catch { }
     }
@@ -1423,9 +1468,7 @@ $script:StatRules = Get-Control 'StatRules'
 $script:StatProcesses = Get-Control 'StatProcesses'
 $script:StatDuplicates = Get-Control 'StatDuplicates'
 $script:StatScans = Get-Control 'StatScans'
-foreach ($entry in $script:LogEntries) {
-    [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
-}
+Refresh-ActivityLog
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 $script:ScanPollTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -1853,23 +1896,7 @@ Update-SelectionActionStates
 $script:RuleSearch.Add_TextChanged({ Refresh-RuleList })
 $script:ProcessSearch.Add_TextChanged({ Refresh-ProcessGrid })
 $script:ActivitySearch.Add_TextChanged({
-    $query = [string]$script:ActivitySearch.Text
-    $script:LogBox.Items.Clear()
-    foreach ($entry in $script:LogEntries) {
-        $line = '{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message
-        if (-not $query -or $line -match [regex]::Escape($query)) { [void]$script:LogBox.Items.Add($line) }
-    }
-    $activityEmptyState = Get-Control 'ActivityEmptyState'
-    if ($script:LogBox.Items.Count -eq 0) {
-        if ($script:LogEntries.Count -eq 0) {
-            $activityEmptyState.Text = 'Aucun événement pour le moment.'
-        } else {
-            $activityEmptyState.Text = 'Aucun événement ne correspond à votre recherche.'
-        }
-        $activityEmptyState.Visibility = [System.Windows.Visibility]::Visible
-    } else {
-        $activityEmptyState.Visibility = [System.Windows.Visibility]::Collapsed
-    }
+    Refresh-ActivityLog
 })
 (Get-Control 'AutoScrollCheck').Add_Click({
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollCheck').IsChecked

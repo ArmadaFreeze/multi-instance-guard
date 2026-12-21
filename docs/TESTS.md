@@ -64,6 +64,7 @@ Ces essais complètent la validation statique pour les changements d'interface d
 | Mise à l'échelle | Tester l'échelle Windows à 100 %, 125 %, 150 % et 200 %. | Texte net, aucune superposition ni commande inaccessible. |
 | Clavier | Parcourir les onglets, champs, tableaux et actions avec Tab, Maj+Tab, flèches et Entrée/Espace. | Le focus reste visible et les actions suivent le contrôle sélectionné. |
 | États vides | Vider chaque liste, puis filtrer avec une recherche sans résultat. | Le message explique l'état et disparaît dès qu'un résultat revient. |
+| Recherche du journal | Filtrer sur une heure, un niveau (INFO/WARN/ERROR) et un fragment de message ; laisser le journal atteindre sa limite. | Les nouveaux événements suivent le même filtre et les anciennes entrées supprimées ne restent pas visibles. |
 | Actions contextuelles | Ouvrir les actions avant et après sélection d'une ligne, puis après actualisation automatique. | La sélection reste sur le même PID tant qu'il est présent et visible ; les actions non applicables restent désactivées. |
 | Tableau de processus | Parcourir un grand nombre de lignes et faire défiler rapidement pendant plusieurs analyses. | Les lignes restent lisibles ; le scroll et la sélection restent stables tant que les données ne changent pas. |
 

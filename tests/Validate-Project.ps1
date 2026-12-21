@@ -92,6 +92,17 @@ Assert-Check (
     $mainContent.Contains('$script:ScanPollTimer.Stop()')
 ) 'Résultats asynchrones repris sur le Dispatcher WPF'
 Assert-Check (
+    $mainContent.Contains('function Format-ActivityLogLine') -and
+    $mainContent.Contains('$displayLine -match [regex]::Escape($filter)') -and
+    $mainContent.Contains('function Refresh-ActivityLog') -and
+    $mainContent.Contains('$script:ActivitySearch.Add_TextChanged({')
+) 'Recherche du journal cohérente sur l’heure, le niveau et le message'
+Assert-Check (
+    $mainContent.Contains('$removedEntries = $true') -and
+    $mainContent.Contains('Refresh-ActivityLog -ScrollToEnd')
+) 'Vue filtrée reconstruite après rotation pour retirer les anciennes entrées'
+
+Assert-Check (
     $mainContent.Contains('function Set-ScanUiBusy') -and
     $mainContent.Contains('$scanButton.IsEnabled = -not $Busy') -and
     $mainContent.Contains('$refreshButton.IsEnabled = -not $Busy')

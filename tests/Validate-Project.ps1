@@ -231,10 +231,11 @@ Assert-Check (
     $mainContent.Contains('$script:ScanCancellation.Dispose()')
 ) 'Annulation et rejet des snapshots lors de la pause ou de l’arrêt'
 Assert-Check (
-    $mainContent.Contains('function Test-GuardProcessIdentity') -and
-    $mainContent.Contains('if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue)') -and
-    $mainContent.Contains('if (-not (Test-GuardProcessIdentity -Snapshot $Process -CurrentProcess $fresh -ExpectedPath $Path))')
-) 'Toute fermeture exige une identité complète et des horodatages lisibles'
+    $mainContent.Contains('public static bool IsIdentityMatch(') -and
+    $mainContent.Contains('public static bool TryTerminate(') -and
+    $mainContent.Contains('PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION') -and
+    $mainContent.Contains('TerminateProcess(processHandle, exitCode)')
+) 'Comparaison de l’identité et terminaison effectuées via un handle natif unique'
 $pauseButtonStart = $mainContent.IndexOf("(Get-Control 'PauseResumeButton').Add_Click({",[System.StringComparison]::Ordinal)
 $pauseButtonEnd = $mainContent.IndexOf("(Get-Control 'OpenProtectionButton').Add_Click({",$pauseButtonStart,[System.StringComparison]::Ordinal)
 $pauseCheckStart = $mainContent.IndexOf('$script:PauseCheck.Add_Click({',[System.StringComparison]::Ordinal)
@@ -270,25 +271,11 @@ $startTimeFunctionAst = $functionAst.Find({
     ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
     ($node.Name -eq 'Get-ProcessStartTime')
 }, $false)
-$processPathFunctionAst = $functionAst.Find({
-    param($node)
-    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
-    ($node.Name -eq 'Get-ProcessPath')
-}, $false)
-$identityFunctionAst = $functionAst.Find({
-    param($node)
-    ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and
-    ($node.Name -eq 'Test-GuardProcessIdentity')
-}, $false)
 Assert-Check (
     ($null -ne $keeperFunctionAst) -and
-    ($null -ne $startTimeFunctionAst) -and
-    ($null -ne $processPathFunctionAst) -and
-    ($null -ne $identityFunctionAst)
-) 'Fonctions de keeper et de validation d’identité extraites pour tests unitaires'
-Invoke-Expression $processPathFunctionAst.Extent.Text
+    ($null -ne $startTimeFunctionAst)
+) 'Fonctions de keeper extraites pour tests unitaires'
 Invoke-Expression $startTimeFunctionAst.Extent.Text
-Invoke-Expression $identityFunctionAst.Extent.Text
 Invoke-Expression $keeperFunctionAst.Extent.Text
 
 $sampleProcesses = @(
@@ -317,76 +304,49 @@ Assert-Check ($lowestPid.Id -eq 7) 'Sélection linéaire du PID le plus faible l
 $emptyKeeper = Select-Keeper -Processes @() -KeeperTable @{} -Key 'empty'
 Assert-Check ($null -eq $emptyKeeper) 'Absence de keeper pour un groupe vide'
 
-# Strict identity checks are exercised with detached objects only; these tests
-# never open, inspect or terminate a real operating-system process.
+# Exercise the native identity comparator with synthetic values only.
+# These tests never open or terminate a real operating-system process.
 $identityPath = 'C:\Apps\sample.exe'
 $identityStart = [datetime]'2026-03-10T12:30:00'
-$identitySnapshot = [pscustomobject]@{
-    Id = 42
-    Path = $identityPath
-    StartTime = $identityStart
-}
-$matchingCurrentProcess = [pscustomobject]@{
-    Id = 42
-    StartTime = $identityStart
-    MainModule = [pscustomobject]@{ FileName = $identityPath }
-}
-Assert-Check (
-    (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $matchingCurrentProcess -ExpectedPath $identityPath) -eq $true
-) 'Identité acceptée lorsque PID, chemin et heure concordent'
+$matches = [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+    42,$identityPath,$identityStart,42,'c:\apps\SAMPLE.EXE',$identityStart
+)
+Assert-Check $matches 'Identité acceptée lorsque PID, chemin et heure concordent, sans distinction de casse'
 
-$wrongPidProcess = [pscustomobject]@{
-    Id = 43
-    StartTime = $identityStart
-    MainModule = [pscustomobject]@{ FileName = $identityPath }
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongPidProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,$identityStart,43,$identityPath,$identityStart
+    )
 ) 'Identité refusée lorsque le PID diffère'
 
-$wrongPathProcess = [pscustomobject]@{
-    Id = 42
-    StartTime = $identityStart
-    MainModule = [pscustomobject]@{ FileName = 'C:\Apps\other.exe' }
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongPathProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,$identityStart,42,'C:\Apps\other.exe',$identityStart
+    )
 ) 'Identité refusée lorsque le chemin diffère'
 
-$wrongStartProcess = [pscustomobject]@{
-    Id = 42
-    StartTime = $identityStart.AddSeconds(1)
-    MainModule = [pscustomobject]@{ FileName = $identityPath }
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $wrongStartProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,$identityStart,42,$identityPath,$identityStart.AddSeconds(1)
+    )
 ) 'Identité refusée lorsque l’heure de démarrage diffère'
 
-$unknownSnapshot = [pscustomobject]@{
-    Id = 42
-    Path = $identityPath
-    StartTime = [datetime]::MaxValue
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $unknownSnapshot -CurrentProcess $matchingCurrentProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,[datetime]::MaxValue,42,$identityPath,$identityStart
+    )
 ) 'Fermeture refusée lorsque l’heure du snapshot est inconnue'
 
-$unknownCurrentProcess = [pscustomobject]@{
-    Id = 42
-    StartTime = [datetime]::MaxValue
-    MainModule = [pscustomobject]@{ FileName = $identityPath }
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $unknownCurrentProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,$identityStart,42,$identityPath,[datetime]::MaxValue
+    )
 ) 'Fermeture refusée lorsque l’heure actuelle est inconnue'
 
-$unreadablePathProcess = [pscustomobject]@{
-    Id = 42
-    StartTime = $identityStart
-    MainModule = [pscustomobject]@{ FileName = $null }
-}
 Assert-Check (
-    -not (Test-GuardProcessIdentity -Snapshot $identitySnapshot -CurrentProcess $unreadablePathProcess -ExpectedPath $identityPath)
+    -not [MultiInstanceGuard.Threading.ProcessTerminator]::IsIdentityMatch(
+        42,$identityPath,$identityStart,42,$null,$identityStart
+    )
 ) 'Fermeture refusée lorsque le chemin actuel est illisible'
 
 # Compile the embedded C# process reader with the .NET compiler available to
@@ -462,15 +422,33 @@ $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.Stri
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
-$lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$identityCheckIndex = $stopBody.IndexOf('Test-GuardProcessIdentity', [System.StringComparison]::Ordinal)
-$killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
+$terminateCallIndex = $stopBody.IndexOf('ProcessTerminator]::TryTerminate', [System.StringComparison]::Ordinal)
 Assert-Check (
-    ($lookupIndex -ge 0) -and
-    ($identityCheckIndex -gt $lookupIndex) -and
-    ($killIndex -gt $identityCheckIndex) -and
-    $stopBody.Contains('if (-not (Test-GuardProcessIdentity')
-) 'Identité complète du processus requise avant Kill()'
+    ($terminateCallIndex -ge 0) -and
+    $stopBody.Contains('[ref]$terminationError') -and
+    -not $stopBody.Contains('GetProcessById') -and
+    -not $stopBody.Contains('.Kill()')
+) 'Terminaison via le handle natif déjà validé, sans nouvelle résolution du PID'
+
+# Verify the native method validates the PID/path/creation time and terminates
+# using the same open handle, not a second PID lookup.
+$nativeStart = $mainContent.IndexOf('public static bool TryTerminate(',[System.StringComparison]::Ordinal)
+$nativeEnd = $mainContent.IndexOf('public static class ProcessSnapshotReader',$nativeStart,[System.StringComparison]::Ordinal)
+if (($nativeStart -lt 0) -or ($nativeEnd -le $nativeStart)) {
+    throw 'The native process terminator implementation could not be located.'
+}
+$nativeBody = $mainContent.Substring($nativeStart,$nativeEnd-$nativeStart)
+$openIndex = $nativeBody.IndexOf('OpenProcess(',[System.StringComparison]::Ordinal)
+$queryIndex = $nativeBody.IndexOf('QueryFullProcessImageName(processHandle',[System.StringComparison]::Ordinal)
+$timesIndex = $nativeBody.IndexOf('GetProcessTimes(',[System.StringComparison]::Ordinal)
+$compareIndex = $nativeBody.IndexOf('IsIdentityMatch(',[System.StringComparison]::Ordinal)
+$terminateIndex = $nativeBody.IndexOf('TerminateProcess(processHandle, exitCode)',[System.StringComparison]::Ordinal)
+$closeIndex = $nativeBody.IndexOf('CloseHandle(processHandle)',[System.StringComparison]::Ordinal)
+Assert-Check (
+    ($openIndex -ge 0) -and ($queryIndex -gt $openIndex) -and
+    ($timesIndex -gt $queryIndex) -and ($compareIndex -gt $timesIndex) -and
+    ($terminateIndex -gt $compareIndex) -and ($closeIndex -gt $terminateIndex)
+) 'Même handle conservé de l’ouverture jusqu’à la terminaison puis libéré'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

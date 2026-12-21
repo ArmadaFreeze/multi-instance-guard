@@ -9,8 +9,9 @@ Optimisation du cycle d’analyse :
 - L’énumération s’effectue dans une tâche .NET dédiée avec un thread long-running ; un constructeur C# pur regroupe les chemins sans distinction de casse, calcule les instances et trie les lignes.
 - Des tests C# synthétiques vérifient le regroupement, le nombre d’instances et le tri sans énumérer les processus du système, ainsi que l’annulation de la transformation.
 - Le worker retourne uniquement des métadonnées détachées (PID, nom, chemin, heure de démarrage) et libère chaque handle Process avant de terminer.
-- Avant toute fermeture, le PID, le chemin complet et l'heure de démarrage doivent être accessibles et identiques ; toute identité incomplète ou divergente bloque l'action.
-- Des tests unitaires isolés couvrent les identités concordantes, les PID/chemins/horodatages divergents et les heures de démarrage inconnues.
+- Avant toute fermeture, le PID, le chemin complet et l'heure de démarrage sont vérifiés via un handle natif unique ; la terminaison utilise ce même handle. Toute identité incomplète ou divergente bloque l'action.
+- Des tests unitaires isolés couvrent les identités concordantes, les PID/chemins/horodatages divergents et les heures de démarrage inconnues sans terminer de processus réel.
+- Des assertions statiques vérifient l'ordre OpenProcess, lecture du chemin, lecture de l'heure, comparaison, TerminateProcess puis CloseHandle.
 - L’application des règles, les confirmations, la journalisation et toute fermeture éventuelle restent sur le Dispatcher WPF ; le callback consomme les groupes déjà calculés.
 - Un DispatcherTimer séparé récupère les snapshots terminés sans bloquer la boucle d’interface ; le timer d’analyse conserve l’intervalle configuré.
 - En cas d’échec ou d’annulation du worker, l’état Busy et la référence de tâche sont réinitialisés.

@@ -75,6 +75,8 @@ if (-not ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) {
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -101,6 +103,148 @@ namespace MultiInstanceGuard.Threading
         internal void SetInstanceCount(int count)
         {
             Instances = count;
+        }
+    }
+
+    public static class ProcessTerminator
+    {
+        private const uint PROCESS_TERMINATE = 0x0001;
+        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeFileTime
+        {
+            public uint Low;
+            public uint High;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "QueryFullProcessImageNameW")]
+        private static extern bool QueryFullProcessImageName(
+            IntPtr processHandle, int flags, StringBuilder imageName, ref int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(
+            IntPtr processHandle, out NativeFileTime creationTime,
+            out NativeFileTime exitTime, out NativeFileTime kernelTime,
+            out NativeFileTime userTime);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateProcess(IntPtr processHandle, uint exitCode);
+
+        public static bool IsIdentityMatch(
+            int expectedProcessId, string expectedPath, DateTime expectedStartTime,
+            int actualProcessId, string actualPath, DateTime actualStartTime)
+        {
+            if (expectedProcessId <= 0 || expectedProcessId != actualProcessId)
+                return false;
+            if (String.IsNullOrWhiteSpace(expectedPath) || String.IsNullOrWhiteSpace(actualPath))
+                return false;
+            if (expectedStartTime == DateTime.MaxValue || actualStartTime == DateTime.MaxValue)
+                return false;
+
+            try
+            {
+                string normalizedExpected = System.IO.Path.GetFullPath(expectedPath);
+                string normalizedActual = System.IO.Path.GetFullPath(actualPath);
+                if (!String.Equals(normalizedExpected, normalizedActual, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                return expectedStartTime.ToFileTime() == actualStartTime.ToFileTime();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // Identity is read and termination is requested through the very same
+        // process handle, preventing a PID lookup/reopen race between validation
+        // and the destructive operation.
+        public static bool TryTerminate(
+            int processId, string expectedPath, DateTime expectedStartTime,
+            uint exitCode, out string error)
+        {
+            error = null;
+            if (processId <= 0 || String.IsNullOrWhiteSpace(expectedPath) ||
+                expectedStartTime == DateTime.MaxValue)
+            {
+                error = "Snapshot d'identité incomplet.";
+                return false;
+            }
+
+            IntPtr processHandle = OpenProcess(
+                PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                false,
+                processId);
+
+            if (processHandle == IntPtr.Zero)
+            {
+                error = "OpenProcess a échoué (Win32 " + Marshal.GetLastWin32Error() + ").";
+                return false;
+            }
+
+            try
+            {
+                var imageName = new StringBuilder(32768);
+                int imageNameLength = imageName.Capacity;
+                if (!QueryFullProcessImageName(processHandle, 0, imageName, ref imageNameLength))
+                {
+                    error = "Lecture du chemin impossible (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                NativeFileTime creationTime;
+                NativeFileTime exitTime;
+                NativeFileTime kernelTime;
+                NativeFileTime userTime;
+                if (!GetProcessTimes(
+                    processHandle, out creationTime, out exitTime, out kernelTime, out userTime))
+                {
+                    error = "Lecture de l'heure de démarrage impossible (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                ulong rawFileTime = ((ulong)creationTime.High << 32) | creationTime.Low;
+                if (rawFileTime > (ulong)Int64.MaxValue)
+                {
+                    error = "Heure de démarrage du processus invalide.";
+                    return false;
+                }
+
+                DateTime actualStartTime;
+                try { actualStartTime = DateTime.FromFileTime((long)rawFileTime); }
+                catch
+                {
+                    error = "Heure de démarrage du processus illisible.";
+                    return false;
+                }
+
+                if (!IsIdentityMatch(
+                    processId, expectedPath, expectedStartTime,
+                    processId, imageName.ToString(), actualStartTime))
+                {
+                    error = "L'identité du processus ne correspond plus au snapshot.";
+                    return false;
+                }
+
+                if (!TerminateProcess(processHandle, exitCode))
+                {
+                    error = "TerminateProcess a échoué (Win32 " + Marshal.GetLastWin32Error() + ").";
+                    return false;
+                }
+
+                return true;
+            }
+            finally
+            {
+                CloseHandle(processHandle);
+            }
         }
     }
 
@@ -570,38 +714,9 @@ function Test-PathInList {
     return $false
 }
 
-function Get-ProcessPath {
-    param($Process)
-    try { return [IO.Path]::GetFullPath($Process.MainModule.FileName) } catch { return $null }
-}
-
 function Get-ProcessStartTime {
     param($Process)
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
-}
-
-function Test-GuardProcessIdentity {
-    param($Snapshot,$CurrentProcess,[string]$ExpectedPath)
-
-    if ($null -eq $Snapshot -or $null -eq $CurrentProcess) { return $false }
-    if ([int]$Snapshot.Id -ne [int]$CurrentProcess.Id) { return $false }
-
-    $snapshotPath = [string]$Snapshot.Path
-    $currentPath = Get-ProcessPath $CurrentProcess
-    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or
-        -not [string]::Equals($snapshotPath,$ExpectedPath,[StringComparison]::OrdinalIgnoreCase) -or
-        -not $currentPath -or
-        -not [string]::Equals($currentPath,$ExpectedPath,[StringComparison]::OrdinalIgnoreCase)) {
-        return $false
-    }
-
-    # Destructive actions fail closed: both timestamps must be readable and equal.
-    $expectedStart = Get-ProcessStartTime $Snapshot
-    $actualStart = Get-ProcessStartTime $CurrentProcess
-    if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
-        return $false
-    }
-    return ($expectedStart -eq $actualStart)
 }
 
 function Stop-GuardDuplicate {
@@ -625,20 +740,23 @@ function Stop-GuardDuplicate {
         Show-GuardNotification 'Instance supplémentaire détectée' ("{0} • PID {1} (aperçu)" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Warning' $detectionKey
         return
     }
-    $fresh = $null
     try {
-        $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
-        if (-not (Test-GuardProcessIdentity -Snapshot $Process -CurrentProcess $fresh -ExpectedPath $Path)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son identité complète n'a pas pu être confirmée." 'WARN'
+        $terminationError = $null
+        $terminated = [MultiInstanceGuard.Threading.ProcessTerminator]::TryTerminate(
+            [int]$Process.Id,
+            $Path,
+            [datetime]$Process.StartTime,
+            [uint32]1,
+            [ref]$terminationError
+        )
+        if (-not $terminated) {
+            Add-Log ("Sécurité : fermeture refusée pour PID {0} — {1}" -f $Process.Id,$terminationError) 'WARN'
             return
         }
-        $fresh.Kill()
         Add-Log ("{0} : instance supplémentaire fermée — {1} (PID {2})." -f $Mode,[IO.Path]::GetFileName($Path),$Process.Id) 'SUCCESS'
         Show-GuardNotification 'Instance supplémentaire fermée' ("{0} • PID {1}" -f [IO.Path]::GetFileName($Path),$Process.Id) 'Info' ($Path + ':' + $Process.Id)
     } catch {
         Add-Log ("Impossible de fermer {0} (PID {1}) : {2}" -f [IO.Path]::GetFileName($Path),$Process.Id,$_.Exception.Message) 'ERROR'
-    } finally {
-        if ($null -ne $fresh) { try { $fresh.Dispose() } catch { } }
     }
 }
 

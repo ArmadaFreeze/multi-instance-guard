@@ -98,7 +98,7 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage. Si une information est inaccessible ou divergente, la fermeture est refusée.
+7. Avant de fermer un processus, l'application ouvre un handle Windows, vérifie le PID, le chemin complet et l'heure de démarrage via ce handle, puis demande la terminaison via le même handle. Si une information est inaccessible ou divergente, la fermeture est refusée.
 8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
@@ -225,7 +225,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 |---|---|---|
 | Faux positif en mode global | Fermeture d'une instance légitime si la fermeture automatique est activée. | Mode aperçu par défaut, exclusions et confirmation d'activation. |
 | Processus non accessible | Processus absent du relevé ou informations incomplètes. | Élévation administrateur ; gestion des erreurs d'accès. |
-| PID réutilisé ou identité incomplète | Mauvais processus ciblé lors d'une fermeture. | Revalidation du PID, du chemin et de l'heure de démarrage ; fermeture refusée si une vérification échoue. |
+| PID réutilisé ou identité incomplète | Mauvais processus ciblé lors d'une fermeture. | Vérification du chemin et de l'heure de démarrage puis terminaison sur le même handle natif ; fermeture refusée si une vérification échoue. |
 | Blocage ou retard de l'interface | Réactivité réduite pendant une analyse. | Énumération, regroupement et tri déplacés sur le worker ; application des règles et rendu WPF restent sur le Dispatcher et doivent être mesurés sur des machines chargées. |
 | Interaction tray WPF/WinForms | Menu qui ne répond plus après réduction. | Dispatcher dédié et fenêtre WPF non modale en 2.0.2 ; test Windows indispensable. |
 | Configuration invalide | Paramètres non chargés. | Copie de la configuration corrompue pour diagnostic et sauvegarde précédente. |

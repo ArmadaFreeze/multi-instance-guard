@@ -73,7 +73,7 @@ Scénarios typiques :
 | EF-09 | Fournir un mode aperçu sans fermeture automatique par défaut. | Critique | Implémenté ; valeur initiale prudente |
 | EF-10 | N'autoriser la fermeture automatique qu'après activation explicite et confirmation configurable. | Critique | Implémenté |
 | EF-11 | Vérifier à nouveau le PID, le chemin du processus et l'heure de démarrage avant fermeture. | Critique | Implémenté |
-| EF-12 | Éviter la fermeture de certains noms de processus système critiques. | Critique | Implémenté ; liste statique, non exhaustive |
+| EF-12 | Éviter la fermeture de processus Windows critiques et de l'application elle-même. | Critique | Protection permanente par PID, chemins Windows et liste de noms critiques ; tests isolés ajoutés |
 | EF-13 | Gérer les exclusions du dossier Windows, de WindowsApps, une liste intégrée et les exclusions personnalisées. | Haute | Implémenté pour le mode global |
 | EF-14 | Afficher un explorateur avec nom, PID, chemin et nombre d'instances ; filtrer les résultats. | Haute | Implémenté |
 | EF-15 | Permettre d'ajouter un processus sélectionné aux règles, d'ouvrir son emplacement et de copier son chemin. | Moyenne | Implémenté |
@@ -98,8 +98,8 @@ Scénarios typiques :
 4. En mode aperçu, les instances supplémentaires sont journalisées et peuvent déclencher une notification, mais ne sont pas fermées.
 5. En mode fermeture automatique, l'application conserve un processus et traite les autres comme instances supplémentaires.
 6. Lorsque l'option est active, l'instance la plus ancienne est privilégiée.
-7. Avant de fermer un processus, l'application vérifie que le PID correspond encore au même chemin et à la même heure de démarrage lorsqu'elle est disponible.
-8. Les noms figurant dans la liste de protection des processus critiques ne doivent pas être fermés par cette fonction.
+7. Avant de fermer un processus, l'application revalide le PID, le chemin et l'heure de démarrage ; si l'un de ces éléments est inaccessible ou incohérent, la fermeture est refusée.
+8. Le processus de l'application, les noms de processus critiques recensés et les exécutables situés sous le dossier Windows ne doivent jamais être fermés par cette fonction.
 9. Le démarrage Windows est enregistré dans le Planificateur de tâches avec le niveau d'exécution le plus élevé.
 10. La désinstallation préserve `%APPDATA%\MultiInstanceGuard`.
 
@@ -116,7 +116,7 @@ Scénarios typiques :
 | Réduction dans la zone de notification | Activée |
 | Notifications | Activées |
 | Sons | Activés |
-| Protection des processus critiques | Activée |
+| Protection des processus critiques | Permanente et non désactivable |
 | Exclusion du dossier Windows en mode global | Activée |
 | Exclusion de WindowsApps en mode global | Activée |
 | Exclusions intégrées | Activées |
@@ -146,8 +146,8 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Mode aperçu initial.
 - Fermeture automatique opt-in.
 - Confirmation d'activation configurable.
-- Vérification du processus juste avant fermeture.
-- Exclusions et protection supplémentaire de certains processus critiques.
+- Vérification stricte du processus juste avant fermeture ; l'absence d'une information d'identité entraîne un refus, jamais une fermeture.
+- Exclusions configurables et protection permanente du processus applicatif, des chemins Windows et des noms de processus critiques recensés.
 - Données conservées localement.
 
 ### Performance et robustesse
@@ -234,7 +234,7 @@ Ces pistes ne sont pas annoncées comme déjà implémentées :
 1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
-4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.
+4. Étendre les contrôles automatisés PowerShell et la CI Windows avec des tests supplémentaires indépendants pour la logique de surveillance et les scénarios fonctionnels.
 5. Ajouter des scénarios de tests dédiés pour l'icône de notification et les transitions réduire/restaurer/quitter.
 6. Ajouter une signature de code et un processus de publication versionné pour l'EXE.
 7. Étudier une installation MSIX/MSI et un mécanisme de mise à jour avec consentement.
@@ -252,7 +252,7 @@ Ces pistes ne sont pas annoncées comme déjà implémentées :
 
 ## 16. Décisions restant à prendre avant publication publique
 
-- Choisir une licence et ajouter son fichier officiel au dépôt.
+- Confirmer que les droits nécessaires sont détenus pour distribuer tous les éléments du paquet sous la licence MIT déjà présente dans `LICENSE`, notamment le code et l'icône.
 - Définir les versions exactes de Windows prises en charge après essais.
 - Exécuter et consigner le plan de tests Windows, en particulier le menu de notification et les scénarios de fermeture.
 - Décider si le dépôt accepte les contributions et définir les règles de revue.

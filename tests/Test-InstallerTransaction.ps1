@@ -230,24 +230,27 @@ $originalEnvironment = @{
 $suitePassed = $false
 
 try {
-    # Existing upgrade: force the first shortcut save to fail after package
-    # files were copied, then verify both existing destinations were restored.
+    # Existing upgrade: allow the application shortcut to be overwritten,
+    # then fail the uninstaller shortcut save and verify both destinations restore.
     $existingFixture = New-InstallerTransactionFixture -Name 'ExistingUpgradeRollback'
     New-Item -ItemType Directory -Path $existingFixture.InstallDir,$existingFixture.StartMenu -Force -ErrorAction Stop | Out-Null
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'MultiInstanceGuard.ps1') -Content 'old application version'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'README.txt') -Content 'old package readme'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.InstallDir 'user-preserved.txt') -Content 'existing unrelated file'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'MultiInstance Guard.lnk') -Content 'old application shortcut'
+    Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -Content 'old uninstaller shortcut'
     Write-TransactionTestFile -Path (Join-Path $existingFixture.StartMenu 'old-shortcut-marker.txt') -Content 'old Start Menu content'
 
-    $existingRollback = Invoke-InstallerTransactionFixture -Fixture $existingFixture -FailOnSave 1
+    $existingRollback = Invoke-InstallerTransactionFixture -Fixture $existingFixture -FailOnSave 2
     Assert-TransactionTest -Condition $existingRollback.Failed -Description 'Injected shortcut failure aborts an existing upgrade'
     Assert-TransactionTest -Condition ($existingRollback.FailureMessage -like '*Injected shortcut Save failure*') -Description 'The original deployment error is propagated after successful rollback'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'MultiInstanceGuard.ps1')) -eq 'old application version') -Description 'The previous application script is restored after an upgrade failure'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'README.txt')) -eq 'old package readme') -Description 'The previous package readme is restored after an upgrade failure'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -Description 'Unmanaged files in the existing installation survive rollback'
-    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'old-shortcut-marker.txt')) -eq 'old Start Menu content') -Description 'The previous Start Menu group is restored after an upgrade failure'
-    Assert-TransactionTest -Condition ($existingRollback.Shell.SaveCalls -eq 1) -Description 'The upgrade failure is injected after package copying, at the first shortcut save'
+    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'MultiInstance Guard.lnk')) -eq 'old application shortcut') -Description 'The application shortcut overwritten before failure is restored'
+    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk')) -eq 'old uninstaller shortcut') -Description 'The previous uninstaller shortcut is restored after the second shortcut save fails'
+    Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $existingFixture.StartMenu 'old-shortcut-marker.txt')) -eq 'old Start Menu content') -Description 'Unrelated files in the previous Start Menu group survive rollback'
+    Assert-TransactionTest -Condition ($existingRollback.Shell.SaveCalls -eq 2) -Description 'The upgrade failure is injected at the second shortcut save, after the application shortcut was overwritten'
 
     # First install: no existing destinations are present. A shortcut failure
     # must remove only the directories created by this invocation.

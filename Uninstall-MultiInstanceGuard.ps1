@@ -25,7 +25,7 @@ $taskItem = $null
 try {
     $taskService = New-Object -ComObject 'Schedule.Service'
     $taskService.Connect()
-    $taskFolder = $taskService.GetFolder('\\')
+    $taskFolder = $taskService.GetFolder('\')
     $taskCollection = $taskFolder.GetTasks(1)
     for ($index = 1; $index -le [int]$taskCollection.Count; $index++) {
         $taskItem = $taskCollection.Item($index)

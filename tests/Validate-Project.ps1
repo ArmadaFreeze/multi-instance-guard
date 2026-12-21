@@ -96,26 +96,59 @@ Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') '
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
 Assert-Check ($mainContent -match '\$proc\.Id\s+-eq\s+\$PID') 'PID du processus applicatif ignoré pendant le scan'
 
+Assert-Check (
+    $mainContent.Contains('$script:ApplicationExecutableIdentityRequired = [string]::IsNullOrWhiteSpace([string]$PSCommandPath)') -and
+    $mainContent.Contains('$currentProcess = [Diagnostics.Process]::GetCurrentProcess()') -and
+    $mainContent.Contains('$script:ProtectedApplicationImagePath = [IO.Path]::GetFullPath($currentImage)')
+) 'Identité de l’EXE compilé capturée avec politique de refus si inconnue'
+
+$scanStart = $mainContent.IndexOf('function Invoke-GuardScan {', [System.StringComparison]::Ordinal)
+$scanEnd = $mainContent.IndexOf('function Queue-UiAction {', $scanStart, [System.StringComparison]::Ordinal)
+Assert-Check (($scanStart -ge 0) -and ($scanEnd -gt $scanStart)) 'Fonction de scan isolée trouvée'
+$scanBody = $mainContent.Substring($scanStart, $scanEnd - $scanStart)
+$ownImageFilterIndex = $scanBody.IndexOf('$script:ProtectedApplicationImagePath', [System.StringComparison]::Ordinal)
+$processSnapshotIndex = $scanBody.IndexOf('$processes.Add([pscustomobject]@{', [System.StringComparison]::Ordinal)
+Assert-Check (($ownImageFilterIndex -ge 0) -and ($processSnapshotIndex -gt $ownImageFilterIndex)) 'EXE applicatif exclu du snapshot avant regroupement'
+
 $stopStart = $mainContent.IndexOf('function Stop-GuardDuplicate {', [System.StringComparison]::Ordinal)
 $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('-ExpectedStartTime $ExpectedStartTime', [System.StringComparison]::Ordinal)
+$guardCallIndex = $stopBody.IndexOf('Get-GuardTerminationBlockReason', [System.StringComparison]::Ordinal)
+$blockIndex = $stopBody.IndexOf('if ($blockReason)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($pathCheckIndex -gt $lookupIndex) -and
-    ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($guardCallIndex -gt $lookupIndex) -and
+    ($blockIndex -gt $guardCallIndex) -and
+    ($killIndex -gt $blockIndex)
+) 'Garde fail-closed exécutée après relecture du PID et avant Kill()'
 
+$decisionStart = $mainContent.IndexOf('function Get-GuardTerminationBlockReason {', [System.StringComparison]::Ordinal)
+$decisionEnd = $mainContent.IndexOf('function Stop-GuardDuplicate {', $decisionStart, [System.StringComparison]::Ordinal)
+Assert-Check (($decisionStart -ge 0) -and ($decisionEnd -gt $decisionStart)) 'Fonction pure de décision de fermeture présente'
+$decisionBody = $mainContent.Substring($decisionStart, $decisionEnd - $decisionStart)
+$decisionGuards = (
+    $decisionBody.Contains('$ExpectedId -eq $ApplicationId') -and
+    $decisionBody.Contains('$ActualId -eq $ApplicationId') -and
+    $decisionBody.Contains('[string]::IsNullOrWhiteSpace($ExpectedPath)') -and
+    $decisionBody.Contains('[string]::IsNullOrWhiteSpace($ActualPath)') -and
+    $decisionBody.Contains('$RequireApplicationImagePath -and') -and
+    $decisionBody.Contains('$ApplicationImagePath') -and
+    $decisionBody.Contains('$criticalNames -contains') -and
+    $decisionBody.Contains('$ExpectedPath.StartsWith($WindowsRoot') -and
+    $decisionBody.Contains('$ExpectedStartTime -eq [datetime]::MaxValue') -and
+    $decisionBody.Contains('$ActualStartTime -eq [datetime]::MaxValue') -and
+    $decisionBody.Contains('[StringComparison]::OrdinalIgnoreCase')
+)
+Assert-Check $decisionGuards 'PID, chemin, horodatage, EXE applicatif et chemins Windows contrôlés'
+$scanIdentityCalls = [regex]::Matches($mainContent, '-ExpectedStartTime \(\[datetime\]\$item\.StartTime\)')
+Assert-Check ($scanIdentityCalls.Count -eq 2) 'Horodatage capturé transmis aux modes global et règle'
 Assert-Check (
-    $stopBody.Contains('Test-IsProtectedProcessName -Path $Path') -and
-    [regex]::IsMatch($mainContent, '(?s)function Test-IsProtectedProcessName\s*\{.*?\$criticalNames\s*=') -and
-    -not $mainContent.Contains('ProtectCriticalProcesses')
-) 'Protection des processus critiques obligatoire et non configurable'
+    -not $mainContent.Contains('ProtectCriticalProcesses') -and
+    -not $mainContent.Contains('ProtectCriticalCheck')
+) 'Protection critique absente des paramètres modifiables'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

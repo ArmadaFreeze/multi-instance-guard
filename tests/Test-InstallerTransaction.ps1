@@ -267,6 +267,8 @@ try {
     $successFixture = New-InstallerTransactionFixture -Name 'SuccessfulUpgrade'
     New-Item -ItemType Directory -Path $successFixture.InstallDir,$successFixture.StartMenu -Force -ErrorAction Stop | Out-Null
     Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'MultiInstanceGuard.ps1') -Content 'old application version'
+    Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -Content 'powershell.exe legacy launcher'
+    Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -Content 'powershell.exe legacy uninstaller'
     Write-TransactionTestFile -Path (Join-Path $successFixture.InstallDir 'user-preserved.txt') -Content 'existing unrelated file'
     Write-TransactionTestFile -Path (Join-Path $successFixture.StartMenu 'old-shortcut-marker.txt') -Content 'old Start Menu content'
 
@@ -275,6 +277,10 @@ try {
     $installedApplication = [System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'MultiInstanceGuard.ps1'))
     Assert-TransactionTest -Condition (-not $successfulUpgrade.Failed) -Description 'An upgrade with both shortcut saves succeeds'
     Assert-TransactionTest -Condition ($installedApplication -ceq $sourceApplication) -Description 'A successful upgrade installs the exact application script from the package'
+    Assert-TransactionTest -Condition (
+        -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Launch-MultiInstanceGuard.bat') -PathType Leaf) -and
+        -not (Test-Path -LiteralPath (Join-Path $successFixture.InstallDir 'Uninstall-MultiInstanceGuard.bat') -PathType Leaf)
+    ) -Description 'A successful upgrade removes legacy BAT wrappers that could resolve a lookalike PowerShell host'
     Assert-TransactionTest -Condition ([System.IO.File]::ReadAllText((Join-Path $successFixture.InstallDir 'user-preserved.txt')) -eq 'existing unrelated file') -Description 'A successful upgrade preserves unrelated files in the installation directory'
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the application shortcut'
     Assert-TransactionTest -Condition (Test-Path -LiteralPath (Join-Path $successFixture.StartMenu 'Désinstaller MultiInstance Guard.lnk') -PathType Leaf) -Description 'A successful upgrade creates the uninstaller shortcut'

@@ -35,7 +35,7 @@ function Get-ApplicationFunctionAst {
 }
 
 $scanAdmissionAst = Get-ApplicationFunctionAst -Name 'Test-ScanAdmission'
-$queuedActionAst = Get-ApplicationFunctionAst -Name 'Invoke-QueuedUiAction'
+$queuedActionAst = Get-ApplicationFunctionAst -Name 'New-QueuedUiCallback'
 . ([scriptblock]::Create($scanAdmissionAst.Extent.Text))
 . ([scriptblock]::Create($queuedActionAst.Extent.Text))
 
@@ -55,22 +55,28 @@ Assert-ExitLifecycleCase (
     (Test-ScanAdmission -ExitRequested $false)
 ) 'A process scan remains admissible before shutdown begins'
 
-# Model an action that was already queued before ExitRequested changed. The
-# dispatcher callback must evaluate the flag again when the action is invoked.
+# Model an action that was already queued before ExitRequested changed. Create
+# the real delegate first, then flip the referenced flag before invoking it.
+$script:ExitRequested = $false
 $script:QueuedActionInvoked = $false
-$blockedActionResult = Invoke-QueuedUiAction -Action {
+$queuedCallback = New-QueuedUiCallback -Action {
     $script:QueuedActionInvoked = $true
-} -ExitRequested $true
+}
+$script:ExitRequested = $true
+$queuedCallback.Invoke()
 Assert-ExitLifecycleCase (
-    (-not $blockedActionResult) -and (-not $script:QueuedActionInvoked)
-) 'A previously queued dispatcher action is ignored after shutdown begins'
+    -not $script:QueuedActionInvoked
+) 'A previously queued dispatcher delegate is ignored after shutdown begins'
 
-$allowedActionResult = Invoke-QueuedUiAction -Action {
+$script:ExitRequested = $false
+$script:QueuedActionInvoked = $false
+$allowedCallback = New-QueuedUiCallback -Action {
     $script:QueuedActionInvoked = $true
-} -ExitRequested $false
+}
+$allowedCallback.Invoke()
 Assert-ExitLifecycleCase (
-    $allowedActionResult -and $script:QueuedActionInvoked
-) 'A queued dispatcher action still runs during normal application lifetime'
+    $script:QueuedActionInvoked
+) 'A queued dispatcher delegate still runs during normal application lifetime'
 
 # Tie the pure decisions to their production call sites. In particular, keep
 # the scan gate before Busy/RunspaceFactory and the callback gate inside the
@@ -88,7 +94,7 @@ Assert-ExitLifecycleCase (
 
 $queueFunction = Get-ApplicationFunctionAst -Name 'Queue-UiAction'
 $queueBody = $queueFunction.Extent.Text
-$queuedGuardIndex = $queueBody.IndexOf('Invoke-QueuedUiAction -Action $Action -ExitRequested ([bool]$script:ExitRequested)',[StringComparison]::Ordinal)
+$queuedGuardIndex = $queueBody.IndexOf('New-QueuedUiCallback -Action $Action',[StringComparison]::Ordinal)
 $beginInvokeIndex = $queueBody.IndexOf('$dispatcher.BeginInvoke($callback',[StringComparison]::Ordinal)
 Assert-ExitLifecycleCase (
     $queuedGuardIndex -ge 0 -and

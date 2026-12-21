@@ -628,6 +628,15 @@ function Refresh-ProcessGrid {
     Update-SelectionActionStates
 }
 
+function Set-ScanUiBusy {
+    param([bool]$Busy)
+
+    $scanButton = Get-Control 'ScanNowButton'
+    $refreshButton = Get-Control 'RefreshProcessesButton'
+    if ($scanButton) { $scanButton.IsEnabled = -not $Busy }
+    if ($refreshButton) { $refreshButton.IsEnabled = -not $Busy }
+}
+
 function Invoke-GuardScan {
     param([switch]$Manual)
     if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return $false }
@@ -685,6 +694,7 @@ try {
         $script:ScanAsyncResult = $asyncResult
         $script:ScanManualPending = [bool]$Manual
         $script:Busy = $true
+        Set-ScanUiBusy -Busy $true
         (Get-Control 'FooterStatus').Text = 'Analyse des processus en cours…'
         if ($script:ScanPollTimer) { $script:ScanPollTimer.Start() }
         return $true
@@ -698,6 +708,7 @@ try {
         }
         $script:Busy = $false
         $script:ScanManualPending = $false
+        Set-ScanUiBusy -Busy $false
         throw
     }
 }
@@ -730,6 +741,7 @@ function Complete-GuardScan {
         $script:ScanAsyncResult = $null
         $script:ScanManualPending = $false
         $script:Busy = $false
+        Set-ScanUiBusy -Busy $false
 
         try { $scanPowerShell.Dispose() } catch { }
         if ($null -ne $scanRunspace) {
@@ -875,6 +887,7 @@ function Stop-GuardScanWorker {
     $script:ScanAsyncResult = $null
     $script:ScanManualPending = $false
     $script:Busy = $false
+    Set-ScanUiBusy -Busy $false
 
     if ($null -ne $scanPowerShell) {
         try { $scanPowerShell.Stop() } catch { }

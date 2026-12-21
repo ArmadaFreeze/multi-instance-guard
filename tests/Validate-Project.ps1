@@ -91,6 +91,11 @@ Assert-Check (
     $mainContent.Contains('$script:ScanPollTimer.Start()') -and
     $mainContent.Contains('$script:ScanPollTimer.Stop()')
 ) 'Résultats asynchrones repris sur le Dispatcher WPF'
+Assert-Check (
+    $mainContent.Contains('function Set-ScanUiBusy') -and
+    $mainContent.Contains("$scanButton.IsEnabled = -not $Busy") -and
+    $mainContent.Contains("$refreshButton.IsEnabled = -not $Busy")
+) 'Commandes de scan désactivées pendant une collecte et réactivées ensuite'
 $workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
 $workerEnd = -1
 if ($workerStart -ge 0) {

@@ -717,7 +717,20 @@ Assert-Check (
     -not $startupLoadBody.Contains('$script:StartWithWindows = $false')
 ) 'Au démarrage, une erreur du planificateur ne devient pas un faux état désactivé'
 
-$startupTaskStart = $startupQueryEnd
+$startupCommandStart = $mainContent.IndexOf('function Invoke-Schtasks {', [System.StringComparison]::Ordinal)
+$startupCommandEnd = $mainContent.IndexOf('function Set-StartupTask {', $startupCommandStart, [System.StringComparison]::Ordinal)
+Assert-Check (($startupCommandStart -ge 0) -and ($startupCommandEnd -gt $startupCommandStart)) 'Wrapper schtasks.exe isolé du PATH'
+$startupCommandBody = $mainContent.Substring($startupCommandStart, $startupCommandEnd - $startupCommandStart)
+Assert-Check (
+    $startupCommandBody.Contains('$systemRoot = [string]$env:SystemRoot') -and
+    $startupCommandBody.Contains("Join-Path $systemRoot 'System32\\schtasks.exe'") -and
+    $startupCommandBody.Contains('Test-Path -LiteralPath $taskExe -PathType Leaf') -and
+    $startupCommandBody.Contains('& $taskExe @Arguments') -and
+    -not $startupCommandBody.Contains('& schtasks.exe') -and
+    -not $mainContent.Contains('& schtasks.exe')
+) 'La commande du Planificateur utilise exclusivement le binaire du dossier Windows'
+
+$startupTaskStart = $startupCommandEnd
 $startupTaskEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupTaskStart, [System.StringComparison]::Ordinal)
 Assert-Check ($startupTaskEnd -gt $startupTaskStart) 'Fonction de configuration de la tâche planifiée trouvée'
 $startupTaskBody = $mainContent.Substring($startupTaskStart, $startupTaskEnd - $startupTaskStart)
@@ -727,7 +740,8 @@ $deletePresenceCheck = $startupTaskBody.IndexOf('if (Test-StartupTaskExists)', $
 $disabledStateUpdate = $startupTaskBody.IndexOf('$script:StartWithWindows = $false', [System.StringComparison]::Ordinal)
 Assert-Check (
     $startupTaskBody.Contains('$taskExists = Test-StartupTaskExists') -and
-    $startupTaskBody.Contains('$createExitCode = $LASTEXITCODE') -and
+    $startupTaskBody.Contains('$createExitCode = Invoke-Schtasks -Arguments @(') -and
+    -not $startupTaskBody.Contains('$LASTEXITCODE') -and
     $startupTaskBody.Contains('if ($createExitCode -ne 0)') -and
     $startupTaskBody.Contains('if (-not (Test-StartupTaskExists))') -and
     ($taskExistsGuard -ge 0) -and
@@ -869,7 +883,7 @@ $startupTaskTestContent = [System.IO.File]::ReadAllText($startupTaskTestPath)
 Assert-Check (
     $startupTaskTestContent.Contains('function Test-StartupTaskExists') -and
     $startupTaskTestContent.Contains('function Unregister-ScheduledTask') -and
-    $startupTaskTestContent.Contains('function schtasks.exe') -and
+    $startupTaskTestContent.Contains('function Invoke-Schtasks') -and
     $startupTaskTestContent.Contains('$script:StartupTaskTestCount -ne 8')
 ) 'La suite de démarrage utilise des mocks et verrouille les 8 scénarios attendus'
 & $startupTaskTestPath

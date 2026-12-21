@@ -81,12 +81,14 @@ try {
     $transactionStarted = $true
 
     if (-not $hadExistingInstallDir) {
-        New-Item -ItemType Directory -Path $installDir -Force -ErrorAction Stop | Out-Null
+        # Set the cleanup flag first so a partially successful New-Item can
+        # still be detected and removed by the rollback handler.
         $createdInstallDir = $true
+        New-Item -ItemType Directory -Path $installDir -Force -ErrorAction Stop | Out-Null
     }
     if (-not $hadExistingStartMenu) {
-        New-Item -ItemType Directory -Path $startMenu -Force -ErrorAction Stop | Out-Null
         $createdStartMenu = $true
+        New-Item -ItemType Directory -Path $startMenu -Force -ErrorAction Stop | Out-Null
     }
 
     $packageFiles = @(

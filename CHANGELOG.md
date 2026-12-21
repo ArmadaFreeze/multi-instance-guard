@@ -13,6 +13,7 @@
 
 ### Corrections
 - Les exclusions Windows, WindowsApps, intégrées et personnalisées filtrent désormais uniquement le mode global ; les règles individuelles restent évaluées indépendamment.
+- La sortie bloque toute nouvelle analyse et ignore les callbacks WPF déjà en attente : le délégué revérifie le drapeau de sortie au moment de son exécution.
 
 ### Performance et stabilité
 - L'inventaire des processus et la lecture de leurs métadonnées s'effectuent dans un runspace PowerShell dédié.
@@ -30,6 +31,7 @@
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation
+- Ajout de `tests/Test-ExitLifecycle.ps1` : six vérifications non destructives couvrent l'admission des scans, l'exécution différée des callbacks et la présence des gardes avant création du runspace.
 - Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture, 7 cas de sélection du keeper et 4 cas de validation d'identité du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.

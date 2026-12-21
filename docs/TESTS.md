@@ -51,7 +51,6 @@ Les **77 cas unitaires simulés** ci-dessus restent distincts des **15 assertion
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que le handle cible demande PROCESS_QUERY_LIMITED_INFORMATION et PROCESS_TERMINATE, que le PID, le chemin, l'heure locale et IsProcessCritical sont lus sur ce handle et que TerminateProcess réutilise le même handle ;
 - vérification que le keeper est épinglé sur un autre handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, que PID/chemin/heure sont lus sur ce handle et que WaitForSingleObject vérifie le même objet noyau avant chaque TerminateProcess ;
-- vérification que le keeper est épinglé sur un autre handle PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, que PID/chemin/heure sont lus sur ce handle et que WaitForSingleObject vérifie le même objet noyau avant chaque TerminateProcess ;
 - vérification que FILETIME est converti en heure locale pour correspondre à Process.StartTime ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation du répertoire système obtenu via `[System.Environment]::SystemDirectory`, des chemins `APPDATA`/`LOCALAPPDATA` et de Windows PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;

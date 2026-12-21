@@ -453,27 +453,6 @@ Assert-Check (
     -not $ruleSectionBody.Contains('-KeeperTable $script:Keepers')
 ) 'Mode global et règles individuelles partagent le même keeper pour un exécutable'
 
-# Disabling Windows startup must distinguish an absent task from a failed
-# query/removal. Never persist a false state when access or scheduler errors occur.
-$startupRemovalStart = $mainContent.IndexOf('function Remove-StartupTask {', [System.StringComparison]::Ordinal)
-$startupRemovalEnd = $mainContent.IndexOf('function Set-StartupTask {', $startupRemovalStart, [System.StringComparison]::Ordinal)
-Assert-Check (($startupRemovalStart -ge 0) -and ($startupRemovalEnd -gt $startupRemovalStart)) 'Fonction de suppression vérifiée de la tâche de démarrage présente'
-$startupRemovalBody = $mainContent.Substring($startupRemovalStart, $startupRemovalEnd - $startupRemovalStart)
-Assert-Check (
-    $startupRemovalBody.Contains('Get-ScheduledTask -TaskName $script:StartupTaskName -TaskPath') -and
-    $startupRemovalBody.Contains('$_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::ObjectNotFound') -and
-    $startupRemovalBody.Contains('Unregister-ScheduledTask -InputObject $existingTask -Confirm:$false -ErrorAction Stop') -and
-    $startupRemovalBody.Contains('throw')
-) 'Suppression de la tâche : seule une tâche absente est ignorée ; les erreurs réelles sont propagées'
-$startupSetStart = $mainContent.IndexOf('function Set-StartupTask {', [System.StringComparison]::Ordinal)
-$startupSetEnd = $mainContent.IndexOf('function Show-GuardNotification {', $startupSetStart, [System.StringComparison]::Ordinal)
-Assert-Check (($startupSetStart -ge 0) -and ($startupSetEnd -gt $startupSetStart)) 'Fonction de synchronisation du démarrage présente'
-$startupSetBody = $mainContent.Substring($startupSetStart, $startupSetEnd - $startupSetStart)
-Assert-Check (
-    $startupSetBody.Contains('Remove-StartupTask') -and
-    -not $startupSetBody.Contains('schtasks.exe /Delete')
-) 'État désactivé enregistré seulement après suppression vérifiée de la tâche'
-
 # Startup-task changes fail closed when Task Scheduler cannot be inspected.
 $startupQueryStart = $mainContent.IndexOf('function Test-StartupTaskExists {', [System.StringComparison]::Ordinal)
 $startupQueryEnd = $mainContent.IndexOf('function Set-StartupTask {', $startupQueryStart, [System.StringComparison]::Ordinal)

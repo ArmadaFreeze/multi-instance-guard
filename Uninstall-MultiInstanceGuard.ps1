@@ -12,8 +12,8 @@ if (-not [string]::Equals([string]$confirmation, 'OUI', [StringComparison]::Ordi
 # Resolve and validate every removal target before deleting the scheduled task
 # or either profile folder. A missing/malformed profile path must not produce a
 # half-uninstall in which the shortcuts are removed but the application remains.
-$systemRoot = $env:SystemRoot
-if ([string]::IsNullOrWhiteSpace($systemRoot) -or -not [IO.Path]::IsPathRooted($systemRoot) -or -not (Test-Path -LiteralPath $systemRoot -PathType Container)) {
+$systemDirectory = [string][System.Environment]::SystemDirectory
+if ([string]::IsNullOrWhiteSpace($systemDirectory) -or -not [IO.Path]::IsPathRooted($systemDirectory) -or -not (Test-Path -LiteralPath $systemDirectory -PathType Container)) {
     throw 'The Windows system directory could not be resolved. No application files were removed.'
 }
 
@@ -95,9 +95,9 @@ try {
     $task = 'MultiInstanceGuard'
     $taskExists = Test-ScheduledTaskExists -TaskName $task
 if ($taskExists) {
-    # Use the validated Windows system directory for both attempts. Do not let
-    # PATH resolution select a different executable while uninstalling.
-    $taskExe = Join-Path $systemRoot 'System32\schtasks.exe'
+    # Resolve the system executable from the OS, not the inherited environment
+    # or PATH. The same trusted path is used for both attempts.
+    $taskExe = Join-Path $systemDirectory 'schtasks.exe'
     if (-not (Test-Path -LiteralPath $taskExe -PathType Leaf)) {
         throw ("schtasks.exe could not be found at the validated system path. No application files were removed: {0}" -f $taskExe)
     }

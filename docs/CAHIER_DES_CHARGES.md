@@ -156,7 +156,9 @@ Les paramètres peuvent être modifiés dans l'interface. Les valeurs sont persi
 - Historique mémoire limité.
 - Journal sur disque soumis à rotation.
 - Configuration écrite via un fichier temporaire avant remplacement et sauvegarde précédente.
-- Limite actuelle : l'énumération et une partie du traitement sont synchrones sur le thread UI, ce qui peut provoquer des ralentissements ponctuels.
+- L'inventaire des processus (énumération, lecture du chemin et de l'heure de démarrage) est déplacé dans un runspace PowerShell distinct ; le worker retourne uniquement des métadonnées et libère ses objets `Process`.
+- Le regroupement, l'évaluation des règles, les décisions de protection, les vérifications d'identité avant fermeture et les mises à jour WPF restent sur le thread UI / dispatcher.
+- Le chemin asynchrone est en attente de validation fonctionnelle Windows PowerShell 5.1 : réactivité UI, absence de chevauchement, pause pendant un scan, processus disparaissant pendant l'inventaire et fermeture pendant un scan.
 
 ## 9. Données locales et fichiers
 
@@ -231,7 +233,7 @@ Ces contrôles ne remplacent pas un parse du script par Windows PowerShell 5.1 n
 
 Ces pistes ne sont pas annoncées comme déjà implémentées :
 
-1. Déplacer l'énumération et l'analyse des processus hors du thread UI, puis mettre à jour l'interface via le dispatcher.
+1. Valider et mesurer l'inventaire asynchrone sur Windows ; ajouter des essais de charge, pause pendant scan, annulation à la fermeture et processus qui disparaissent pendant l'inventaire.
 2. Ajouter un mode simulation détaillé montrant explicitement quel processus serait conservé ou fermé.
 3. Ajouter une page de diagnostic et un bouton de collecte d'un rapport anonymisable.
 4. Ajouter des tests automatisés PowerShell exécutés dans une CI Windows.

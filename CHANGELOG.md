@@ -22,7 +22,7 @@
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation
-- Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture et 7 cas de sélection du keeper (35 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
+- Ajout de 9 cas de comparaison d'identité, 19 cas de politique de fermeture et 7 cas de sélection du keeper et 4 cas de validation du keeper avant fermeture (39 cas non destructifs au total), dont les PID réutilisés, les identités incomplètes et le partage du keeper entre mode global et règle individuelle.
 - Ajout de cas purs vérifiant l'invalidation après pause/reprise et le maintien du traitement explicite des scans manuels.
 - Extension de la validation statique Windows PowerShell 5.1 pour vérifier les barrières de sécurité et le cycle de vie du worker.
 - Mise à jour du cahier des charges, du guide de tests et des métadonnées de génération EXE.

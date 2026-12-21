@@ -210,7 +210,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
 | T-07 | Réduire puis ouvrir le menu de l'icône. | Le clic droit, les actions et la restauration de fenêtre restent réactifs. | À confirmer sur Windows ; correctif 2.0.2 statiquement validé |
 | T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
-| T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé. | Le résultat du scan antérieur est invalidé ; aucune détection ni fermeture tardive n'est appliquée ; un scan manuel conserve son comportement explicite. | Tests purs ajoutés ; scénario WPF réel à exécuter sur Windows |
+| T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé ; demander aussi une analyse manuelle pendant la pause depuis l'interface et le menu de notification. | Le résultat automatique antérieur est invalidé ; un scan manuel reste autorisé sans lever la pause ni réactiver les scans périodiques. | Tests de décision et garde statique ajoutés ; scénario WPF réel à exécuter sur Windows |
 | T-09 | Exporter le journal TXT et CSV. | Les fichiers exportés sont lisibles et contiennent les événements affichés. | À exécuter sur Windows |
 | T-10 | Sauvegarder puis restaurer la configuration. | Les règles et paramètres sont restaurés après confirmation. | À exécuter sur Windows |
 | T-11 | Activer puis désactiver le démarrage Windows. | La tâche planifiée est créée puis supprimée. | À exécuter sur Windows |

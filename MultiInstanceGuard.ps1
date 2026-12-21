@@ -827,6 +827,9 @@ function Refresh-ProcessGrid {
 function Invoke-GuardScan {
     param([switch]$Manual)
 
+    # A queued dispatcher action must not start a new worker after shutdown begins.
+    if ($script:ExitRequested) { return $false }
+
     if ($script:Busy) {
         if ($Manual) { Add-Log 'Une analyse est déjà en cours ; la nouvelle demande a été ignorée.' 'WARN' }
         return $false

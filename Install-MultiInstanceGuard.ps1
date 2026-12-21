@@ -38,31 +38,34 @@ foreach ($file in $requiredFiles) {
 if (-not (Test-Path -LiteralPath $sourceScript -PathType Leaf)) {
     throw 'MultiInstanceGuard.ps1 is missing from this package.'
 }
+$createdInstallDir = $false
+$createdStartMenu = $false
 $wsh = New-Object -ComObject WScript.Shell -ErrorAction Stop
 try {
     if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+        $createdInstallDir = $true
+    }
+    if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
+        New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
+        $createdStartMenu = $true
     }
 
-$packageFiles = @(
-    'MultiInstanceGuard.ps1',
-    'Launch-MultiInstanceGuard.bat',
-    'Build-EXE.ps1',
-    'Uninstall-MultiInstanceGuard.ps1',
-    'Uninstall-MultiInstanceGuard.bat',
-    'MultiInstanceGuard.ico',
-    'README.txt'
-)
-foreach ($file in $packageFiles) {
-    $source = Join-Path $PSScriptRoot $file
-    if (Test-Path -LiteralPath $source -PathType Leaf) {
-        Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
+    $packageFiles = @(
+        'MultiInstanceGuard.ps1',
+        'Launch-MultiInstanceGuard.bat',
+        'Build-EXE.ps1',
+        'Uninstall-MultiInstanceGuard.ps1',
+        'Uninstall-MultiInstanceGuard.bat',
+        'MultiInstanceGuard.ico',
+        'README.txt'
+    )
+    foreach ($file in $packageFiles) {
+        $source = Join-Path $PSScriptRoot $file
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            Copy-Item -LiteralPath $source -Destination (Join-Path $installDir $file) -Force
+        }
     }
-}
-
-if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
-    New-Item -ItemType Directory -Path $startMenu -Force | Out-Null
-}
 
     $appShortcut = $wsh.CreateShortcut((Join-Path $startMenu 'MultiInstance Guard.lnk'))
     $appShortcut.TargetPath = $powerShellExe
@@ -84,6 +87,25 @@ if (-not (Test-Path -LiteralPath $startMenu -PathType Container)) {
         $uninstallShortcut.IconLocation = $iconFile
     }
     $uninstallShortcut.Save()
+}
+catch {
+    # Roll back only directories created by this invocation. Existing
+    # installations and pre-existing Start Menu content are never removed.
+    if ($createdStartMenu) {
+        try {
+            if (Test-Path -LiteralPath $startMenu -PathType Container) {
+                Remove-Item -LiteralPath $startMenu -Recurse -Force -ErrorAction Stop
+            }
+        } catch { }
+    }
+    if ($createdInstallDir) {
+        try {
+            if (Test-Path -LiteralPath $installDir -PathType Container) {
+                Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction Stop
+            }
+        } catch { }
+    }
+    throw
 }
 finally {
     if ($null -ne $wsh) {

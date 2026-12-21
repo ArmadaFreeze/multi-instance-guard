@@ -47,6 +47,6 @@ Pour chaque essai, consigner séparément :
 
 Une réussite du workflow statique ne vaut jamais validation fonctionnelle de WPF, de Windows Forms, du shell, de l'UAC ou de la génération EXE.
 
-## Tests d'identité du processus
+## Tests d'identité et de décision de fermeture
 
-Le workflow exécute également `tests/Test-ProcessIdentity.ps1` sous Windows PowerShell 5.1. Ces tests isolés extraient uniquement la fonction pure `Test-ProcessIdentity` et couvrent neuf cas : identité conforme, chemin insensible à la casse, chemin différent, heure de démarrage différente ou indisponible au scan ou à la revalidation, chemin courant inaccessible, chemin capturé absent et chemin courant vide. Ils ne démarrent pas WPF et ne ferment aucun processus réel.
+Le workflow exécute `tests/Test-ProcessIdentity.ps1` sous Windows PowerShell 5.1. Le script extrait les fonctions pures de l'AST PowerShell et exécute 9 cas de comparaison d'identité et 16 cas de politique de fermeture : PID de l'application, PID relu différent, chemins absents ou modifiés, heures de démarrage manquantes ou différentes, noms de processus Windows critiques, tout chemin sous le dossier Windows et toutes les instances de l'EXE MultiInstance Guard compilé. Ces tests ne démarrent pas WPF et ne ferment aucun processus réel.

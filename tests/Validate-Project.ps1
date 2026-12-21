@@ -157,6 +157,18 @@ Assert-Check (
     $mainContent.Contains('Property="IsKeyboardFocusWithin"')
 ) 'États de focus clavier visibles sur les contrôles interactifs'
 
+# Tray scan requests must not report a new scan when one is already in progress.
+$trayScanStart = $mainContent.IndexOf('$menuScan.Add_Click({',[System.StringComparison]::Ordinal)
+$trayScanEnd = $mainContent.IndexOf('$menuPause.Add_Click({',$trayScanStart,[System.StringComparison]::Ordinal)
+if (($trayScanStart -lt 0) -or ($trayScanEnd -le $trayScanStart)) {
+    throw 'The tray scan handler could not be located.'
+}
+$trayScanBody = $mainContent.Substring($trayScanStart,$trayScanEnd - $trayScanStart)
+Assert-Check (
+    $trayScanBody.Contains('$previousTask = $script:ScanTask') -and
+    $trayScanBody.Contains('$null -eq $previousTask -and $null -ne $script:ScanTask')
+) 'Retour du menu de notification cohérent avec le démarrage effectif du scan'
+
 # Compile the embedded C# process reader with the .NET compiler available to
 # Windows PowerShell 5.1. This validates the actual worker source without
 # starting a process scan or changing any process state.

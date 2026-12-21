@@ -1504,8 +1504,11 @@ $menuScan.Add_Click({
         $script:PauseCheck.IsChecked = $false
         $menuPause.Checked = $false
         try {
+            $previousTask = $script:ScanTask
             Invoke-GuardScan
-            Add-Log 'Analyse demandée depuis la zone de notification.'
+            if ($null -eq $previousTask -and $null -ne $script:ScanTask) {
+                Add-Log 'Analyse demandée depuis la zone de notification.'
+            }
         } catch {
             Add-Log $_.Exception.Message 'ERROR'
         }

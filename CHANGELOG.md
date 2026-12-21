@@ -11,6 +11,9 @@
 - En mode compilé, si le chemin de l'EXE applicatif ne peut pas être déterminé, toute fermeture automatique est refusée.
 - Le mode aperçu reste le comportement par défaut ; la fermeture automatique demeure opt-in.
 
+### Corrections
+- Les exclusions Windows, WindowsApps, intégrées et personnalisées filtrent désormais uniquement le mode global ; les règles individuelles restent évaluées indépendamment.
+
 ### Performance et stabilité
 - L'inventaire des processus et la lecture de leurs métadonnées s'effectuent dans un runspace PowerShell dédié.
 - Les handles des objets Process sont libérés dans le worker ; seules les métadonnées sont transmises à l'interface.

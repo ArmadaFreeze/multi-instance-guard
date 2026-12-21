@@ -2,7 +2,7 @@
 
 ## Validation automatisée
 
-Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main**, à chaque Pull Request visant **main** et sur déclenchement manuel.
+Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main**, **feature/***, **fix/*** ou **ci/***, à chaque Pull Request visant **main** et sur déclenchement manuel.
 
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Validate-Project.ps1 effectue des contrôles statiques sans lancer l'application :
 
@@ -12,6 +12,8 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Val
 - résolution des références littérales Get-Control ;
 - vérification de quelques invariants de sécurité : mode aperçu initial, mode global désactivé, exclusion du PID applicatif et revalidation de l'identité du processus avant Kill() ;
 - vérification de l'acheminement des actions de la zone de notification vers le Dispatcher WPF et de la libération des ressources.
+- comparaison du SHA-256 de `MultiInstanceGuard.ps1` avec son entrée dans `SHA256SUMS.txt` ;
+- vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles.
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 

@@ -770,7 +770,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="650" MinWidth="980"
+        Title="MultiInstance Guard" Height="820" Width="1320" MinHeight="600" MinWidth="760"
         WindowStartupLocation="CenterScreen" Background="#0A1020" Foreground="#E7EDF7"
         FontFamily="Segoe UI" ResizeMode="CanResize" UseLayoutRounding="True">
   <Window.Resources>
@@ -793,6 +793,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#8DB8FF"/><Setter TargetName="Bd" Property="BorderThickness" Value="2"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -802,6 +803,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Style.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#75A9FF"/><Setter Property="BorderThickness" Value="2"/></Trigger></Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
@@ -818,6 +820,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/><Setter Property="EnableColumnVirtualization" Value="True"/><Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
@@ -827,7 +830,9 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/><Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/><Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
     </Style>
+    <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="8,6"/><Setter Property="Margin" Value="0,1"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#172A45"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#244B78"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#4D8DFF"/></Trigger></Style.Triggers></Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#A9BAD1"/><Setter Property="Background" Value="Transparent"/>
       <Setter Property="Padding" Value="18,12"/><Setter Property="FontWeight" Value="SemiBold"/>
@@ -857,24 +862,24 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         </StackPanel>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Border Background="#13352F" BorderBrush="#245E4F" BorderThickness="1" CornerRadius="18" Padding="12,8" Margin="0,0,10,0">
+        <Border x:Name="AdminBadge" Background="#13352F" BorderBrush="#245E4F" BorderThickness="1" CornerRadius="18" Padding="12,8" Margin="0,0,10,0">
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
-        <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
+        <Border x:Name="VersionBadge" Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
           <TextBlock Text="VERSION 2.0.2" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
     <!-- At-a-glance state and safety banner -->
     <Border Grid.Row="1" Background="#13233B" BorderBrush="#2B4A73" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
-      <Grid>
+      <Grid x:Name="StatusGrid"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="0"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel>
+        <StackPanel Grid.Row="0" Grid.Column="0">
           <TextBlock Text="ÉTAT DE LA SURVEILLANCE" Foreground="#80ADFF" FontSize="10" FontWeight="Bold"/>
           <TextBlock x:Name="StatusText" Text="Initialisation…" Foreground="#EEF4FD" FontSize="14" FontWeight="SemiBold" Margin="0,5,0,2"/>
           <TextBlock x:Name="LastScanText" Text="Aucune analyse effectuée" Foreground="#9FB3CC" FontSize="11"/>
         </StackPanel>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+        <StackPanel x:Name="ModeControls" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
           <CheckBox x:Name="PauseCheck" Content="Mettre en pause" Margin="0,0,16,0"/>
           <CheckBox x:Name="GlobalCheck" Content="Mode global" FontWeight="SemiBold" Margin="0,0,16,0"/>
           <CheckBox x:Name="EnforceCheck" Content="Fermeture automatique" Foreground="#F6C779" FontWeight="SemiBold" Margin="0"/>
@@ -888,7 +893,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Margin="16">
             <TextBlock Text="Tableau de bord" FontSize="21" FontWeight="SemiBold" Foreground="#F4F7FC"/>
             <TextBlock Text="Un résumé clair de la protection et de lʼactivité de votre système." FontSize="12" Foreground="#91A2BA" Margin="0,4,0,17"/>
-            <UniformGrid Columns="4" Margin="0,0,0,16">
+            <UniformGrid x:Name="DashboardStatsGrid" Columns="4" Margin="0,0,0,16">
               <Border Background="#14243B" BorderBrush="#2B4160" BorderThickness="1" CornerRadius="11" Padding="15" Margin="0,0,10,0">
                 <StackPanel><TextBlock Text="RÈGLES ACTIVES" Foreground="#9EB4D0" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="StatRules" Text="0" FontSize="28" FontWeight="Bold" Foreground="#83B3FF" Margin="0,7,0,0"/><TextBlock Text="Programmes surveillés" Foreground="#8296B0" FontSize="11"/></StackPanel>
               </Border>
@@ -902,9 +907,9 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 <StackPanel><TextBlock Text="ANALYSES" Foreground="#9EB4D0" FontSize="10" FontWeight="Bold"/><TextBlock x:Name="StatScans" Text="0" FontSize="28" FontWeight="Bold" Foreground="#7CE0BA" Margin="0,7,0,0"/><TextBlock Text="Depuis le démarrage" Foreground="#8296B0" FontSize="11"/></StackPanel>
               </Border>
             </UniformGrid>
-            <Grid>
+            <Grid x:Name="DashboardCardsGrid"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="0"/></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="0.9*"/></Grid.ColumnDefinitions>
-              <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="17">
+              <Border x:Name="DashboardProtectionPanel" Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="17">
                 <StackPanel>
                   <TextBlock Text="Protection" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="Les règles individuelles fonctionnent même lorsque le mode global est désactivé." FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,12"/>
@@ -921,7 +926,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                   </Border>
                 </StackPanel>
               </Border>
-              <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="17">
+              <Border x:Name="DashboardQuickPanel" Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="17">
                 <StackPanel>
                   <TextBlock Text="Accès rapide" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
                   <Button x:Name="AddRuleQuickButton" Content="+ Ajouter un programme à protéger" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
@@ -942,11 +947,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       </TabItem>
       <!-- PROTECTION -->
       <TabItem Header="Protection et processus">
-        <Grid Margin="14">
+        <Grid x:Name="ProtectionLayout" Margin="14">
           <Grid.RowDefinitions><RowDefinition Height="1.15*"/><RowDefinition Height="14"/><RowDefinition Height="1.2*"/></Grid.RowDefinitions>
-          <Grid Grid.Row="0">
+          <Grid x:Name="ProtectionPanelsGrid" Grid.Row="0"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
             <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="0.85*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
+            <Border x:Name="RulesPanel" Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Programmes protégés" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Une règle par chemin exact de fichier EXE." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
                 <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" />
@@ -960,7 +965,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 </WrapPanel>
               </Grid>
             </Border>
-            <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
+            <Border x:Name="ExclusionsPanel" Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1"/>
@@ -993,8 +998,8 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="17">
           <TextBlock Text="Paramètres de lʼapplication" FontSize="21" FontWeight="SemiBold"/>
           <TextBlock Text="Personnalisez la surveillance, la sécurité et le comportement de la fenêtre." Foreground="{StaticResource Muted}" FontSize="11.5" Margin="0,4,0,16"/>
-          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
+          <Grid x:Name="SettingsColumnsGrid"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="0"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="SettingsComfortPanel" Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Démarrage et confort" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="StartupCheck" Content="Démarrer avec Windows"/>
                 <CheckBox x:Name="TrayCheck" Content="Réduire dans la zone de notification"/>
@@ -1010,7 +1015,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 <CheckBox x:Name="ShowTrayHintCheck" Content="Afficher une info-bulle lors de la réduction"/>
               </StackPanel>
             </Border>
-            <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
+            <Border x:Name="SettingsSafetyPanel" Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="16">
               <StackPanel><TextBlock Text="Sécurité et exclusions" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
                 <CheckBox x:Name="ProtectCriticalCheck" Content="Ne jamais fermer les processus système critiques"/>
                 <CheckBox x:Name="ExcludeWindowsCheck" Content="Exclure le dossier Windows du mode global"/>
@@ -1045,6 +1050,128 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Get-Control([string]$Name) { return $script:Window.FindName($Name) }
+
+
+function Set-AdaptiveLayout {
+    if ($null -eq $script:Window) { return }
+    $width = [double]$script:Window.ActualWidth
+    if ($width -le 0) { return }
+    $compact = ($width -lt 1080)
+    if ($null -ne $script:AdaptiveCompact -and $script:AdaptiveCompact -eq $compact) { return }
+    $script:AdaptiveCompact = $compact
+
+    $star = [System.Windows.GridLength]::new(1,[System.Windows.GridUnitType]::Star)
+    $zero = [System.Windows.GridLength]::new(0,[System.Windows.GridUnitType]::Pixel)
+    $status = Get-Control 'StatusGrid'
+    $mode = Get-Control 'ModeControls'
+    $dashboard = Get-Control 'DashboardCardsGrid'
+    $dashboardProtection = Get-Control 'DashboardProtectionPanel'
+    $dashboardQuick = Get-Control 'DashboardQuickPanel'
+    $protection = Get-Control 'ProtectionPanelsGrid'
+    $rules = Get-Control 'RulesPanel'
+    $exclusions = Get-Control 'ExclusionsPanel'
+    $protectionRoot = Get-Control 'ProtectionLayout'
+    $settings = Get-Control 'SettingsColumnsGrid'
+    $comfort = Get-Control 'SettingsComfortPanel'
+    $safety = Get-Control 'SettingsSafetyPanel'
+
+    if ($compact) {
+        $status.RowDefinitions[1].Height = [System.Windows.GridLength]::Auto
+        [System.Windows.Controls.Grid]::SetRow($mode,1)
+        [System.Windows.Controls.Grid]::SetColumn($mode,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($mode,2)
+        $mode.Orientation = [System.Windows.Controls.Orientation]::Vertical
+        (Get-Control 'AdminBadge').Visibility = [System.Windows.Visibility]::Collapsed
+        (Get-Control 'VersionBadge').Visibility = [System.Windows.Visibility]::Collapsed
+
+        (Get-Control 'DashboardStatsGrid').Columns = 2
+        $dashboard.ColumnDefinitions[0].Width = $star
+        $dashboard.ColumnDefinitions[1].Width = $zero
+        $dashboard.ColumnDefinitions[2].Width = $zero
+        $dashboard.RowDefinitions[0].Height = [System.Windows.GridLength]::Auto
+        $dashboard.RowDefinitions[1].Height = [System.Windows.GridLength]::Auto
+        [System.Windows.Controls.Grid]::SetRow($dashboardProtection,0)
+        [System.Windows.Controls.Grid]::SetColumn($dashboardProtection,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($dashboardProtection,3)
+        [System.Windows.Controls.Grid]::SetRow($dashboardQuick,1)
+        [System.Windows.Controls.Grid]::SetColumn($dashboardQuick,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($dashboardQuick,3)
+
+        $protection.ColumnDefinitions[0].Width = $star
+        $protection.ColumnDefinitions[1].Width = $zero
+        $protection.ColumnDefinitions[2].Width = $zero
+        $protection.RowDefinitions[0].Height = $star
+        $protection.RowDefinitions[1].Height = $star
+        [System.Windows.Controls.Grid]::SetRow($rules,0)
+        [System.Windows.Controls.Grid]::SetColumn($rules,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($rules,3)
+        [System.Windows.Controls.Grid]::SetRow($exclusions,1)
+        [System.Windows.Controls.Grid]::SetColumn($exclusions,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($exclusions,3)
+        $protectionRoot.RowDefinitions[0].Height = [System.Windows.GridLength]::new(1.45,[System.Windows.GridUnitType]::Star)
+        $protectionRoot.RowDefinitions[2].Height = [System.Windows.GridLength]::new(1.1,[System.Windows.GridUnitType]::Star)
+
+        $settings.ColumnDefinitions[0].Width = $star
+        $settings.ColumnDefinitions[1].Width = $zero
+        $settings.ColumnDefinitions[2].Width = $zero
+        $settings.RowDefinitions[0].Height = [System.Windows.GridLength]::Auto
+        $settings.RowDefinitions[1].Height = [System.Windows.GridLength]::Auto
+        [System.Windows.Controls.Grid]::SetRow($comfort,0)
+        [System.Windows.Controls.Grid]::SetColumn($comfort,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($comfort,3)
+        [System.Windows.Controls.Grid]::SetRow($safety,1)
+        [System.Windows.Controls.Grid]::SetColumn($safety,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($safety,3)
+    } else {
+        $status.RowDefinitions[1].Height = $zero
+        [System.Windows.Controls.Grid]::SetRow($mode,0)
+        [System.Windows.Controls.Grid]::SetColumn($mode,1)
+        [System.Windows.Controls.Grid]::SetColumnSpan($mode,1)
+        $mode.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+        (Get-Control 'AdminBadge').Visibility = [System.Windows.Visibility]::Visible
+        (Get-Control 'VersionBadge').Visibility = [System.Windows.Visibility]::Visible
+
+        (Get-Control 'DashboardStatsGrid').Columns = 4
+        $dashboard.ColumnDefinitions[0].Width = [System.Windows.GridLength]::new(1.1,[System.Windows.GridUnitType]::Star)
+        $dashboard.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(14,[System.Windows.GridUnitType]::Pixel)
+        $dashboard.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(0.9,[System.Windows.GridUnitType]::Star)
+        $dashboard.RowDefinitions[0].Height = [System.Windows.GridLength]::Auto
+        $dashboard.RowDefinitions[1].Height = $zero
+        [System.Windows.Controls.Grid]::SetRow($dashboardProtection,0)
+        [System.Windows.Controls.Grid]::SetColumn($dashboardProtection,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($dashboardProtection,1)
+        [System.Windows.Controls.Grid]::SetRow($dashboardQuick,0)
+        [System.Windows.Controls.Grid]::SetColumn($dashboardQuick,2)
+        [System.Windows.Controls.Grid]::SetColumnSpan($dashboardQuick,1)
+
+        $protection.ColumnDefinitions[0].Width = [System.Windows.GridLength]::new(1.15,[System.Windows.GridUnitType]::Star)
+        $protection.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(14,[System.Windows.GridUnitType]::Pixel)
+        $protection.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(0.85,[System.Windows.GridUnitType]::Star)
+        $protection.RowDefinitions[0].Height = $star
+        $protection.RowDefinitions[1].Height = $zero
+        [System.Windows.Controls.Grid]::SetRow($rules,0)
+        [System.Windows.Controls.Grid]::SetColumn($rules,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($rules,1)
+        [System.Windows.Controls.Grid]::SetRow($exclusions,0)
+        [System.Windows.Controls.Grid]::SetColumn($exclusions,2)
+        [System.Windows.Controls.Grid]::SetColumnSpan($exclusions,1)
+        $protectionRoot.RowDefinitions[0].Height = [System.Windows.GridLength]::new(1.15,[System.Windows.GridUnitType]::Star)
+        $protectionRoot.RowDefinitions[2].Height = [System.Windows.GridLength]::new(1.2,[System.Windows.GridUnitType]::Star)
+
+        $settings.ColumnDefinitions[0].Width = $star
+        $settings.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(14,[System.Windows.GridUnitType]::Pixel)
+        $settings.ColumnDefinitions[2].Width = $star
+        $settings.RowDefinitions[0].Height = [System.Windows.GridLength]::Auto
+        $settings.RowDefinitions[1].Height = $zero
+        [System.Windows.Controls.Grid]::SetRow($comfort,0)
+        [System.Windows.Controls.Grid]::SetColumn($comfort,0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($comfort,1)
+        [System.Windows.Controls.Grid]::SetRow($safety,0)
+        [System.Windows.Controls.Grid]::SetColumn($safety,2)
+        [System.Windows.Controls.Grid]::SetColumnSpan($safety,1)
+    }
+}
+
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
 $script:RulesGrid = Get-Control 'RulesGrid'
@@ -1481,6 +1608,7 @@ $script:Timer.Add_Tick({
         catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })
+$script:Window.Add_SizeChanged({ Set-AdaptiveLayout })
 $script:Window.Add_StateChanged({
     if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized -and $script:MinimizeToTray) {
         $script:Window.ShowInTaskbar = $false
@@ -1552,6 +1680,7 @@ $script:Timer.Start()
 # A regular Show() plus Dispatcher.Run() keeps the app responsive and still
 # allows the tray icon and its native context menu to receive shell messages.
 [void]$script:Window.Show()
+Set-AdaptiveLayout
 if ($StartMinimized) {
     $script:Window.Dispatcher.BeginInvoke([Action]{
         if ($script:Window -and $script:Window.IsVisible) {

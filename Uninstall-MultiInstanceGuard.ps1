@@ -78,7 +78,7 @@ if ($taskExists) {
     & schtasks.exe /Delete /TN $task /F 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'Administrator permission is required only to remove the scheduled startup task.' -ForegroundColor Yellow
-        $taskExe = Join-Path $env:SystemRoot 'System32\\schtasks.exe'
+        $taskExe = Join-Path $env:SystemRoot 'System32\schtasks.exe'
         try {
             $taskProcess = Start-Process -FilePath $taskExe -ArgumentList '/Delete /TN "MultiInstanceGuard" /F' -Verb RunAs -Wait -PassThru -ErrorAction Stop
         } catch {

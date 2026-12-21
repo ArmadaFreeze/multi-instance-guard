@@ -81,6 +81,7 @@ Assert-Contract (
     $uninstaller.Contains('$taskFolder.GetTasks(1)') -and
     $uninstaller.Contains('[StringComparison]::OrdinalIgnoreCase')
 ) 'Scheduled task inventory uses the Task Scheduler COM API'
+Assert-Contract ($uninstaller.Contains("'System32\schtasks.exe'") -and -not $uninstaller.Contains("'System32\\schtasks.exe'")) 'The elevated schtasks.exe path uses a single Windows path separator'
 Assert-Contract ($uninstaller.Contains('schtasks.exe /Delete')) 'The optional logon task is removed'
 
 $taskInventoryStart = $uninstaller.IndexOf('$taskFolder.GetTasks(1)',[System.StringComparison]::Ordinal)

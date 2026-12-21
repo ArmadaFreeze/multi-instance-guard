@@ -34,6 +34,8 @@ $powerShellValidation = $installer.IndexOf('Windows PowerShell 5.1 could not be 
 $wshCreation = $installer.IndexOf('New-Object -ComObject WScript.Shell -ErrorAction Stop',[System.StringComparison]::Ordinal)
 $installFolderCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $installDir',[System.StringComparison]::Ordinal)
 $startMenuCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $startMenu',[System.StringComparison]::Ordinal)
+$createdInstallDirFlag = $installer.IndexOf('$createdInstallDir = $true',[System.StringComparison]::Ordinal)
+$createdStartMenuFlag = $installer.IndexOf('$createdStartMenu = $true',[System.StringComparison]::Ordinal)
 $backupRootCreation = $installer.IndexOf('New-Item -ItemType Directory -Path $backupRoot',[System.StringComparison]::Ordinal)
 $firstPackageCopy = $installer.IndexOf('Copy-Item -LiteralPath $source',[System.StringComparison]::Ordinal)
 $backupInstallCopy = $installer.IndexOf('Copy-DirectoryContents -SourcePath $installDir -DestinationPath $installBackup',[System.StringComparison]::Ordinal)
@@ -60,7 +62,11 @@ Assert-Contract (
     $backupRootCreation -gt $wshCreation -and
     $backupInstallCopy -gt $backupRootCreation -and
     $installFolderCreation -gt $transactionStart -and
+    $createdInstallDirFlag -gt $transactionStart -and
+    $createdInstallDirFlag -lt $installFolderCreation -and
     $startMenuCreation -gt $installFolderCreation -and
+    $createdStartMenuFlag -gt $installFolderCreation -and
+    $createdStartMenuFlag -lt $startMenuCreation -and
     $backupInstallCopy -gt $wshCreation -and
     $backupStartMenuCopy -gt $backupInstallCopy -and
     $transactionStart -gt $backupStartMenuCopy -and

@@ -18,6 +18,7 @@
 - Lorsque le mode global et une règle individuelle couvrent le même programme, les deux parcours partagent le même keeper pour éviter des décisions contradictoires.
 - Un compteur d'état invalide tout résultat de scan automatique si une pause puis une reprise survient avant sa finalisation ; les scans manuels restent explicitement séparés.
 - Une analyse manuelle depuis le menu de notification ne lève pas la pause de la surveillance automatique.
+- La restauration d'une configuration synchronise l'intervalle réel du timer, les états du menu de notification et la tâche planifiée de démarrage Windows.
 - Les hôtes `powershell.exe` et `pwsh.exe` sont protégés en mode script pour ne pas fermer une instance hébergeant MultiInstance Guard.
 
 ### Qualité et validation

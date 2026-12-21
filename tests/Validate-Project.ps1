@@ -198,6 +198,43 @@ Assert-Check (
     $mainContent.Contains('Dispose-ScanResources')
 ) 'Arrêt et libération des ressources de scan à la fermeture de l’application'
 
+
+# Keep the distributed application checksum aligned with the actual source bytes.
+$manifestPath = Join-Path $repositoryRoot 'SHA256SUMS.txt'
+$manifestLines = @(Get-Content -LiteralPath $manifestPath -ErrorAction Stop)
+$mainManifestEntry = @(
+    $manifestLines | Where-Object {
+        $_ -match '^[A-Fa-f0-9]{64}\s+MultiInstanceGuard\.ps1\s* Invoke
+# installer contracts from this existing Windows PowerShell 5.1 validation job
+# so the new installer workflow does not need to exist on main before the PR.
+$installerValidationPath = Join-Path $PSScriptRoot 'Validate-Installer.ps1'
+if (-not (Test-Path -LiteralPath $installerValidationPath -PathType Leaf)) {
+    throw 'tests/Validate-Installer.ps1 was not found.'
+}
+& $installerValidationPath
+
+foreach ($check in $script:PassedChecks) {
+    Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
+}
+Write-Host ("Validation statique terminée : {0} contrôle(s) réussi(s)." -f $script:PassedChecks.Count) -ForegroundColor Cyan
+Write-Host 'Ces contrôles ne remplacent pas les essais fonctionnels WPF / shell sur Windows.' -ForegroundColor Yellow
+
+    }
+)
+Assert-Check ($mainManifestEntry.Count -eq 1) 'Une empreinte SHA-256 unique existe pour le script principal'
+$sourceText = [System.IO.File]::ReadAllText($mainScriptPath)
+$sourceText = $sourceText.Replace(([string][char]13 + [string][char]10),[string][char]10)
+$sourceEncoding = New-Object System.Text.UTF8Encoding($true)
+$sourceBytes = [byte[]]($sourceEncoding.GetPreamble() + $sourceEncoding.GetBytes($sourceText))
+$shaProvider = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $sourceHash = ([BitConverter]::ToString($shaProvider.ComputeHash($sourceBytes))).Replace('-','').ToLowerInvariant()
+} finally {
+    $shaProvider.Dispose()
+}
+$expectedSourceHash = ($mainManifestEntry[0] -split '\s+')[0].ToLowerInvariant()
+Assert-Check ($sourceHash -eq $expectedSourceHash) 'Le manifeste SHA-256 correspond au script principal'
+
 # Pull-request events use the workflow definition from the base branch. Invoke
 # installer contracts from this existing Windows PowerShell 5.1 validation job
 # so the new installer workflow does not need to exist on main before the PR.

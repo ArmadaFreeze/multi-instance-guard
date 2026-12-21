@@ -604,8 +604,15 @@ $stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {', [System.Strin
 $stopScanEnd = $mainContent.IndexOf('function Queue-UiAction {', $stopScanStart, [System.StringComparison]::Ordinal)
 Assert-Check (($stopScanStart -ge 0) -and ($stopScanEnd -gt $stopScanStart)) 'Fonction d’arrêt du worker isolée'
 $stopScanBody = $mainContent.Substring($stopScanStart, $stopScanEnd - $stopScanStart)
-$stopBeginIndex = $stopScanBody.IndexOf('$powerShellToStop.BeginStop([MultiInstanceGuard.ScanStopCallback]::Handler,$powerShellToStop)', [System.StringComparison]::Ordinal)
+$stopBeginIndex = $stopScanBody.IndexOf('[MultiInstanceGuard.ScanStopCallback]::BeginStopPipeline($powerShellToStop)', [System.StringComparison]::Ordinal)
 $stopCallbackDelegateDeclared = $mainContent.Contains('public static readonly AsyncCallback Handler = CompleteStop;')
+$stopCompletionEventDeclared = $mainContent.Contains('private static readonly System.Threading.ManualResetEvent StopCompleted =')
+$stopCompletionMethodsDeclared = (
+    $mainContent.Contains('public static void BeginStopPipeline(PowerShell pipeline, AsyncCallback callback)') -and
+    $mainContent.Contains('StopCompleted.Reset();') -and
+    $mainContent.Contains('StopCompleted.Set();') -and
+    $mainContent.Contains('public static bool WaitForCompletion(int millisecondsTimeout)')
+)
 $stopCallbackMethodDeclared = $mainContent.Contains('private static void CompleteStop(IAsyncResult stopResult)')
 $stopAsyncStateRead = $mainContent.Contains('stopResult.AsyncState as PowerShell')
 $stopEndIndex = $mainContent.IndexOf('stoppedPowerShell.EndStop(stopResult)', [System.StringComparison]::Ordinal)
@@ -621,6 +628,8 @@ $stopCallbackDoesNotUsePowerShellScriptBlock = (
 Assert-Check (
     $stopBeginIndex -ge 0 -and
     $mainContent.Contains('public static class ScanStopCallback') -and
+    $stopCompletionEventDeclared -and
+    $stopCompletionMethodsDeclared -and
     $stopCallbackDelegateDeclared -and
     $stopCallbackMethodDeclared -and
     $stopAsyncStateRead -and
@@ -632,6 +641,14 @@ Assert-Check (
     $stopReferenceClearIndex -gt $stopBeginIndex -and
     $stopFallbackEndInvokeIndex -gt $stopBeginIndex
 ) 'BeginStop utilise un callback CLR compilé, indépendant du runspace PowerShell, puis libère PowerShell et Runspace'
+
+$dispatcherRunIndex = $mainContent.IndexOf('[System.Windows.Threading.Dispatcher]::Run()', [System.StringComparison]::Ordinal)
+$stopCompletionWaitIndex = $mainContent.IndexOf('[MultiInstanceGuard.ScanStopCallback]::WaitForCompletion(15000)', $dispatcherRunIndex, [System.StringComparison]::Ordinal)
+Assert-Check (
+    $dispatcherRunIndex -ge 0 -and
+    $stopCompletionWaitIndex -gt $dispatcherRunIndex -and
+    $mainContent.Contains('Nettoyage du scan asynchrone non confirmé avant le délai de fermeture.')
+) 'Le processus hôte attend la fin du callback du scan après la fermeture du Dispatcher, avec un délai maximal'
 
 $exitGuardStart = $mainContent.IndexOf('function Exit-Guard {', [System.StringComparison]::Ordinal)
 $exitGuardEnd = $mainContent.IndexOf('function Export-ActivityLog {', $exitGuardStart, [System.StringComparison]::Ordinal)
@@ -934,12 +951,14 @@ Assert-Check (
     $nativeProcessHandleTestContent.Contains("'\`$scanStopCallbackSource\s*=") -and
     $nativeProcessHandleTestContent.Contains('Add-Type -TypeDefinition $stopCallbackCompilationSource') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Handler') -and
+    $nativeProcessHandleTestContent.Contains('[MultiInstanceGuard.ScanStopCallback]::BeginStopPipeline(') -and
+    $nativeProcessHandleTestContent.Contains('ScanStopCallback]::WaitForCompletion(0)') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Reset()') -and
     $nativeProcessHandleTestContent.Contains('public static void Reset()') -and
     $nativeProcessHandleTestContent.Contains('Completed.Reset();') -and
     $nativeProcessHandleTestContent.Contains('ScanStopCallbackTestProbe]::Wait(15000)') -and
     $nativeProcessHandleTestContent.Contains('finally { Completed.Set(); }') -and
-    $nativeProcessHandleTestContent.Contains('$callbackCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace') -and
+    $nativeProcessHandleTestContent.Contains('$callbackCompleted -and $callbackProductionCompleted -and $callbackStoppedPipeline -and $callbackClosedRunspace') -and
     $nativeProcessHandleTestContent.Contains('OpenProcessForTermination(0,[ref]$invalidError)') -and
     $nativeProcessHandleTestContent.Contains('TryGetProcessIdentity(') -and
     $nativeProcessHandleTestContent.Contains('IsProcessCritical(') -and

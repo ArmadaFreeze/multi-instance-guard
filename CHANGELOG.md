@@ -30,6 +30,7 @@
 - Extension du validateur statique pour vérifier les contrôles WPF, le branchement des événements clic gauche/double-clic et la synchronisation des préférences.
 - Les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
 - Le callback de `BeginStop` utilise désormais un délégué CLR statique compilé en C#, et non un scriptblock PowerShell converti en `AsyncCallback`, car le callback peut s'exécuter sur un thread sans runspace PowerShell par défaut.
+- Après fermeture du Dispatcher, l'hôte PowerShell attend jusqu'à 15 secondes la fin du callback de nettoyage du scan ; le validateur et le smoke test natif vérifient le signal de fin.
 - `tests/Test-ExitLifecycle.ps1` comporte huit contrôles non destructifs reliant ces protections aux points d'entrée de production, notamment la branche de réduction et la fermeture effective de la fenêtre.
 - Ajout de `tests/Test-TrayGesture.ps1` : huit cas non destructifs couvrent les préférences indépendantes de clic gauche simple/double-clic et le rejet des clics droits ; le timer de distinction est contrôlé statiquement. Le test vérifie aussi l'arrêt du timer en attente dans `Exit-Guard`, `Window.Closing` accepté et `Window.Closed`.
 - Les essais interactifs WPF/NotifyIcon restent à exécuter sur Windows ; aucun résultat runtime n'est présumé.

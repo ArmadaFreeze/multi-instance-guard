@@ -1569,9 +1569,8 @@ $script:NotifyIcon.Add_DoubleClick({
 })
 $menuScan.Add_Click({
     Queue-UiAction {
-        Set-MonitoringPaused -Paused $false
-        $script:PauseCheck.IsChecked = $false
-        $menuPause.Checked = $false
+        # A manual scan is allowed while automatic monitoring is paused. Do not
+        # change the pause state merely because the user requested one scan.
         try {
             $null = Invoke-GuardScan -Manual
             Add-Log 'Analyse demandée depuis la zone de notification.'

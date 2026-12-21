@@ -520,16 +520,27 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    Update-ActionAvailability
 }
 
 function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    Update-ActionAvailability
 }
 
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
+
+    # Keep the user's current row when the periodic scan rebuilds the process list.
+    $selectedProcessId = $null
+    $selectedProcessPath = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+    }
+
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     $rows = @(
@@ -541,6 +552,18 @@ function Refresh-ProcessGrid {
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+
+    if ($null -ne $selectedProcessId -and $selectedProcessPath) {
+        $selectedRow = $rows | Where-Object {
+            $_.PID -eq $selectedProcessId -and
+            [string]::Equals($_.Path,$selectedProcessPath,[StringComparison]::OrdinalIgnoreCase)
+        } | Select-Object -First 1
+        if ($null -ne $selectedRow) {
+            $script:ProcessGrid.SelectedItem = $selectedRow
+        }
+    }
+
+    Update-ActionAvailability
 }
 
 function Invoke-GuardScan {
@@ -788,10 +811,11 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#8DB8FF"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
@@ -802,6 +826,16 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="#8DB8FF"/>
+          <Setter Property="BorderThickness" Value="1.5"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False">
+          <Setter Property="Foreground" Value="#71839D"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
@@ -818,6 +852,34 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+    </Style>
+    <Style TargetType="DataGridRow">
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Foreground" Value="#E5EDF8"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#1B2F4A"/>
+        </Trigger>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#254A75"/>
+          <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+          <Setter Property="BorderBrush" Value="#8DB8FF"/>
+          <Setter Property="BorderThickness" Value="1"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="#8DB8FF"/>
+          <Setter Property="BorderThickness" Value="1"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
@@ -836,8 +898,12 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#1A2C49"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#17263D"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#1A2C49"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter TargetName="TabBd" Property="BorderBrush" Value="#8DB8FF"/>
+            <Setter TargetName="TabBd" Property="BorderThickness" Value="1"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -861,7 +927,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock Text="VERSION 2.0.2" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -955,8 +1021,8 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
                 </DataGrid>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
-                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
-                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A"/>
+                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état." ToolTipService.ShowOnDisabled="True"/>
+                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une règle à supprimer." ToolTipService.ShowOnDisabled="True"/>
                 </WrapPanel>
               </Grid>
             </Border>
@@ -964,7 +1030,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
                 <ListBox x:Name="ExcludeList" Grid.Row="1"/>
-                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer." ToolTipService.ShowOnDisabled="True"/></WrapPanel>
               </Grid>
             </Border>
           </Grid>
@@ -975,7 +1041,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
               <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
-              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
+              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau." ToolTipService.ShowOnDisabled="True"/></WrapPanel>
             </Grid>
           </Border>
         </Grid>
@@ -1045,6 +1111,20 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Get-Control([string]$Name) { return $script:Window.FindName($Name) }
+
+function Update-ActionAvailability {
+    $hasRuleSelection = $null -ne $script:RulesGrid.SelectedItem
+    $hasExclusionSelection = $null -ne $script:ExcludeList.SelectedItem
+    $hasProcessSelection = $null -ne $script:ProcessGrid.SelectedItem
+
+    (Get-Control 'ToggleRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveExcludeButton').IsEnabled = $hasExclusionSelection
+    (Get-Control 'ProtectSelectedProcessButton').IsEnabled = $hasProcessSelection
+    (Get-Control 'OpenSelectedProcessButton').IsEnabled = $hasProcessSelection
+    (Get-Control 'CopySelectedProcessButton').IsEnabled = $hasProcessSelection
+}
+
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
 $script:RulesGrid = Get-Control 'RulesGrid'
@@ -1457,6 +1537,12 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
         Add-Log 'Configuration restaurée.' 'SUCCESS'
     } catch { Add-Log ("Échec de restauration : {0}" -f $_.Exception.Message) 'ERROR' }
 })
+
+# Keep selection-dependent actions in sync with the current row selection.
+$script:RulesGrid.Add_SelectionChanged({ Update-ActionAvailability })
+$script:ExcludeList.Add_SelectionChanged({ Update-ActionAvailability })
+$script:ProcessGrid.Add_SelectionChanged({ Update-ActionAvailability })
+Update-ActionAvailability
 
 # Live text filters.
 $script:RuleSearch.Add_TextChanged({ Refresh-RuleList })

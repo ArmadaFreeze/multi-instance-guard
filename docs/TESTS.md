@@ -18,6 +18,7 @@ Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le workflow exécut
 - vérification que la désactivation du démarrage distingue une tâche déjà absente d'une erreur réelle et ne masque pas un refus d'accès au planificateur ;
 - vérification que l'heure de démarrage capturée dans le worker est utilisée dans les deux parcours d'application des règles ;
 - validation des prérequis `SystemRoot`, `APPDATA`, `LOCALAPPDATA` et PowerShell 5.1 avant les effets de bord de l'installateur, de la présence des deux raccourcis et du retrait limité à la tâche par UAC ;
+- vérification du rollback transactionnel de l'installateur : les deux dossiers existants sont sauvegardés avant copie, puis restaurés après une erreur simulée ; si la restauration échoue, le chemin de sauvegarde doit être signalé et conservé ;
 - tests purs du compteur de génération de surveillance : une pause suivie d'une reprise pendant le scan invalide le résultat automatique, tandis qu'un scan manuel reste explicite.
 
 Le script `tests/Test-ProcessIdentity.ps1` extrait uniquement les fonctions de décision pures depuis l'AST PowerShell. Le script `tests/Test-StartupTask.ps1` extrait `Set-StartupTask` et remplace les appels au Planificateur et à `schtasks.exe` par des mocks. Les deux suites n'ouvrent aucune fenêtre, ne créent/suppriment aucune tâche réelle et n'appellent jamais `Kill()` sur un processus réel. `tests/Validate-Installer.ps1` analyse les scripts et vérifie leur contrat statique ; il n'exécute pas l'installation ou la désinstallation.
@@ -40,7 +41,7 @@ Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vér
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. |
 | Données | Sauvegarde/restauration de configuration, cohérence du timer et des cases du menu natif après restauration, vérification de présence/suppression de la tâche de démarrage Windows et cohérence de la case UI en cas d'échec, configuration corrompue, export TXT/CSV et rotation du journal. |
-| Installation | Installation propre, prévalidation de l'environnement, création des deux raccourcis, rollback d'une première installation échouée sans effacer de contenu préexistant, mise à jour en place avec échec intermédiaire (pas de restauration automatique des fichiers déjà copiés), confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
+| Installation | Installation propre, prévalidation de l'environnement, création des deux raccourcis, rollback d'une première installation échouée, sauvegarde/restauration des dossiers lors d'une mise à niveau interrompue, confirmation OUI, UAC limité à la tâche, échec/annulation sans suppression des fichiers, conservation des données et réinstallation. |
 | Distribution | Génération PS2EXE et exécution de l'EXE sur une installation Windows propre. |
 
 ## Règle de compte rendu

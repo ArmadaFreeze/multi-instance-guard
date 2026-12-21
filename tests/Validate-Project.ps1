@@ -101,15 +101,25 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$identityCheckIndex = $stopBody.IndexOf('Test-ProcessIdentity', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
+$identityFunctionIndex = $mainContent.IndexOf('function Test-ProcessIdentity {', [System.StringComparison]::Ordinal)
+$scanIdentityCalls = [regex]::Matches($mainContent, '-ExpectedStartTime \(\[datetime\]\$item\.StartTime\)')
+$identityFailClosed = (
+    $mainContent.Contains('[string]::IsNullOrWhiteSpace($ExpectedPath)') -and
+    $mainContent.Contains('[string]::IsNullOrWhiteSpace($ActualPath)') -and
+    $mainContent.Contains('$ExpectedStartTime -eq [datetime]::MaxValue') -and
+    $mainContent.Contains('$ActualStartTime -eq [datetime]::MaxValue') -and
+    $mainContent.Contains('[StringComparison]::OrdinalIgnoreCase')
+)
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($pathCheckIndex -gt $lookupIndex) -and
-    ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($identityCheckIndex -gt $lookupIndex) -and
+    ($killIndex -gt $identityCheckIndex) -and
+    ($identityFunctionIndex -ge 0) -and
+    ($scanIdentityCalls.Count -eq 2) -and
+    $identityFailClosed
+) 'Identité complète (chemin + heure de démarrage capturée) vérifiée avant Kill()'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

@@ -97,9 +97,14 @@ Assert-Check ($mainContent.Contains("`$script:AppVersionText.Text = 'VERSION ' +
 Assert-Check ($mainContent -match 'x:Name="DashboardSafetyTitle"') 'Dashboard has a dynamic safety-state title'
 Assert-Check ($mainContent.Contains("`$script:DashboardSafetyTitle.Text = 'FERMETURE AUTOMATIQUE ACTIVÉE'")) 'Dashboard exposes automatic-enforcement state'
 Assert-Check ($mainContent.Contains("`$script:DashboardSafetyTitle.Text = 'SURVEILLANCE EN PAUSE'")) 'Dashboard exposes paused state'
-Assert-Check ($mainContent.Contains('`$script:DashboardStatsGrid.Columns = $(if ($isCompact) { 2 } else { 4 })')) 'Dashboard metrics reflow in compact layout'
-Assert-Check ($mainContent.Contains('`$workArea = [System.Windows.SystemParameters]::WorkArea')) 'Window geometry is based on the desktop work area'
-Assert-Check ($mainContent.Contains('`$script:Window.Left = [Math]::Max')) 'Saved window coordinates are clamped to the work area'
+Assert-Check ($mainContent.Contains('$script:DashboardStatsGrid.Columns = $(if ($isCompact) { 2 } else { 4 })')) 'Dashboard metrics reflow in compact layout'
+Assert-Check ($mainContent.Contains('$workArea = [System.Windows.SystemParameters]::WorkArea')) 'Window geometry is based on the desktop work area'
+Assert-Check ($mainContent.Contains('$script:Window.Left = [Math]::Max')) 'Saved window coordinates are clamped to the work area'
+
+Assert-Check ($mainContent.Contains('<SolidColorBrush x:Key="SafetyEnforcementBackground"')) 'Enforcement state uses a typed WPF brush resource'
+Assert-Check ($mainContent.Contains("`$script:DashboardSafetyBorder.Background = `$script:Window.FindResource('SafetyEnforcementBackground')")) 'Enforcement state assigns a WPF brush resource'
+Assert-Check ($mainContent.Contains('[System.Windows.Controls.Grid]::SetColumnSpan($script:SettingsSecurityCard,3)')) 'Compact settings card spans the available layout'
+Assert-Check ($mainContent -notmatch 'MODE APERÇU PAR DÉFAUT') 'Static preview-only dashboard notice has been removed'
 
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'

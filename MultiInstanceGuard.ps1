@@ -516,21 +516,21 @@ function Refresh-Dashboard {
             } else {
                 $script:DashboardSafetyDescription.Text = 'Les analyses périodiques sont suspendues. Une analyse manuelle reste disponible.'
             }
-            $script:DashboardSafetyBorder.Background = '#1C2940'
-            $script:DashboardSafetyBorder.BorderBrush = '#415A80'
-            $script:DashboardSafetyTitle.Foreground = '#9FC2FF'
+            $script:DashboardSafetyBorder.Background = $script:Window.FindResource('SafetyPausedBackground')
+            $script:DashboardSafetyBorder.BorderBrush = $script:Window.FindResource('SafetyPausedBorder')
+            $script:DashboardSafetyTitle.Foreground = $script:Window.FindResource('SafetyPausedAccent')
         } elseif ($script:EnforcementEnabled) {
             $script:DashboardSafetyTitle.Text = 'FERMETURE AUTOMATIQUE ACTIVÉE'
             $script:DashboardSafetyDescription.Text = 'Les instances supplémentaires détectées par vos règles peuvent être arrêtées immédiatement. Vérifiez vos exclusions ou revenez au mode aperçu.'
-            $script:DashboardSafetyBorder.Background = '#3A2028'
-            $script:DashboardSafetyBorder.BorderBrush = '#8A4050'
-            $script:DashboardSafetyTitle.Foreground = '#FFB0A8'
+            $script:DashboardSafetyBorder.Background = $script:Window.FindResource('SafetyEnforcementBackground')
+            $script:DashboardSafetyBorder.BorderBrush = $script:Window.FindResource('SafetyEnforcementBorder')
+            $script:DashboardSafetyTitle.Foreground = $script:Window.FindResource('SafetyEnforcementAccent')
         } else {
             $script:DashboardSafetyTitle.Text = 'MODE APERÇU'
             $script:DashboardSafetyDescription.Text = 'Les détections apparaissent dans le journal ; aucun processus n’est arrêté automatiquement.'
-            $script:DashboardSafetyBorder.Background = '#1B2A40'
-            $script:DashboardSafetyBorder.BorderBrush = '#3D526F'
-            $script:DashboardSafetyTitle.Foreground = '#F2C477'
+            $script:DashboardSafetyBorder.Background = $script:Window.FindResource('SafetyPreviewBackground')
+            $script:DashboardSafetyBorder.BorderBrush = $script:Window.FindResource('SafetyPreviewBorder')
+            $script:DashboardSafetyTitle.Foreground = $script:Window.FindResource('SafetyPreviewAccent')
         }
     }
 }
@@ -813,6 +813,15 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
     <SolidColorBrush x:Key="Stroke" Color="#283A55"/>
     <SolidColorBrush x:Key="Muted" Color="#91A2BA"/>
     <SolidColorBrush x:Key="Accent" Color="#4D8DFF"/>
+    <SolidColorBrush x:Key="SafetyPreviewBackground" Color="#1B2A40"/>
+    <SolidColorBrush x:Key="SafetyPreviewBorder" Color="#3D526F"/>
+    <SolidColorBrush x:Key="SafetyPreviewAccent" Color="#F2C477"/>
+    <SolidColorBrush x:Key="SafetyPausedBackground" Color="#1C2940"/>
+    <SolidColorBrush x:Key="SafetyPausedBorder" Color="#415A80"/>
+    <SolidColorBrush x:Key="SafetyPausedAccent" Color="#9FC2FF"/>
+    <SolidColorBrush x:Key="SafetyEnforcementBackground" Color="#3A2028"/>
+    <SolidColorBrush x:Key="SafetyEnforcementBorder" Color="#8A4050"/>
+    <SolidColorBrush x:Key="SafetyEnforcementAccent" Color="#FFB0A8"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#F7FAFF"/><Setter Property="Background" Value="#22334F"/>
       <Setter Property="BorderBrush" Value="#344B6C"/><Setter Property="BorderThickness" Value="1"/>
@@ -1139,11 +1148,13 @@ $script:Window.Add_SizeChanged({
             $script:SettingsColumnsGrid.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(0)
             [System.Windows.Controls.Grid]::SetColumn($script:SettingsSecurityCard,0)
             [System.Windows.Controls.Grid]::SetRow($script:SettingsSecurityCard,1)
+            [System.Windows.Controls.Grid]::SetColumnSpan($script:SettingsSecurityCard,3)
         } else {
             $script:SettingsColumnsGrid.ColumnDefinitions[1].Width = [System.Windows.GridLength]::new(14)
             $script:SettingsColumnsGrid.ColumnDefinitions[2].Width = [System.Windows.GridLength]::new(1,[System.Windows.GridUnitType]::Star)
             [System.Windows.Controls.Grid]::SetColumn($script:SettingsSecurityCard,2)
             [System.Windows.Controls.Grid]::SetRow($script:SettingsSecurityCard,0)
+            [System.Windows.Controls.Grid]::SetColumnSpan($script:SettingsSecurityCard,1)
         }
     }
 })

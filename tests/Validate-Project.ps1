@@ -182,7 +182,11 @@ Assert-Check (
     $mainContent.Contains('Id = $processId') -and
     $mainContent.Contains('StartTime = $startTime') -and
     $mainContent.Contains('$rawProcess.Dispose()')
-) 'Seules des métadonnées immuables quittent le runspace et les handles Process sont libérés'
+) 'Seuls des instantanés de métadonnées quittent le runspace et les handles Process sont libérés'
+Assert-Check (
+    $mainContent.Contains('if (-not $script:ScanRunspace)') -and
+    $mainContent.Contains('Dispose-ScanResources -CloseRunspace')
+) 'Runspace réutilisé entre les scans et fermé explicitement à la sortie'
 Assert-Check (
     $mainContent.Contains('$script:ScanCompletionTimer.Interval = [TimeSpan]::FromMilliseconds(150)') -and
     $mainContent.Contains('Complete-GuardScan') -and

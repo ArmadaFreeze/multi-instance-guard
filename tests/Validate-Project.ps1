@@ -711,13 +711,20 @@ if (-not (Test-Path -LiteralPath $installerTransactionTestPath -PathType Leaf)) 
     throw 'tests/Test-InstallerTransaction.ps1 was not found.'
 }
 $installerTransactionTestContent = [System.IO.File]::ReadAllText($installerTransactionTestPath)
+$transactionAssertionCount = [regex]::Matches(
+    $installerTransactionTestContent,
+    '(?m)^\s*Assert-TransactionTest -Condition\b'
+).Count
 Assert-Check (
     $installerTransactionTestContent.Contains('ExistingUpgradeRollback') -and
     $installerTransactionTestContent.Contains('FreshInstallRollback') -and
     $installerTransactionTestContent.Contains('SuccessfulUpgrade') -and
     $installerTransactionTestContent.Contains('ConcurrentInstallAndUninstallBlocked') -and
-    $installerTransactionTestContent.Contains('InstallerTransactionUninstallerPath')
-) 'La suite transactionnelle couvre rollback de mise à niveau, première installation, réussite et verrou partagé installateur/désinstalleur'
+    $installerTransactionTestContent.Contains('InstallerTransactionUninstallerPath') -and
+    $installerTransactionTestContent.Contains('function Invoke-InstallerTransactionMutexProbe') -and
+    $installerTransactionTestContent.Contains('BeginInvoke()') -and
+    $transactionAssertionCount -eq 21
+) 'La suite transactionnelle couvre les quatre scénarios et verrouille ses 21 assertions avec des runspaces concurrents'
 & $installerTransactionTestPath
 
 foreach ($check in $script:PassedChecks) {

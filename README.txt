@@ -60,7 +60,7 @@ SÉCURITÉ / LIMITES
   utilitaires et hôtes courants. Elle ne constitue pas une garantie exhaustive.
 - La protection des processus critiques est une seconde barrière, pas une garantie absolue.
 - L’interface principale utilise une fenêtre WPF non modale et sa propre boucle Dispatcher ; cela évite qu’une fenêtre ShowDialog masquée perturbe les menus de l’icône de notification.
-- L’énumération des processus reste synchrone sur le thread UI ; un très grand nombre de processus ou des accès bloqués peuvent encore retarder brièvement l’interface.
+- L’inventaire des processus et la lecture de leurs métadonnées sont exécutés dans un runspace PowerShell séparé. Le regroupement, l’évaluation des règles et les mises à jour WPF restent sur le Dispatcher. Les scans sont sérialisés ; un résultat automatique est ignoré si la surveillance est mise en pause avant sa finalisation.
 - L'application ne désactive pas de services Windows, ne modifie pas les exécutables surveillés
   et ne collecte aucune donnée réseau.
 - Les paramètres et journaux sont stockés dans : %APPDATA%\MultiInstanceGuard
@@ -84,6 +84,8 @@ CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
 - L'heure de démarrage capturée dans l'inventaire est comparée à celle du PID juste avant toute fermeture.
 - Si le chemin ou l'heure de démarrage ne peut pas être vérifié, la fermeture automatique est refusée.
 - Neuf tests ciblés sont exécutés dans GitHub Actions sous Windows PowerShell 5.1.
+- L’inventaire de processus est réalisé en arrière-plan ; les handles `Process` sont libérés dans le worker, sans transférer d’objets `Process` vers l’interface.
+- La fermeture de l’application demande l’arrêt asynchrone du worker ; les résultats obsolètes ne sont pas appliqués après une mise en pause.
 
 CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
 -------------------------------------------------

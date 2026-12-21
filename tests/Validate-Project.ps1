@@ -703,6 +703,22 @@ if (-not (Test-Path -LiteralPath $installerContractTestPath -PathType Leaf)) {
 }
 & $installerContractTestPath
 
+# Exercise installer filesystem transactions with isolated temporary profile paths
+# and a fake WScript.Shell object. No real COM shortcut, scheduled task or UAC
+# operation is invoked by this integration suite.
+$installerTransactionTestPath = Join-Path $PSScriptRoot 'Test-InstallerTransaction.ps1'
+if (-not (Test-Path -LiteralPath $installerTransactionTestPath -PathType Leaf)) {
+    throw 'tests/Test-InstallerTransaction.ps1 was not found.'
+}
+$installerTransactionTestContent = [System.IO.File]::ReadAllText($installerTransactionTestPath)
+Assert-Check (
+    $installerTransactionTestContent.Contains('ExistingUpgradeRollback') -and
+    $installerTransactionTestContent.Contains('FreshInstallRollback') -and
+    $installerTransactionTestContent.Contains('SuccessfulUpgrade') -and
+    $installerTransactionTestContent.Contains('ConcurrentInstallBlocked')
+) 'La suite transactionnelle couvre rollback de mise à niveau, première installation, réussite et exclusion concurrente'
+& $installerTransactionTestPath
+
 foreach ($check in $script:PassedChecks) {
     Write-Host ("[OK] {0}" -f $check) -ForegroundColor Green
 }

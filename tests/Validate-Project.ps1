@@ -159,6 +159,153 @@ if ($missingControls.Count -gt 0) {
 }
 Assert-Check $true ("Références Get-Control résolues ({0})" -f $controlReferences.Count)
 
+
+# Process explorer refreshes must preserve only the same full process identity.
+$processGridStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',[System.StringComparison]::Ordinal)
+$processGridEnd = $mainContent.IndexOf('function Invoke-GuardScan {',$processGridStart,[System.StringComparison]::Ordinal)
+Assert-Check (($processGridStart -ge 0) -and ($processGridEnd -gt $processGridStart)) 'Rafraîchissement de la grille des processus trouvé'
+$processGridBody = $mainContent.Substring($processGridStart,$processGridEnd - $processGridStart)
+$selectionCapture = $processGridBody.IndexOf('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID',[System.StringComparison]::Ordinal)
+$itemsSourceReset = $processGridBody.IndexOf('$script:ProcessGrid.ItemsSource = $null',[System.StringComparison]::Ordinal)
+$selectionRestore = $processGridBody.IndexOf('$script:ProcessGrid.SelectedItem = $selectedRow',[System.StringComparison]::Ordinal)
+$selectionIdentityStart = $mainContent.IndexOf('function Test-ProcessSelectionIdentity {',[System.StringComparison]::Ordinal)
+$keeperIdentityStart = $mainContent.IndexOf('function Test-KeeperProcessIdentity {',$selectionIdentityStart,[System.StringComparison]::Ordinal)
+$selectionIdentityBody = if ($selectionIdentityStart -ge 0 -and $keeperIdentityStart -gt $selectionIdentityStart) {
+    $mainContent.Substring($selectionIdentityStart,$keeperIdentityStart - $selectionIdentityStart)
+} else {
+    ''
+}
+Assert-Check (
+    $selectionIdentityBody.Contains('$ExpectedId -le 0 -or $ExpectedId -ne $ActualId') -and
+    $selectionIdentityBody.Contains('Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath') -and
+    $processGridBody.Contains('Test-ProcessSelectionIdentity -ExpectedId $selectedProcessId') -and
+    $processGridBody.Contains('$selectedProcessStartTime -ne [datetime]::MaxValue') -and
+    $processGridBody.Contains('StartTime = $proc.StartTime') -and
+    $mainContent.Contains('StartTime = $item.StartTime')
+) 'La sélection délègue à une décision d’identité pure exigeant PID, chemin et heure de démarrage vérifiables'
+
+# Keyboard accessibility, actionable selection states and list scalability.
+$selectionActionNames = @(
+    'ToggleRuleButton','RemoveRuleButton','RemoveExcludeButton',
+    'ProtectSelectedProcessButton','OpenSelectedProcessButton','CopySelectedProcessButton'
+)
+$disabledSelectionActions = @(
+    foreach ($actionName in $selectionActionNames) {
+        $buttonPattern = '<Button(?=[^>]*x:Name="' + [regex]::Escape($actionName) + '")(?=[^>]*IsEnabled="False")[^>]*/>'
+        if ([regex]::IsMatch($mainContent,$buttonPattern)) { $actionName }
+    }
+)
+Assert-Check ($disabledSelectionActions.Count -eq $selectionActionNames.Count) 'Les six actions contextuelles sont désactivées tant qu’aucune sélection valide n’existe'
+Assert-Check (
+    $mainContent.Contains('function Update-SelectionActions') -and
+    $mainContent.Contains('$script:RulesGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ExcludeList.Add_SelectionChanged') -and
+    $mainContent.Contains('$script:ProcessGrid.Add_SelectionChanged') -and
+    $mainContent.Contains('$protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)') -and
+    $mainContent.Contains("'Déjà dans les règles'")
+) 'Disponibilité des actions synchronisée avec la sélection et les règles existantes'
+Assert-Check (
+    $mainContent.Contains('EnableRowVirtualization') -and
+    $mainContent.Contains('EnableColumnVirtualization') -and
+    $mainContent.Contains('VirtualizingPanel.IsVirtualizing" Value="True"') -and
+    $mainContent.Contains('VirtualizingPanel.VirtualizationMode" Value="Recycling"') -and
+    $mainContent.Contains('ScrollViewer.CanContentScroll" Value="True"')
+) 'Tableaux et listes virtualisés avec recyclage des conteneurs'
+Assert-Check (
+    $mainContent.Contains('Property="IsKeyboardFocused"') -and
+    $mainContent.Contains('Property="IsKeyboardFocusWithin"') -and
+    $mainContent.Contains('x:Key="Focus"')
+) 'États de focus clavier visibles sur boutons, champs, lignes et listes'
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans les programmes protégés"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des règles de protection"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des exclusions du mode global"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans les processus"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Liste des processus en cours"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Recherche dans le journal d’activité"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Journal d’activité"')
+) 'Noms accessibles présents sur les principaux champs et vues de listes'
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="VersionText"') -and
+    $mainContent.Contains('$versionText.Text = ''VERSION '' + $script:AppVersion')
+) 'Badge de version lié à la constante applicative'
+
+# Empty-state text must track each filtered list rather than showing a blank panel.
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="RulesEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ExclusionsEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ProcessesEmptyState"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ActivityEmptyState"') -and
+    $mainContent.Contains("'Aucun programme ne correspond à cette recherche.'") -and
+    $mainContent.Contains("'Aucun processus ne correspond à cette recherche.'") -and
+    $mainContent.Contains('function Update-ActivityEmptyState') -and
+    $mainContent.Contains("'Aucun événement ne correspond à cette recherche.'")
+) 'États vides explicites pour règles, exclusions, processus et journal'
+
+# Every refresh must update its empty-state overlay and refresh action availability.
+$ruleRefreshStart = $mainContent.IndexOf('function Refresh-RuleList {',[System.StringComparison]::Ordinal)
+$exclusionRefreshStart = $mainContent.IndexOf('function Refresh-ExclusionList {',$ruleRefreshStart,[System.StringComparison]::Ordinal)
+$processRefreshStart = $mainContent.IndexOf('function Refresh-ProcessGrid {',$exclusionRefreshStart,[System.StringComparison]::Ordinal)
+$scanStart = $mainContent.IndexOf('function Invoke-GuardScan {',$processRefreshStart,[System.StringComparison]::Ordinal)
+$ruleRefreshBody = $mainContent.Substring($ruleRefreshStart,$exclusionRefreshStart - $ruleRefreshStart)
+$exclusionRefreshBody = $mainContent.Substring($exclusionRefreshStart,$processRefreshStart - $exclusionRefreshStart)
+$processRefreshBody = $mainContent.Substring($processRefreshStart,$scanStart - $processRefreshStart)
+Assert-Check (
+    $ruleRefreshBody.Contains("Get-Control 'RulesEmptyState'") -and
+    $ruleRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $ruleRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $ruleRefreshBody.Contains('Update-SelectionActions') -and
+    $exclusionRefreshBody.Contains("Get-Control 'ExclusionsEmptyState'") -and
+    $exclusionRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $exclusionRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $exclusionRefreshBody.Contains('Update-SelectionActions') -and
+    $processRefreshBody.Contains("Get-Control 'ProcessesEmptyState'") -and
+    $processRefreshBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $processRefreshBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $processRefreshBody.Contains('Update-SelectionActions')
+) 'Chaque actualisation synchronise l’état vide et les actions contextuelles'
+
+$activityStateStart = $mainContent.IndexOf('function Update-ActivityEmptyState {',[System.StringComparison]::Ordinal)
+$saveConfigurationStart = $mainContent.IndexOf('function Save-Configuration {',$activityStateStart,[System.StringComparison]::Ordinal)
+$activityStateBody = $mainContent.Substring($activityStateStart,$saveConfigurationStart - $activityStateStart)
+$activityFilterStart = $mainContent.IndexOf('$script:ActivitySearch.Add_TextChanged({',[System.StringComparison]::Ordinal)
+$activityFilterEnd = $mainContent.IndexOf('})',$activityFilterStart,[System.StringComparison]::Ordinal)
+$activityFilterBody = $mainContent.Substring($activityFilterStart,$activityFilterEnd - $activityFilterStart)
+$logListInitStart = $mainContent.IndexOf('$script:LogBox = Get-Control ''LogBox''',[System.StringComparison]::Ordinal)
+$logListTimerStart = $mainContent.IndexOf('$script:Timer = New-Object System.Windows.Threading.DispatcherTimer',$logListInitStart,[System.StringComparison]::Ordinal)
+$logListInitBody = $mainContent.Substring($logListInitStart,$logListTimerStart - $logListInitStart)
+Assert-Check (
+    $activityStateBody.Contains('[System.Windows.Visibility]::Visible') -and
+    $activityStateBody.Contains('[System.Windows.Visibility]::Collapsed') -and
+    $activityFilterBody.Contains('Update-ActivityEmptyState') -and
+    $logListInitBody.Contains('Update-ActivityEmptyState')
+) 'L’état vide du journal suit les recherches et l’initialisation'
+Assert-Check (
+    [regex]::Matches($xamlMatch.Groups['xml'].Value,'x:Name="(?:RulesEmptyState|ExclusionsEmptyState|ProcessesEmptyState|ActivityEmptyState)"[^>]*IsHitTestVisible="False"').Count -eq 4
+) 'Les messages d’état vide ne bloquent pas les interactions avec les listes'
+
+# The user must receive a visible, accessible progress cue while the existing
+# background inventory is active, and that cue must clear on every completion.
+$invokeScanStart = $mainContent.IndexOf('function Invoke-GuardScan {',[System.StringComparison]::Ordinal)
+$completeScanStart = $mainContent.IndexOf('function Complete-GuardScan {',$invokeScanStart,[System.StringComparison]::Ordinal)
+$stopScanStart = $mainContent.IndexOf('function Stop-GuardScan {',$completeScanStart,[System.StringComparison]::Ordinal)
+$invokeScanBody = $mainContent.Substring($invokeScanStart,$completeScanStart - $invokeScanStart)
+$completeScanBody = $mainContent.Substring($completeScanStart,$stopScanStart - $completeScanStart)
+Assert-Check (
+    $xamlMatch.Groups['xml'].Value.Contains('x:Name="ScanProgress"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('AutomationProperties.Name="Inventaire des processus en cours"') -and
+    $xamlMatch.Groups['xml'].Value.Contains('IsIndeterminate="True"')
+) 'Indicateur d’inventaire accessible présent dans le bandeau inférieur'
+Assert-Check (
+    $invokeScanBody.Contains('$script:ScanAsyncResult = $powerShell.BeginInvoke()') -and
+    $invokeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Visible") -and
+    $invokeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed")
+) 'L’indicateur de progression apparaît au démarrage et disparaît si le worker ne démarre pas'
+Assert-Check (
+    $completeScanBody.Contains("(Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed") -and
+    $completeScanBody.Contains('finally {')
+) 'L’indicateur de progression est masqué dans le finally du scan'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'
@@ -991,6 +1138,25 @@ try {
 # Run the focused identity/policy suite from the same Windows PowerShell 5.1
 # process used by the base-branch workflow. This avoids relying on workflow-file
 # changes inside the PR, which GitHub may not use for pull_request events.
+# Exercise process explorer row preservation as a pure PID/path/start-time decision.
+$processSelectionTestPath = Join-Path $PSScriptRoot 'Test-ProcessSelectionIdentity.ps1'
+if (-not (Test-Path -LiteralPath $processSelectionTestPath -PathType Leaf)) {
+    throw 'tests/Test-ProcessSelectionIdentity.ps1 was not found.'
+}
+$processSelectionTestContent = [System.IO.File]::ReadAllText($processSelectionTestPath)
+$processSelectionCaseCount = [regex]::Matches(
+    $processSelectionTestContent,
+    '(?m)^\s*Name\s*='
+).Count
+Assert-Check (
+    $processSelectionTestContent.Contains('Test-ProcessSelectionIdentity') -and
+    $processSelectionTestContent.Contains('A reused PID with a different start time is rejected') -and
+    $processSelectionTestContent.Contains('An unknown captured start time is rejected') -and
+    $processSelectionTestContent.Contains('An unknown current start time is rejected') -and
+    $processSelectionCaseCount -eq 9
+) 'La suite de sélection vérifie les neuf cas PID/chemin/heure de démarrage'
+& $processSelectionTestPath
+
 $processIdentityTestPath = Join-Path $PSScriptRoot 'Test-ProcessIdentity.ps1'
 if (-not (Test-Path -LiteralPath $processIdentityTestPath -PathType Leaf)) {
     throw 'tests/Test-ProcessIdentity.ps1 was not found.'

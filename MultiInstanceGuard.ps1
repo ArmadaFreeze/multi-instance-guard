@@ -528,6 +528,24 @@ function Add-Log {
             }
         } catch { }
     }
+    try { Update-ActivityEmptyState } catch { }
+}
+
+function Update-ActivityEmptyState {
+    if ($null -eq $script:LogBox -or $null -eq $script:Window) { return }
+    $emptyState = $script:Window.FindName('ActivityEmptyState')
+    if ($null -eq $emptyState) { return }
+
+    if ($script:LogBox.Items.Count -eq 0) {
+        if ($script:LogEntries.Count -eq 0) {
+            $emptyState.Text = 'Aucun événement pour le moment.'
+        } else {
+            $emptyState.Text = 'Aucun événement ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
 }
 
 function Save-Configuration {
@@ -930,6 +948,21 @@ function Test-ProcessIdentity {
     return ($ExpectedStartTime -eq $ActualStartTime)
 }
 
+# Selection is stricter than a display row: PID, full image path and a known
+# process start time must all identify the exact same instance.
+function Test-ProcessSelectionIdentity {
+    param(
+        [int]$ExpectedId,
+        [AllowNull()][string]$ExpectedPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [int]$ActualId,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ($ExpectedId -le 0 -or $ExpectedId -ne $ActualId) { return $false }
+    return (Test-ProcessIdentity -ExpectedPath $ExpectedPath -ActualPath $ActualPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $ActualStartTime)
+}
+
 # Keeper identity is checked independently from duplicate identity. A remembered
 # PID is not sufficient: the exact image and process start time must still match.
 function Test-KeeperProcessIdentity {
@@ -1283,27 +1316,89 @@ function Refresh-RuleList {
     )
     $script:RulesGrid.ItemsSource = $null
     $script:RulesGrid.ItemsSource = $rows
+    $emptyState = Get-Control 'RulesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:Rules.Count -eq 0) {
+            $emptyState.Text = 'Aucune règle configurée. Ajoutez un exécutable pour commencer.'
+        } else {
+            $emptyState.Text = 'Aucun programme ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+    Update-SelectionActions
 }
 
 function Refresh-ExclusionList {
     if ($null -eq $script:ExcludeList) { return }
     $script:ExcludeList.Items.Clear()
     foreach ($path in $script:ExcludedPaths) { [void]$script:ExcludeList.Items.Add($path) }
+    $emptyState = Get-Control 'ExclusionsEmptyState'
+    if ($script:ExcludedPaths.Count -eq 0) {
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+    Update-SelectionActions
 }
 
 function Refresh-ProcessGrid {
     if ($null -eq $script:ProcessGrid) { return }
+
+    # A PID can be reused by the same executable. Preserve a row only when its
+    # complete identity (PID, path and start time) is still present in the new snapshot.
+    $selectedProcessId = $null
+    $selectedProcessPath = $null
+    $selectedProcessStartTime = $null
+    if ($null -ne $script:ProcessGrid.SelectedItem) {
+        $selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID
+        $selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path
+        $selectedProcessStartTime = [datetime]$script:ProcessGrid.SelectedItem.StartTime
+    }
+
     $filter = ''
     if ($null -ne $script:ProcessSearch) { $filter = [string]$script:ProcessSearch.Text }
     $rows = @(
         foreach ($proc in $script:ProcessSnapshot) {
             if (-not $filter -or $proc.Name -like "*$filter*" -or $proc.Path -like "*$filter*" -or [string]$proc.Id -like "*$filter*") {
-                [pscustomobject]@{ Name=$proc.Name; PID=$proc.Id; Instances=$proc.Instances; Path=$proc.Path }
+                [pscustomobject]@{
+                    Name = $proc.Name
+                    PID = $proc.Id
+                    Instances = $proc.Instances
+                    Path = $proc.Path
+                    StartTime = $proc.StartTime
+                }
             }
         }
     )
     $script:ProcessGrid.ItemsSource = $null
     $script:ProcessGrid.ItemsSource = $rows
+
+    # Unknown start times cannot prove that the selected process is still the
+    # same instance, so fail closed and leave the selection cleared.
+    if ($null -ne $selectedProcessId -and
+        $selectedProcessPath -and
+        $selectedProcessStartTime -ne [datetime]::MaxValue) {
+        $selectedRow = $rows | Where-Object {
+            Test-ProcessSelectionIdentity -ExpectedId $selectedProcessId -ExpectedPath $selectedProcessPath -ExpectedStartTime $selectedProcessStartTime -ActualId ([int]$_.PID) -ActualPath ([string]$_.Path) -ActualStartTime ([datetime]$_.StartTime)
+        } | Select-Object -First 1
+        if ($null -ne $selectedRow) {
+            $script:ProcessGrid.SelectedItem = $selectedRow
+        }
+    }
+    $emptyState = Get-Control 'ProcessesEmptyState'
+    if ($rows.Count -eq 0) {
+        if ($script:ProcessSnapshot.Count -eq 0) {
+            $emptyState.Text = 'Aucun processus accessible pour le moment. Lancez une actualisation.'
+        } else {
+            $emptyState.Text = 'Aucun processus ne correspond à cette recherche.'
+        }
+        $emptyState.Visibility = [System.Windows.Visibility]::Visible
+    } else {
+        $emptyState.Visibility = [System.Windows.Visibility]::Collapsed
+    }
+    Update-SelectionActions
 }
 
 function Invoke-GuardScan {
@@ -1373,6 +1468,7 @@ function Invoke-GuardScan {
         $script:ScanPowerShell = $powerShell
         $script:ScanAsyncResult = $powerShell.BeginInvoke()
         (Get-Control 'FooterStatus').Text = 'Inventaire des processus en cours…'
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Visible
 
         if ($Manual) { Add-Log 'Analyse manuelle démarrée en arrière-plan.' }
         return $true
@@ -1386,6 +1482,7 @@ function Invoke-GuardScan {
         $script:ScanAsyncResult = $null
         $script:ManualScanPending = $false
         $script:Busy = $false
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed
         throw
     }
 }
@@ -1504,6 +1601,7 @@ function Complete-GuardScan {
                         Id = $item.Id
                         Instances = $items.Count
                         Path = $path
+                        StartTime = $item.StartTime
                     }
                 }
             }
@@ -1528,6 +1626,7 @@ function Complete-GuardScan {
         $script:ScanAsyncResult = $null
         $script:ManualScanPending = $false
         $script:Busy = $false
+        (Get-Control 'ScanProgress').Visibility = [System.Windows.Visibility]::Collapsed
     }
 }
 
@@ -1709,10 +1808,12 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <SolidColorBrush x:Key="Stroke" Color="#283A55"/>
     <SolidColorBrush x:Key="Muted" Color="#91A2BA"/>
     <SolidColorBrush x:Key="Accent" Color="#4D8DFF"/>
+    <SolidColorBrush x:Key="Focus" Color="#A9CBFF"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#F7FAFF"/><Setter Property="Background" Value="#22334F"/>
       <Setter Property="BorderBrush" Value="#344B6C"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="15,9"/><Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="MinHeight" Value="36"/>
       <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -1722,6 +1823,10 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#30496C"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True">
+            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Focus}"/>
+            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+          </Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.78"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
@@ -1730,13 +1835,24 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <Style TargetType="TextBox">
       <Setter Property="Foreground" Value="#EDF3FC"/><Setter Property="Background" Value="#0D1728"/>
       <Setter Property="BorderBrush" Value="#30435F"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="10,7"/><Setter Property="MinHeight" Value="34"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="CaretBrush" Value="#FFFFFF"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter Property="BorderBrush" Value="#80ADFF"/>
+          <Setter Property="BorderThickness" Value="1.5"/>
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#DCE6F4"/><Setter Property="FontSize" Value="12.5"/>
       <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,5,12,5"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+      </Style.Triggers>
     </Style>
     <Style TargetType="DataGrid">
       <Setter Property="Background" Value="#101A2B"/><Setter Property="Foreground" Value="#E5EDF8"/>
@@ -1748,6 +1864,38 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <Setter Property="RowHeaderWidth" Value="0"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="SelectionMode" Value="Single"/><Setter Property="SelectionUnit" Value="FullRow"/>
       <Setter Property="CanUserResizeRows" Value="False"/>
+      <Setter Property="EnableRowVirtualization" Value="True"/>
+      <Setter Property="EnableColumnVirtualization" Value="True"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="RowStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridRow">
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B2F4A"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#25436B"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="CellStyle">
+        <Setter.Value>
+          <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E5EDF8"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+              <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Focus}"/><Setter Property="BorderThickness" Value="1"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="DataGridColumnHeader">
       <Setter Property="Background" Value="#1B2A42"/><Setter Property="Foreground" Value="#9FB3CC"/>
@@ -1757,6 +1905,36 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <Style TargetType="ListBox">
       <Setter Property="Background" Value="#0E192B"/><Setter Property="Foreground" Value="#DCE6F4"/>
       <Setter Property="BorderBrush" Value="#283A55"/><Setter Property="Padding" Value="7"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="ItemBd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#1B2F4A"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemBd" Property="Background" Value="#25436B"/><Setter TargetName="ItemBd" Property="BorderBrush" Value="#4D8DFF"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ItemBd" Property="BorderBrush" Value="{StaticResource Focus}"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemBd" Property="Opacity" Value="0.45"/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="TabItem">
       <Setter Property="Foreground" Value="#A9BAD1"/><Setter Property="Background" Value="Transparent"/>
@@ -1768,6 +1946,10 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
         <ControlTemplate.Triggers>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#1A2C49"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBd" Property="Background" Value="#17263D"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True">
+            <Setter TargetName="TabBd" Property="BorderBrush" Value="{StaticResource Focus}"/>
+            <Setter TargetName="TabBd" Property="BorderThickness" Value="1"/>
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -1791,7 +1973,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
           <StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Fill="#34D399" Margin="0,0,8,0"/><TextBlock Text="ADMINISTRATEUR" Foreground="#8BE6C5" FontSize="10" FontWeight="Bold"/></StackPanel>
         </Border>
         <Border Background="#18263C" BorderBrush="#2D405E" BorderThickness="1" CornerRadius="18" Padding="12,8">
-          <TextBlock Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
+          <TextBlock x:Name="VersionText" Text="VERSION 2.0.4" Foreground="#AFC2DC" FontSize="10" FontWeight="Bold"/>
         </Border>
       </StackPanel>
     </Grid>
@@ -1879,33 +2061,36 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
             <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Programmes protégés" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Une règle par chemin exact de fichier EXE." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" />
-                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2">
+                <TextBox x:Name="RuleSearch" Grid.Row="1" Margin="0,10,0,9" ToolTip="Rechercher un programme ou un chemin" AutomationProperties.Name="Recherche dans les programmes protégés"/>
+                <DataGrid x:Name="RulesGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des règles de protection">
                   <DataGrid.Columns><DataGridTextColumn Header="ÉTAT" Binding="{Binding State}" Width="75"/><DataGridTextColumn Header="PROGRAMME" Binding="{Binding Program}" Width="160"/><DataGridTextColumn Header="CHEMIN" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
                 </DataGrid>
+                <TextBlock x:Name="RulesEmptyState" Grid.Row="2" Text="Aucune règle configurée." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
                 <WrapPanel Grid.Row="3" Margin="0,10,0,0">
                   <Button x:Name="AddRuleButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/>
-                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver"/>
-                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A"/>
+                  <Button x:Name="ToggleRuleButton" Content="Activer / désactiver" IsEnabled="False" ToolTip="Sélectionnez une règle pour modifier son état."/>
+                  <Button x:Name="RemoveRuleButton" Content="Supprimer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une règle à supprimer."/>
                 </WrapPanel>
               </Grid>
             </Border>
             <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel><TextBlock Text="Exclusions du mode global" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ces chemins ne seront pas traités par le mode global." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,10"/></StackPanel>
-                <ListBox x:Name="ExcludeList" Grid.Row="1"/>
-                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A"/></WrapPanel>
+                <ListBox x:Name="ExcludeList" Grid.Row="1" AutomationProperties.Name="Liste des exclusions du mode global"/>
+                <TextBlock x:Name="ExclusionsEmptyState" Grid.Row="1" Text="Aucune exclusion personnalisée." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="260" Margin="18" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
+                <WrapPanel Grid.Row="2" Margin="0,10,0,0"><Button x:Name="AddExcludeButton" Content="+ Ajouter EXE" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="RemoveExcludeButton" Content="Retirer" Background="#512B3B" BorderBrush="#71354A" IsEnabled="False" ToolTip="Sélectionnez une exclusion à retirer."/></WrapPanel>
               </Grid>
             </Border>
           </Grid>
           <Border Grid.Row="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="14">
             <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <DockPanel><StackPanel><TextBlock Text="Explorateur de processus" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Ajoutez directement un exécutable actuellement lancé à vos règles." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><Button x:Name="RefreshProcessesButton" DockPanel.Dock="Right" Content="Actualiser" Margin="10,0,0,0"/></DockPanel>
-              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin"/>
-              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2">
+              <TextBox x:Name="ProcessSearch" Grid.Row="1" Margin="0,9,0,9" ToolTip="Filtrer par nom, PID ou chemin" AutomationProperties.Name="Recherche dans les processus"/>
+              <DataGrid x:Name="ProcessGrid" Grid.Row="2" AlternationCount="2" AutomationProperties.Name="Liste des processus en cours">
                 <DataGrid.Columns><DataGridTextColumn Header="PROCESSUS" Binding="{Binding Name}" Width="150"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="75"/><DataGridTextColumn Header="INSTANCES" Binding="{Binding Instances}" Width="85"/><DataGridTextColumn Header="CHEMIN EXÉCUTABLE" Binding="{Binding Path}" Width="*"/></DataGrid.Columns>
               </DataGrid>
-              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement"/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin"/></WrapPanel>
+              <TextBlock x:Name="ProcessesEmptyState" Grid.Row="2" Text="Aucun processus accessible." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
+              <WrapPanel Grid.Row="3" Margin="0,9,0,0"><Button x:Name="ProtectSelectedProcessButton" Content="Protéger le processus sélectionné" Background="#2864D7" BorderBrush="#2864D7" IsEnabled="False" ToolTip="Sélectionnez un processus non protégé dans le tableau."/><Button x:Name="OpenSelectedProcessButton" Content="Ouvrir lʼemplacement" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/><Button x:Name="CopySelectedProcessButton" Content="Copier le chemin" IsEnabled="False" ToolTip="Sélectionnez un processus dans le tableau."/></WrapPanel>
             </Grid>
           </Border>
         </Grid>
@@ -1913,8 +2098,9 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
       <!-- ACTIVITY -->
       <TabItem Header="Journal dʼactivité">
         <Grid Margin="14"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal"/></DockPanel>
-          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5"/>
+          <DockPanel Margin="0,0,0,10"><StackPanel><TextBlock Text="Historique des événements" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Détections, actions, erreurs et changements de configuration." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0"/></StackPanel><TextBox x:Name="ActivitySearch" Width="260" Height="34" DockPanel.Dock="Right" VerticalContentAlignment="Center" Margin="10,0,0,0" ToolTip="Filtrer le journal" AutomationProperties.Name="Recherche dans le journal d’activité"/></DockPanel>
+          <ListBox x:Name="LogBox" Grid.Row="1" FontFamily="Consolas" FontSize="11.5" AutomationProperties.Name="Journal d’activité"/>
+          <TextBlock x:Name="ActivityEmptyState" Grid.Row="1" Text="Aucun événement pour le moment." Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="20" Visibility="Collapsed" IsHitTestVisible="False" Focusable="False"/>
           <DockPanel Grid.Row="2" Margin="0,10,0,0"><CheckBox x:Name="AutoScrollCheck" Content="Défilement automatique" IsChecked="True" DockPanel.Dock="Left"/><WrapPanel HorizontalAlignment="Right"><Button x:Name="ExportLogButton" Content="Exporter le journal" Background="#2864D7" BorderBrush="#2864D7"/><Button x:Name="ClearLogButton" Content="Effacer lʼaffichage"/></WrapPanel></DockPanel>
         </Grid>
       </TabItem>
@@ -1967,6 +2153,7 @@ if ($script:Options.StartPaused) { Set-MonitoringPaused -Paused $true }
     <DockPanel Grid.Row="3" Margin="2,12,2,0">
       <TextBlock Text="MultiInstance Guard  •  Surveillance locale uniquement" Foreground="#7589A5" FontSize="10.5" DockPanel.Dock="Left" VerticalAlignment="Center"/>
       <Button x:Name="ExitButton" Content="Quitter" DockPanel.Dock="Right" Background="#512B3B" BorderBrush="#71354A" Margin="8,0,0,0"/>
+      <ProgressBar x:Name="ScanProgress" DockPanel.Dock="Right" Width="76" Height="4" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="Inventaire des processus en cours"/>
       <TextBlock x:Name="FooterStatus" Text="Prêt" Foreground="#91A2BA" FontSize="10.5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
     </DockPanel>
   </Grid>
@@ -1977,6 +2164,38 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $script:Window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Get-Control([string]$Name) { return $script:Window.FindName($Name) }
+
+# Keep the visible version label tied to the single application version constant.
+$versionText = Get-Control 'VersionText'
+$versionText.Text = 'VERSION ' + $script:AppVersion
+
+function Update-SelectionActions {
+    $hasRuleSelection = ($null -ne $script:RulesGrid -and $null -ne $script:RulesGrid.SelectedItem)
+    $hasExclusionSelection = ($null -ne $script:ExcludeList -and $null -ne $script:ExcludeList.SelectedItem)
+    $hasProcessSelection = ($null -ne $script:ProcessGrid -and $null -ne $script:ProcessGrid.SelectedItem)
+
+    $alreadyProtected = $false
+    if ($hasProcessSelection) {
+        $selectedPath = [string]$script:ProcessGrid.SelectedItem.Path
+        foreach ($rule in $script:Rules) {
+            if ([string]::Equals([string]$rule.Path,$selectedPath,[StringComparison]::OrdinalIgnoreCase)) {
+                $alreadyProtected = $true
+                break
+            }
+        }
+    }
+
+    (Get-Control 'ToggleRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveRuleButton').IsEnabled = $hasRuleSelection
+    (Get-Control 'RemoveExcludeButton').IsEnabled = $hasExclusionSelection
+
+    $protectButton = Get-Control 'ProtectSelectedProcessButton'
+    $protectButton.IsEnabled = ($hasProcessSelection -and -not $alreadyProtected)
+    $protectButton.Content = if ($alreadyProtected) { 'Déjà dans les règles' } else { 'Protéger le processus sélectionné' }
+    (Get-Control 'OpenSelectedProcessButton').IsEnabled = $hasProcessSelection
+    (Get-Control 'CopySelectedProcessButton').IsEnabled = $hasProcessSelection
+}
+
 $script:StatusText = Get-Control 'StatusText'
 $script:LastScanText = Get-Control 'LastScanText'
 $script:RulesGrid = Get-Control 'RulesGrid'
@@ -1993,9 +2212,14 @@ $script:StatRules = Get-Control 'StatRules'
 $script:StatProcesses = Get-Control 'StatProcesses'
 $script:StatDuplicates = Get-Control 'StatDuplicates'
 $script:StatScans = Get-Control 'StatScans'
+$script:RulesGrid.Add_SelectionChanged({ Update-SelectionActions })
+$script:ExcludeList.Add_SelectionChanged({ Update-SelectionActions })
+$script:ProcessGrid.Add_SelectionChanged({ Update-SelectionActions })
+Update-SelectionActions
 foreach ($entry in $script:LogEntries) {
     [void]$script:LogBox.Items.Add(('{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message))
 }
+Update-ActivityEmptyState
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
 $script:ScanPollTimer = New-Object System.Windows.Threading.DispatcherTimer
@@ -2465,6 +2689,7 @@ $script:ActivitySearch.Add_TextChanged({
         $line = '{0:HH:mm:ss}  [{1}]  {2}' -f $entry.Time,$entry.Level,$entry.Message
         if (-not $query -or $line -match [regex]::Escape($query)) { [void]$script:LogBox.Items.Add($line) }
     }
+    Update-ActivityEmptyState
 })
 (Get-Control 'AutoScrollCheck').Add_Click({
     $script:AutoScrollLog = [bool](Get-Control 'AutoScrollCheck').IsChecked

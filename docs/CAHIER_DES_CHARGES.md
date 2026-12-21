@@ -140,6 +140,11 @@ Les paramètres utilisateur peuvent être modifiés dans l'interface et sont per
 
 - Interface en français, organisée en espaces distincts.
 - Recherche dans les règles, processus et journaux.
+- Dans l'explorateur de processus, conserver la sélection après actualisation uniquement si le PID, le chemin complet et l'heure de démarrage vérifiable correspondent encore ; une identité incomplète efface la sélection.
+- Désactiver les actions contextuelles qui dépendent d'une sélection tant qu'aucune ligne valide n'est choisie ; indiquer lorsqu'un processus est déjà protégé.
+- Virtualiser les tableaux/listes et recycler les conteneurs afin de limiter le travail de rendu.
+- Fournir des noms accessibles, des états de focus clavier visibles et des messages explicites lorsque les listes sont vides ou qu'une recherche ne trouve aucun résultat.
+- Afficher un retour de progression pendant l'inventaire asynchrone des processus.
 - Actions importantes disponibles depuis le menu de notification.
 - Les actions susceptibles d'arrêter un processus doivent rester visibles et compréhensibles.
 
@@ -206,7 +211,7 @@ Les essais ci-dessous sont requis sur un poste Windows 10/11 de test. Pour les e
 | T-03 | Ajouter une règle EXE. | La règle apparaît, peut être activée/désactivée et supprimée. | À exécuter sur Windows |
 | T-04 | Lancer deux copies d'un EXE de test en mode aperçu. | Une détection apparaît ; aucun processus n'est fermé. | À exécuter sur Windows |
 | T-05 | Configurer une exclusion du mode global. | L'exécutable exclu n'est pas traité par le mode global. | À exécuter sur Windows |
-| T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents. | À exécuter sur Windows |
+| T-06 | Tester l'explorateur de processus et sa recherche. | Nom, PID, nombre d'instances et chemin sont cohérents ; la sélection n'est conservée que si PID + chemin + heure de démarrage correspondent et elle est effacée si l'identité est incomplète, si le processus a quitté la liste ou si le filtre l'exclut. Les actions contextuelles restent désactivées sans sélection valide et signalent un processus déjà protégé. | Contrôles statiques ajoutés ; comportement réel à exécuter sur Windows |
 | T-07 | Réduire puis utiliser l'icône avec un clic gauche simple, un double-clic gauche et un clic droit. | Le clic simple attend le délai système ; un double-clic reconnu annule l'action simple en attente et applique uniquement sa préférence ; le clic droit affiche le menu sans restaurer. Le timer en attente est arrêté sur les trois chemins de sortie réels. | Décision pure et garde statique d'arrêt couvertes ; validation NotifyIcon réelle à exécuter sur Windows |
 | T-08 | Mettre en pause puis reprendre. | Aucune analyse périodique durant la pause ; reprise normale ensuite. | À exécuter sur Windows |
 | T-16 | Mettre en pause puis reprendre avant la fin d'un scan automatique déjà lancé ; demander aussi une analyse manuelle pendant la pause depuis l'interface et le menu de notification. | Le résultat automatique antérieur est invalidé ; un scan manuel reste autorisé sans lever la pause ni réactiver les scans périodiques. | Tests de décision et garde statique ajoutés ; scénario WPF réel à exécuter sur Windows |

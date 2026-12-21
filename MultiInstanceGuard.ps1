@@ -458,7 +458,11 @@ function Stop-GuardDuplicate {
         }
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
+        if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+            Add-Log "Sécurité : fermeture refusée pour le PID $($Process.Id), car son heure de démarrage ne peut pas être vérifiée." 'WARN'
+            return
+        }
+        if ($expectedStart -ne $actualStart) {
             Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
             return
         }

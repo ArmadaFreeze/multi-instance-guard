@@ -25,8 +25,8 @@ Correctif du blocage du menu de zone de notification :
   quitter) utilisent toutes la file du dispatcher.
 
 Contrôles statiques effectués dans l’environnement de préparation :
-- XAML WPF embarqué valide en XML : à confirmer par la validation Windows CI après ajout du lecteur asynchrone.
-- Les assertions statiques du lecteur asynchrone vérifient l’usage d’une tâche .NET, l’exclusion du PID applicatif et la consommation des résultats sur le Dispatcher.
+- XAML WPF embarqué : validation XML statique maintenue dans tests/Validate-Project.ps1 ; relance CI après le changement en attente.
+- Les tests vérifient l’usage d’une tâche .NET, l’exclusion du PID applicatif, la consommation des résultats sur le Dispatcher et la compilation réelle du lecteur C# via Add-Type sur Windows.
 - Noms x:Name uniques : 68 contrôles (à confirmer par la validation Windows CI).
 - Tous les noms Get-Control existent dans le XAML : 65 références distinctes (à confirmer par la validation Windows CI).
 - Délimiteurs PowerShell (), [] et {} équilibrés après exclusion des commentaires et

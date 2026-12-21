@@ -136,6 +136,26 @@ Assert-Check (
     $mainContent.Contains('Property="IsKeyboardFocusWithin"')
 ) 'États de focus clavier visibles sur les contrôles interactifs'
 
+# Compile the embedded C# process reader with the .NET compiler available to
+# Windows PowerShell 5.1. This validates the actual worker source without
+# starting a process scan or changing any process state.
+$workerSourceMatch = [regex]::Match(
+    $mainContent,
+    "Add-Type\s+-TypeDefinition\s+@'\r?\n(?<source>.*?)\r?\n'@\s+-Language\s+CSharp",
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+)
+Assert-Check $workerSourceMatch.Success 'Source C# du lecteur de processus embarquée trouvée'
+if ($workerSourceMatch.Success -and -not ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) {
+    Add-Type -TypeDefinition $workerSourceMatch.Groups['source'].Value -Language CSharp -ErrorAction Stop
+}
+Assert-Check ($null -ne ('MultiInstanceGuard.Threading.ProcessSnapshotReader' -as [type])) 'Lecteur C# compilé par le compilateur .NET Windows'
+
+Assert-Check (
+    $mainContent.Contains('$script:ScanCompletionTimer.Stop()') -and
+    $mainContent.Contains('$script:Busy = $false') -and
+    $mainContent.Contains('$script:ScanTask = $null')
+) 'Nettoyage du worker et des timers pendant l’arrêt'
+
 # Regression guards for safety-critical defaults and process identity checks.
 Assert-Check ($mainContent -match '\$script:EnforcementEnabled\s*=\s*\$false') 'Fermeture automatique désactivée par défaut'
 Assert-Check ($mainContent -match '\$script:GlobalEnabled\s*=\s*\$false') 'Mode global désactivé par défaut'

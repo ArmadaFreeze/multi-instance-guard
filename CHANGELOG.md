@@ -8,10 +8,9 @@
 - La fermeture effective via la croix WPF marque aussi la sortie avant l'arrêt des timers ; la réduction dans la zone de notification annule la fermeture sans déclencher la sortie.
 
 ### Validation
-- Extension du validateur statique pour vérifier le contrôle WPF, le branchement de l'événement double-clic et la synchronisation avec les paramètres enregistrés.
-- La suite `tests/Test-ExitLifecycle.ps1` comporte huit contrôles non destructifs, dont la fermeture effective via la croix après la branche de réduction dans la zone de notification.
-- La fermeture directe de la fenêtre marque l'arrêt avant l'arrêt des timers ; les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
-- `tests/Test-ExitLifecycle.ps1` comporte huit contrôles non destructifs reliant ces protections aux points d'entrée de production.
+- Extension du validateur statique pour vérifier les contrôles WPF, le branchement des événements clic gauche/double-clic et la synchronisation des préférences.
+- Les scans ne démarrent plus après la demande de sortie et les callbacks différés sont rejetés au moment de leur exécution.
+- `tests/Test-ExitLifecycle.ps1` comporte huit contrôles non destructifs reliant ces protections aux points d'entrée de production, notamment la branche de réduction et la fermeture effective de la fenêtre.
 - Les essais interactifs WPF/NotifyIcon restent à exécuter sur Windows ; aucun résultat runtime n'est présumé.
 
 

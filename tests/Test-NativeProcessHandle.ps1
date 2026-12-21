@@ -45,6 +45,12 @@ $targetHandle = [IntPtr]::Zero
 try {
     $expectedId = [int]$PID
     $expectedStartTime = $currentProcess.StartTime
+    $invalidError = 0
+    $invalidHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForTermination(0,[ref]$invalidError)
+    Assert-NativeProcessHandleCase (
+        ($invalidHandle -eq [IntPtr]::Zero) -and ($invalidError -eq 87)
+    ) 'An invalid PID is rejected with ERROR_INVALID_PARAMETER'
+
     $nativeError = 0
     $targetHandle = [MultiInstanceGuard.NativeProcessSafety]::OpenProcessForTermination(
         $expectedId,
@@ -55,7 +61,7 @@ try {
     ) 'A minimal-rights handle opens successfully for the current test process'
 
     $actualId = 0
-    $actualPath = $null
+    [string]$actualPath = [string]::Empty
     $actualStartTime = [datetime]::MaxValue
     $nativeError = 0
     $identityRead = [MultiInstanceGuard.NativeProcessSafety]::TryGetProcessIdentity(
@@ -88,7 +94,7 @@ finally {
     }
 }
 
-if ($script:NativeProcessHandleTestCount -ne 4) {
-    throw ("Expected 4 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
+if ($script:NativeProcessHandleTestCount -ne 5) {
+    throw ("Expected 5 native process handle tests, got {0}." -f $script:NativeProcessHandleTestCount)
 }
-Write-Host 'All 4 native process handle integration tests passed.' -ForegroundColor Green
+Write-Host 'All 5 native process handle integration tests passed.' -ForegroundColor Green

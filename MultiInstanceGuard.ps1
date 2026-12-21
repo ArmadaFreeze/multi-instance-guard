@@ -1721,7 +1721,20 @@ $menuExit.Add_Click({ Queue-UiAction { Exit-Guard } })
             if ($consent -ne [System.Windows.MessageBoxResult]::Yes) { $data.EnforcementEnabled = $false }
         }
         Import-ConfigurationObject $data
-        Save-Configuration
+        # Keep the live dispatcher cadence, native tray toggles and Windows
+        # startup task aligned with the imported configuration.
+        $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
+        $menuPause.Checked = $script:MonitoringPaused
+        $menuGlobal.Checked = $script:GlobalEnabled
+        $menuEnforce.Checked = $script:EnforcementEnabled
+        try {
+            Set-StartupTask -Enable ([bool]$script:StartWithWindows)
+        } catch {
+            Add-Log ("Impossible dʼappliquer le démarrage Windows restauré : {0}" -f $_.Exception.Message) 'WARN'
+            $taskQuery = & schtasks.exe /Query /TN $script:StartupTaskName 2>$null
+            $script:StartWithWindows = ($LASTEXITCODE -eq 0)
+            Save-Configuration
+        }
         # Refresh values in every visible settings control.
         $script:GlobalCheck.IsChecked = $script:GlobalEnabled
         $script:EnforceCheck.IsChecked = $script:EnforcementEnabled

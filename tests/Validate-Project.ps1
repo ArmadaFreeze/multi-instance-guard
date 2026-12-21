@@ -117,6 +117,18 @@ Assert-Check (
     $mainContent.Contains('$dispatcher.BeginInvoke($callback') -and
     $mainContent.Contains('Queue-UiAction {')
 ) 'Actions de la zone de notification envoyées au Dispatcher WPF'
+$leftClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_MouseClick({', [System.StringComparison]::Ordinal)
+$doubleClickStart = $mainContent.IndexOf('$script:NotifyIcon.Add_DoubleClick({', $leftClickStart, [System.StringComparison]::Ordinal)
+$leftClickBody = ''
+if (($leftClickStart -ge 0) -and ($doubleClickStart -gt $leftClickStart)) {
+    $leftClickBody = $mainContent.Substring($leftClickStart, $doubleClickStart - $leftClickStart)
+}
+Assert-Check (
+    ($leftClickStart -ge 0) -and
+    ($doubleClickStart -gt $leftClickStart) -and
+    $leftClickBody.Contains('$eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left') -and
+    $leftClickBody.Contains('Queue-UiAction { Show-MainWindow }')
+) 'Clic gauche sur l’icône restaure la fenêtre via le Dispatcher WPF'
 Assert-Check (
     $mainContent.Contains('$script:NotifyIcon.Dispose()') -and
     $mainContent.Contains('$script:TrayMenu.Dispose()')

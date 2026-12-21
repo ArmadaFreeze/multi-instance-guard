@@ -1,23 +1,24 @@
 # Installation et désinstallation
 
-MultiInstance Guard cible Windows 10 et Windows 11 et utilise **Windows PowerShell 5.1**, WPF et Windows Forms. Le lanceur et les raccourcis utilisent Windows PowerShell en mode STA. L'application demande les droits administrateur au démarrage pour accéder aux métadonnées et aux processus qui nécessitent une élévation.
+MultiInstance Guard cible Windows 10 et Windows 11 et utilise **Windows PowerShell 5.1**, WPF et Windows Forms. Les scripts sont destinés à être exécutés depuis une console Windows PowerShell 5.1 ouverte depuis le menu Démarrer, dans une session utilisateur non élevée. L'application demande elle-même l'UAC au démarrage ; l'installateur n'a pas besoin d'être élevé ; le désinstallateur demande l'UAC uniquement si la suppression de la tâche planifiée l'exige.
 
-> **Sécurité des lanceurs BAT :** les trois fichiers `.bat` appellent initialement `powershell.exe` par recherche de commande. Lancez-les uniquement depuis une session utilisateur non élevée ; ne choisissez jamais **Exécuter en tant qu'administrateur** et ne les appelez pas depuis un terminal déjà élevé. L'application et les scripts PowerShell déclenchent eux-mêmes les demandes UAC nécessaires après le démarrage de PowerShell. Le raccourci du menu Démarrer créé par l'installateur pointe vers l'interpréteur absolu issu de `[System.Environment]::SystemDirectory`.
+Les trois wrappers BAT historiques ont été retirés. Ils appelaient `powershell.exe` par recherche de commande, ce qui pouvait lancer un exécutable homonyme placé dans le dossier courant ou le `PATH`. N'ouvrez pas une console PowerShell par une commande de recherche issue d'un dossier non fiable : ouvrez **Windows PowerShell 5.1** depuis le menu Démarrer, puis exécutez le script avec son chemin complet.
 
 ## Démarrage portable
 
 1. Extrayez le paquet complet dans un dossier permanent.
-2. Depuis une session non élevée, exécutez Launch-MultiInstanceGuard.bat.
-3. Acceptez la demande UAC si vous souhaitez démarrer l'application.
-4. L'application apparaît dans la zone de notification Windows. Utilisez son menu **Quitter** pour la fermer proprement.
+2. Ouvrez Windows PowerShell 5.1 depuis le menu Démarrer, sans sélectionner **Exécuter en tant qu'administrateur**.
+3. Exécutez le script principal, par exemple :
 
-Le lanceur appelle powershell.exe avec NoProfile, STA, WindowStyle Hidden et ExecutionPolicy Bypass. Le paramètre ExecutionPolicy s'applique uniquement au processus PowerShell lancé ; le script ne modifie pas la stratégie d'exécution de la machine.
+    `& 'C:\\chemin\\vers\\MultiInstanceGuard\\MultiInstanceGuard.ps1'`
+
+4. Acceptez la demande UAC présentée par l'application. Utilisez son menu **Quitter** pour la fermer proprement.
 
 ## Installation pour l'utilisateur courant
 
-Depuis une session non élevée, exécutez Install-MultiInstanceGuard.bat ou :
+Depuis la même console Windows PowerShell 5.1 non élevée, exécutez :
 
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-MultiInstanceGuard.ps1
+    & 'C:\\chemin\\vers\\MultiInstanceGuard\\Install-MultiInstanceGuard.ps1'
 
 L'installation copie les fichiers de l'application dans :
 

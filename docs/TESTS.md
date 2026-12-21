@@ -21,6 +21,8 @@ Le validateur `tests/Validate-Project.ps1` appelle également `tests/Validate-In
 
 Cette CI ne prétend pas simuler le shell Windows, créer une fenêtre WPF, vérifier l'interactivité du menu de notification ou tester une fermeture de processus réelle.
 
+La collecte des métadonnées de processus s'exécute dans un runspace PowerShell dédié. Le traitement des règles, les décisions de keeper, les journaux, les notifications et toute fermeture éventuelle restent sur le Dispatcher WPF. Lorsqu'une pause est activée pendant la collecte, les résultats du scan sont ignorés avant l'application des règles.
+
 ## Essais fonctionnels Windows requis
 
 À exécuter sur une machine Windows 10/11 de test, après chaque changement qui touche l'interface, le moteur de surveillance, le démarrage ou l'arrêt. Pour les essais de fermeture, utiliser exclusivement un petit exécutable de test contrôlé.

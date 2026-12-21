@@ -96,6 +96,11 @@ $script:MinimizeToTray = $true
 $script:NotificationsEnabled = $true
 $script:SoundEnabled = $true
 $script:Busy = $false
+$script:ScanPowerShell = $null
+$script:ScanRunspace = $null
+$script:ScanAsyncResult = $null
+$script:ScanPollTimer = $null
+$script:ScanManualPending = $false
 $script:ExitRequested = $false
 $script:ScanCount = 0
 $script:LastScan = $null
@@ -625,105 +630,215 @@ function Refresh-ProcessGrid {
 
 function Invoke-GuardScan {
     param([switch]$Manual)
-    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return }
-    $script:Busy = $true
-    $rawProcesses = $null
+    if ($script:Busy -or ($script:MonitoringPaused -and -not $Manual)) { return $false }
+
+    $workerScript = @'
+$ErrorActionPreference = 'Stop'
+$processes = New-Object 'System.Collections.Generic.List[object]'
+$rawProcesses = $null
+try {
+    $rawProcesses = [Diagnostics.Process]::GetProcesses()
+    foreach ($proc in $rawProcesses) {
+        try {
+            if ($proc.Id -eq $PID) { continue }
+            $path = $null
+            try { $path = [IO.Path]::GetFullPath([string]$proc.MainModule.FileName) } catch { continue }
+            if (-not $path) { continue }
+            $name = [string]$proc.ProcessName
+            $startTime = [datetime]::MaxValue
+            try { $startTime = $proc.StartTime } catch { }
+            [void]$processes.Add([pscustomobject]@{
+                Id = [int]$proc.Id
+                Name = $name
+                Path = $path
+                StartTime = $startTime
+            })
+        } catch { }
+    }
+    $processes.ToArray()
+} finally {
+    if ($null -ne $rawProcesses) {
+        foreach ($rawProcess in $rawProcesses) {
+            try { $rawProcess.Dispose() } catch { }
+        }
+    }
+}
+'@
+
+    $scanRunspace = $null
+    $scanPowerShell = $null
     try {
-        $processes = New-Object 'System.Collections.Generic.List[object]'
-        $rawProcesses = [Diagnostics.Process]::GetProcesses()
-        foreach ($proc in $rawProcesses) {
-            try {
-                if ($proc.Id -eq $PID) { continue }
-                $path = Get-ProcessPath $proc
-                if (-not $path) { continue }
-                $processes.Add([pscustomobject]@{
-                    Process = $proc
-                    Id = [int]$proc.Id
-                    Name = [string]$proc.ProcessName
-                    Path = $path
-                    StartTime = Get-ProcessStartTime $proc
-                })
-            } catch { }
+        # The worker only reads process metadata. Detection, keeper updates,
+        # notifications, logging and any process termination remain on WPF's UI thread.
+        $scanRunspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $scanRunspace.ApartmentState = [System.Threading.ApartmentState]::MTA
+        $scanRunspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+        $scanRunspace.Open()
+
+        $scanPowerShell = [System.Management.Automation.PowerShell]::Create()
+        $scanPowerShell.Runspace = $scanRunspace
+        [void]$scanPowerShell.AddScript($workerScript)
+        $asyncResult = $scanPowerShell.BeginInvoke()
+
+        $script:ScanRunspace = $scanRunspace
+        $script:ScanPowerShell = $scanPowerShell
+        $script:ScanAsyncResult = $asyncResult
+        $script:ScanManualPending = [bool]$Manual
+        $script:Busy = $true
+        (Get-Control 'FooterStatus').Text = 'Analyse des processus en cours…'
+        if ($script:ScanPollTimer) { $script:ScanPollTimer.Start() }
+        return $true
+    } catch {
+        if ($null -ne $scanPowerShell) {
+            try { $scanPowerShell.Dispose() } catch { }
         }
-
-        $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($item in $processes) {
-            if (-not $groups.ContainsKey($item.Path)) {
-                $groups.Add($item.Path,(New-Object 'System.Collections.Generic.List[object]'))
-            }
-            $groups[$item.Path].Add($item)
+        if ($null -ne $scanRunspace) {
+            try { $scanRunspace.Close() } catch { }
+            try { $scanRunspace.Dispose() } catch { }
         }
+        $script:Busy = $false
+        $script:ScanManualPending = $false
+        throw
+    }
+}
 
-        $detectedIds = New-Object 'System.Collections.Generic.HashSet[int]'
-        $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
-        foreach ($path in $groups.Keys) {
-            $items = @($groups[$path].ToArray())
-            $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
-            if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
-            if (Test-PathInList $script:ExcludedPaths $path) { continue }
-            if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
+function Complete-GuardScan {
+    if (
+        $null -eq $script:ScanPowerShell -or
+        $null -eq $script:ScanAsyncResult -or
+        -not $script:ScanAsyncResult.IsCompleted
+    ) { return }
 
-            if ($script:GlobalEnabled -and $items.Count -gt 1) {
-                $wrapped = @($items | ForEach-Object { $_.Process })
-                $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:GlobalKeepers -Key $path
-                foreach ($item in $items) {
-                    if ($keeper -and $item.Id -ne $keeper.Id) {
-                        [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
-                    }
-                }
-            } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
-                $script:GlobalKeepers[$path] = [int]$items[0].Id
-            }
+    $manual = [bool]$script:ScanManualPending
+    $processItems = @()
+    $scanError = $null
+    $scanPowerShell = $script:ScanPowerShell
+    $scanRunspace = $script:ScanRunspace
+
+    try {
+        $scanOutput = $scanPowerShell.EndInvoke($script:ScanAsyncResult)
+        if ($null -ne $scanOutput) { $processItems = @($scanOutput) }
+        if ($scanPowerShell.Streams.Error.Count -gt 0) {
+            $scanError = [string]$scanPowerShell.Streams.Error[0]
         }
+    } catch {
+        $scanError = $_.Exception.Message
+    } finally {
+        if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+        $script:ScanPowerShell = $null
+        $script:ScanRunspace = $null
+        $script:ScanAsyncResult = $null
+        $script:ScanManualPending = $false
+        $script:Busy = $false
 
-        # Per-executable rules always operate, independently of global mode.
-        foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
-            $path = [IO.Path]::GetFullPath($rule.Path)
-            if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
-            $items = @($groups[$path].ToArray())
-            if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
-            $wrapped = @($items | ForEach-Object { $_.Process })
-            $keeper = Select-Keeper -Processes $wrapped -KeeperTable $script:Keepers -Key $path
+        try { $scanPowerShell.Dispose() } catch { }
+        if ($null -ne $scanRunspace) {
+            try { $scanRunspace.Close() } catch { }
+            try { $scanRunspace.Dispose() } catch { }
+        }
+    }
+
+    if ($script:ExitRequested) { return }
+    if ($scanError) {
+        Add-Log ("Échec de la collecte des processus : {0}" -f $scanError) 'ERROR'
+        (Get-Control 'FooterStatus').Text = 'Échec de l’analyse'
+        return
+    }
+
+    # A pause requested while the worker was enumerating takes effect before
+    # enforcement. The collected snapshot is discarded rather than acted upon.
+    if ($script:MonitoringPaused -and -not $manual) {
+        (Get-Control 'FooterStatus').Text = 'Surveillance en pause'
+        Add-Log 'Résultat d’analyse ignoré : la surveillance a été mise en pause avant sa fin.'
+        return
+    }
+
+    try {
+        Apply-GuardScanResults -ProcessItems $processItems
+        (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss'))
+        if ($manual) { Add-Log 'Analyse manuelle terminée.' 'SUCCESS' }
+    } catch {
+        Add-Log ("Erreur pendant le traitement de l’analyse : {0}" -f $_.Exception.Message) 'ERROR'
+        (Get-Control 'FooterStatus').Text = 'Erreur de traitement'
+    }
+}
+
+function Apply-GuardScanResults {
+    param([AllowEmptyCollection()][object[]]$ProcessItems = @())
+
+    # This function is called only by the WPF dispatcher after worker completion.
+    # All mutable configuration and keeper state therefore stays single-threaded.
+    $groups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in $ProcessItems) {
+        if (-not $item -or -not $item.Path) { continue }
+        if (-not $groups.ContainsKey($item.Path)) {
+            $groups.Add($item.Path,(New-Object 'System.Collections.Generic.List[object]'))
+        }
+        $groups[$item.Path].Add($item)
+    }
+
+    $detectedIds = New-Object 'System.Collections.Generic.HashSet[int]'
+    $handledIds = New-Object 'System.Collections.Generic.HashSet[int]'
+    foreach ($path in $groups.Keys) {
+        $items = @($groups[$path].ToArray())
+        $processName = [IO.Path]::GetFileNameWithoutExtension($path).ToLowerInvariant()
+        if ($script:Options.ExcludeWindowsFolder -and $path.StartsWith($script:WindowsRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
+        if ($script:Options.ExcludeWindowsApps -and $path -match '\\WindowsApps\\') { continue }
+        if (Test-PathInList $script:ExcludedPaths $path) { continue }
+        if ($script:Options.UseBuiltInExclusions -and $script:DefaultExcludedProcessNames -contains $processName) { continue }
+
+        if ($script:GlobalEnabled -and $items.Count -gt 1) {
+            $keeper = Select-Keeper -Processes $items -KeeperTable $script:GlobalKeepers -Key $path
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'GLOBAL' }
                 }
             }
+        } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
+            $script:GlobalKeepers[$path] = [int]$items[0].Id
         }
-
-        # Drop stale keeper entries so a relaunched program can establish a new keeper.
-        foreach ($key in @($script:GlobalKeepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:GlobalKeepers.Remove($key) } }
-        foreach ($key in @($script:Keepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:Keepers.Remove($key) } }
-
-        $script:DetectedDuplicates = $detectedIds.Count
-        $snapshotRows = @(
-            foreach ($path in $groups.Keys) {
-                $items = @($groups[$path].ToArray())
-                foreach ($item in $items) {
-                    [pscustomobject]@{
-                        Name = $item.Name
-                        Id = $item.Id
-                        Instances = $items.Count
-                        Path = $path
-                    }
-                }
-            }
-        ) | Sort-Object Name,Id
-        $script:ProcessSnapshot = $snapshotRows
-        Refresh-ProcessGrid
-        $script:ScanCount++
-        $script:LastScan = Get-Date
-        Refresh-Dashboard
-        if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
-    } finally {
-        if ($null -ne $rawProcesses) {
-            foreach ($rawProcess in $rawProcesses) { try { $rawProcess.Dispose() } catch { } }
-        }
-        $script:Busy = $false
     }
+
+    # Per-executable rules always operate, independently of global mode.
+    foreach ($rule in @($script:Rules | Where-Object { $_.Enabled })) {
+        $path = [IO.Path]::GetFullPath($rule.Path)
+        if (-not $groups.ContainsKey($path)) { [void]$script:Keepers.Remove($path); continue }
+        $items = @($groups[$path].ToArray())
+        if ($items.Count -lt 2) { if ($items.Count -eq 1) { $script:Keepers[$path] = [int]$items[0].Id }; continue }
+        $keeper = Select-Keeper -Processes $items -KeeperTable $script:Keepers -Key $path
+        foreach ($item in $items) {
+            if ($keeper -and $item.Id -ne $keeper.Id) {
+                [void]$detectedIds.Add([int]$item.Id)
+                if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item $path 'RÈGLE' }
+            }
+        }
+    }
+
+    # Drop stale keeper entries so a relaunched program can establish a new keeper.
+    foreach ($key in @($script:GlobalKeepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:GlobalKeepers.Remove($key) } }
+    foreach ($key in @($script:Keepers.Keys)) { if (-not $groups.ContainsKey($key)) { $script:Keepers.Remove($key) } }
+
+    $script:DetectedDuplicates = $detectedIds.Count
+    $snapshotRows = @(
+        foreach ($path in $groups.Keys) {
+            $items = @($groups[$path].ToArray())
+            foreach ($item in $items) {
+                [pscustomobject]@{
+                    Name = $item.Name
+                    Id = $item.Id
+                    Instances = $items.Count
+                    Path = $path
+                }
+            }
+        }
+    ) | Sort-Object Name,Id
+    $script:ProcessSnapshot = $snapshotRows
+    Refresh-ProcessGrid
+    $script:ScanCount++
+    $script:LastScan = Get-Date
+    Refresh-Dashboard
+    if ($null -ne $script:LastScanText) { $script:LastScanText.Text = 'Dernière analyse : ' + $script:LastScan.ToString('HH:mm:ss') }
 }
 
 function Queue-UiAction {
@@ -751,9 +866,30 @@ function Show-MainWindow {
     $script:Window.Activate() | Out-Null
 }
 
+function Stop-GuardScanWorker {
+    if ($script:ScanPollTimer) { $script:ScanPollTimer.Stop() }
+    $scanPowerShell = $script:ScanPowerShell
+    $scanRunspace = $script:ScanRunspace
+    $script:ScanPowerShell = $null
+    $script:ScanRunspace = $null
+    $script:ScanAsyncResult = $null
+    $script:ScanManualPending = $false
+    $script:Busy = $false
+
+    if ($null -ne $scanPowerShell) {
+        try { $scanPowerShell.Stop() } catch { }
+        try { $scanPowerShell.Dispose() } catch { }
+    }
+    if ($null -ne $scanRunspace) {
+        try { $scanRunspace.Close() } catch { }
+        try { $scanRunspace.Dispose() } catch { }
+    }
+}
+
 function Exit-Guard {
     $script:ExitRequested = $true
     if ($null -ne $script:Timer) { $script:Timer.Stop() }
+    Stop-GuardScanWorker
     if ($null -ne $script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false
@@ -1273,6 +1409,14 @@ foreach ($entry in $script:LogEntries) {
 }
 $script:Timer = New-Object System.Windows.Threading.DispatcherTimer
 $script:Timer.Interval = [TimeSpan]::FromSeconds($script:ScanIntervalSeconds)
+$script:ScanPollTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:ScanPollTimer.Interval = [TimeSpan]::FromMilliseconds(150)
+$script:ScanPollTimer.Add_Tick({
+    if ($script:ScanAsyncResult -and $script:ScanAsyncResult.IsCompleted) {
+        $script:ScanPollTimer.Stop()
+        Complete-GuardScan
+    }
+})
 
 # Populate all settings from the persisted configuration.
 (Get-Control 'StartupCheck').IsChecked = $script:StartWithWindows
@@ -1385,7 +1529,13 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     Refresh-ExclusionList; Save-Configuration; Add-Log "Exclusion retirée : $([IO.Path]::GetFileName($path))"
 })
 (Get-Control 'RefreshProcessesButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Liste des processus actualisée.' } catch { Add-Log $_.Exception.Message 'ERROR' }
+    try {
+        if (Invoke-GuardScan -Manual) {
+            Add-Log 'Actualisation de la liste des processus démarrée.'
+        } else {
+            Add-Log 'Une analyse est déjà en cours.' 'WARN'
+        }
+    } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ProtectSelectedProcessButton').Add_Click({
     if ($null -eq $script:ProcessGrid.SelectedItem) { return }
@@ -1406,7 +1556,13 @@ if ($script:EnforcementEnabled -and $script:Options.ConfirmEnforcement) {
     try { [System.Windows.Clipboard]::SetText([string]$script:ProcessGrid.SelectedItem.Path); Add-Log 'Chemin copié dans le presse-papiers.' 'SUCCESS' } catch { Add-Log $_.Exception.Message 'ERROR' }
 })
 (Get-Control 'ScanNowButton').Add_Click({
-    try { Invoke-GuardScan -Manual; Add-Log 'Analyse manuelle terminée.' 'SUCCESS' } catch { Add-Log ("Erreur dʼanalyse : {0}" -f $_.Exception.Message) 'ERROR' }
+    try {
+        if (Invoke-GuardScan -Manual) {
+            Add-Log 'Analyse manuelle démarrée.'
+        } else {
+            Add-Log 'Une analyse est déjà en cours.' 'WARN'
+        }
+    } catch { Add-Log ("Erreur de démarrage de l’analyse : {0}" -f $_.Exception.Message) 'ERROR' }
 })
 (Get-Control 'PauseResumeButton').Add_Click({
     $script:MonitoringPaused = -not $script:MonitoringPaused
@@ -1482,8 +1638,11 @@ $menuScan.Add_Click({
         $script:PauseCheck.IsChecked = $false
         $menuPause.Checked = $false
         try {
-            Invoke-GuardScan
-            Add-Log 'Analyse demandée depuis la zone de notification.'
+            if (Invoke-GuardScan -Manual) {
+                Add-Log 'Analyse depuis la zone de notification démarrée.'
+            } else {
+                Add-Log 'Une analyse est déjà en cours.' 'WARN'
+            }
         } catch {
             Add-Log $_.Exception.Message 'ERROR'
         }
@@ -1698,11 +1857,12 @@ $script:ActivitySearch.Add_TextChanged({
     (Get-Control 'AutoScrollSettingsCheck').IsChecked = $script:AutoScrollLog
 })
 
-# Timer events remain on the WPF dispatcher so every UI update is thread-safe.
+# The periodic timer starts scans; the completion timer marshals results back
+# to the WPF dispatcher before any UI, keeper, logging or enforcement work.
 $script:Timer.Add_Tick({
     if (-not $script:MonitoringPaused -and -not $script:Busy) {
-        try { Invoke-GuardScan; (Get-Control 'FooterStatus').Text = ('Analyse : ' + (Get-Date).ToString('HH:mm:ss')) }
-        catch { Add-Log ("Erreur de surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
+        try { [void](Invoke-GuardScan) }
+        catch { Add-Log ("Erreur de démarrage de la surveillance : {0}" -f $_.Exception.Message) 'ERROR' }
     }
 })
 $script:Window.Add_StateChanged({
@@ -1736,6 +1896,7 @@ $script:Window.Add_Closing({
 $script:Window.Add_Closed({
     param($sender,$eventArgs)
     if ($script:Timer) { $script:Timer.Stop() }
+    Stop-GuardScanWorker
     if ($script:NotifyIcon) {
         try {
             $script:NotifyIcon.Visible = $false

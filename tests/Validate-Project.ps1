@@ -76,6 +76,17 @@ Assert-Check (
     $mainContent.Contains('Add_SelectionChanged({ Update-SelectionActionStates })')
 ) 'Actions contextuelles activées selon la sélection'
 Assert-Check (
+    $mainContent.Contains('RunspaceFactory]::CreateRunspace()') -and
+    $mainContent.Contains('$scanPowerShell.BeginInvoke()') -and
+    $mainContent.Contains('function Complete-GuardScan') -and
+    $mainContent.Contains('function Apply-GuardScanResults')
+) 'Collecte des processus asynchrone avec traitement des résultats séparé'
+Assert-Check (
+    $mainContent.Contains('Stop-GuardDuplicate $item $path') -and
+    $mainContent.Contains('function Stop-GuardScanWorker') -and
+    $mainContent.Contains('$scanPowerShell.Stop()')
+) 'Fermeture de processus reste côté UI et le worker est annulé à la fermeture'
+Assert-Check (
     $mainContent.Contains('$selectedProcessId = [int]$script:ProcessGrid.SelectedItem.PID') -and
     $mainContent.Contains('$selectedProcessPath = [string]$script:ProcessGrid.SelectedItem.Path') -and
     $mainContent.Contains('[string]::Equals([string]$_.Path,$selectedProcessPath') -and

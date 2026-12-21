@@ -191,3 +191,10 @@ MultiInstanceGuard/
 Les rapports de bugs devraient inclure : version de Windows, version de PowerShell (`$PSVersionTable.PSVersion`), étapes pour reproduire le problème, comportement attendu, comportement observé et extraits pertinents du journal (en retirant les chemins ou informations personnelles si nécessaire).
 
 Pour les problèmes liés à une fermeture automatique, indiquez toujours si le mode global, la règle individuelle et la fermeture automatique étaient activés.
+
+## Documentation technique et contribution
+
+- [Architecture technique](docs/ARCHITECTURE.md) — composants, cycle de vie, surveillance, données locales et limites de validation.
+- [Guide de contribution](CONTRIBUTING.md) — workflow Git, compatibilité Windows PowerShell 5.1 et exigences de tests.
+- [Politique de sécurité](SECURITY.md) — signalement privé des vulnérabilités et périmètre de sécurité.
+- [Plan de validation](docs/TESTS.md) — contrôles automatisés et essais fonctionnels Windows.

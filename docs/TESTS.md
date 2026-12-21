@@ -115,7 +115,7 @@ Cette suite verrouille les décisions pures et les points d'intégration dans le
 
 `tests/Test-TrayGesture.ps1` extrait `Test-TrayRestoreGesture` depuis l'AST de l'application et vérifie huit combinaisons : clic gauche simple activé/désactivé, double-clic gauche activé/désactivé, clic droit simple/double et les deux préférences désactivées. Cette suite teste la décision pure ; elle ne crée pas de véritable `NotifyIcon` ni de fenêtre WPF.
 
-Le validateur statique relie cette décision aux gestionnaires de production : le premier `MouseClick` démarre un `DispatcherTimer` réglé sur `SystemInformation.DoubleClickTime`, le gestionnaire `MouseDoubleClick` arrête ce timer et ne restaure que pour le bouton gauche. Ainsi, un double-clic gauche n'exécute pas aussi l'action de clic simple en attente, et un double-clic droit ne restaure pas la fenêtre.
+Le validateur statique relie cette décision aux gestionnaires de production : le premier `MouseClick` démarre un `DispatcherTimer` réglé sur `SystemInformation.DoubleClickTime`, le gestionnaire `MouseDoubleClick` arrête ce timer et ne restaure que pour le bouton gauche. Ainsi, un double-clic gauche n'exécute pas aussi l'action de clic simple en attente, et un double-clic droit ne restaure pas la fenêtre. La suite vérifie aussi que le timer en attente est arrêté par `Exit-Guard`, par `Window.Closing` lorsqu'une vraie fermeture est acceptée et par `Window.Closed`.
 
 La reconnaissance réelle des gestes, le délai système, le menu contextuel et la restauration effective doivent toujours être essayés sur Windows 10/11.
 

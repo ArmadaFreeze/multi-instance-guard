@@ -101,15 +101,34 @@ $stopEnd = $mainContent.IndexOf('function Select-Keeper {', $stopStart, [System.
 Assert-Check (($stopStart -ge 0) -and ($stopEnd -gt $stopStart)) 'Fonction de fermeture isolée trouvée'
 $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
-$pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
-$startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
+$pathReadIndex = $stopBody.IndexOf('Get-ProcessPath $fresh', [System.StringComparison]::Ordinal)
+$startTimeReadIndex = $stopBody.IndexOf('Get-ProcessStartTime $fresh', [System.StringComparison]::Ordinal)
+$identityCheckIndex = $stopBody.IndexOf('Test-ProcessIdentity -ExpectedPath', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
-    ($pathCheckIndex -gt $lookupIndex) -and
-    ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($killIndex -gt $startTimeCheckIndex)
-) 'Identité du processus revalidée avant Kill()'
+    ($pathReadIndex -gt $lookupIndex) -and
+    ($startTimeReadIndex -gt $pathReadIndex) -and
+    ($identityCheckIndex -gt $startTimeReadIndex) -and
+    ($killIndex -gt $identityCheckIndex)
+) 'PID, chemin et heure de démarrage vérifiés avant Kill()'
+
+$identityStart = $mainContent.IndexOf('function Test-ProcessIdentity {', [System.StringComparison]::Ordinal)
+$identityEnd = $mainContent.IndexOf('function Stop-GuardDuplicate {', $identityStart, [System.StringComparison]::Ordinal)
+Assert-Check (($identityStart -ge 0) -and ($identityEnd -gt $identityStart)) 'Fonction de vérification d’identité complète présente'
+$identityBody = $mainContent.Substring($identityStart, $identityEnd - $identityStart)
+$rejectsUnknownPath = $identityBody.Contains('[string]::IsNullOrWhiteSpace($ExpectedPath)') -and
+    $identityBody.Contains('[string]::IsNullOrWhiteSpace($ActualPath)')
+$rejectsUnknownTime = $identityBody.Contains('$ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue')
+$comparesPath = $identityBody.Contains('[StringComparison]::OrdinalIgnoreCase')
+$comparesStartTime = $identityBody.Contains('return ($ExpectedStartTime -eq $ActualStartTime)')
+Assert-Check ($rejectsUnknownPath -and $rejectsUnknownTime -and $comparesPath -and $comparesStartTime) 'Identité incomplète ou divergente refusée par défaut'
+
+$scanIdentityArguments = [regex]::Matches(
+    $mainContent,
+    'Stop-GuardDuplicate[^\r\n]*-ExpectedStartTime\s+\(\[datetime\]\$item\.StartTime\)'
+)
+Assert-Check ($scanIdentityArguments.Count -eq 2) 'Les deux modes transmettent l’heure de démarrage capturée au scan'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

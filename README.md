@@ -2,7 +2,7 @@
 
 > Application Windows de surveillance des instances multiples de processus, avec règles par exécutable, mode global, exclusions et journal d'activité.
 
-**Version documentée :** `2.0.2`  
+**Version documentée :** `2.0.3`  
 **Plateforme :** Windows 10 / Windows 11  
 **Technologies :** Windows PowerShell 5.1, WPF, Windows Forms (`NotifyIcon`)
 
@@ -44,7 +44,7 @@ L'application propose une interface WPF en français, un tableau de bord, un exp
 - Liste d'exclusions intégrées pour plusieurs catégories d'applications courantes.
 - Exclusions personnalisées par chemin d'exécutable.
 - Protection supplémentaire de noms de processus Windows critiques.
-- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage afin de réduire le risque lié à la réutilisation d'un PID.
+- Avant une fermeture, nouvelle vérification du PID, du chemin du fichier et de l'heure de démarrage capturée pendant le scan. Si le chemin ou l'heure de démarrage n'est pas vérifiable, la fermeture est refusée (échec fermé).
 - Confirmation configurable avant l'activation du mode global et de la fermeture automatique.
 
 > **Attention :** le mode global peut considérer comme doublons des applications qui prennent volontairement en charge plusieurs instances. Commencez en mode aperçu et ajoutez des exclusions. La protection des processus critiques est une barrière supplémentaire, pas une garantie absolue.
@@ -155,16 +155,15 @@ Le fonctionnement normal est local : l'application inspecte les métadonnées de
 
 ## Validation et tests
 
-La validation statique de la version 2.0.2 a relevé :
+La validation automatisée de la version 2.0.3 est exécutée par GitHub Actions sous **Windows PowerShell 5.1**. Elle vérifie la syntaxe des scripts, le XML WPF embarqué, les noms et références des contrôles, ainsi que plusieurs invariants de sécurité et de gestion de la zone de notification.
 
-- XML WPF valide ;
-- 66 noms de contrôles WPF uniques ;
-- 64 références distinctes `Get-Control` résolues ;
-- délimiteurs PowerShell équilibrés ;
-- actions du menu de notification envoyées au dispatcher WPF ;
-- intégrité de l'archive ZIP vérifiée.
+Le test `tests/Test-ProcessIdentity.ps1` vérifie la fonction de comparaison d'identité sans démarrer l'application et sans terminer de processus réel. Le garde-fou de fermeture n'autorise une action que si le PID recherché, le chemin du fichier et l'heure de démarrage capturée pendant le scan permettent de confirmer la même identité. Une donnée inaccessible ou incohérente entraîne un refus.
 
-**Non validé dans l'environnement de préparation :** parsing par le moteur officiel Windows PowerShell 5.1, exécution WPF, interactions réelles avec le shell Windows, UAC, arrêt réel d'un processus de test et compilation PS2EXE. Ces essais doivent être réalisés sur une machine Windows de test, en commençant par le mode aperçu.
+**Non validé par la CI :** exécution WPF, interactions réelles avec le shell Windows, UAC, fermeture d'un processus de test en direct, installation/désinstallation et compilation/exécution PS2EXE. Ces scénarios doivent être réalisés sur une machine Windows de test, comme décrit dans `docs/TESTS.md`.
+
+## Validation automatisée
+
+Le workflow `.github/workflows/windows-static-validation.yml` lance les contrôles statiques et le test ciblé d'identité sur un runner Windows 2022. Un succès du workflow ne doit pas être présenté comme une validation fonctionnelle de l'interface ou du shell Windows.
 
 ## Structure du paquet
 
@@ -185,7 +184,7 @@ MultiInstanceGuard/
 
 ## Licence
 
-Aucun fichier de licence n'est fourni dans la version actuelle du paquet. Avant de publier le dépôt, choisissez et ajoutez une licence adaptée aux droits que vous détenez sur le code et les ressources. Sans licence explicite, ne présumez pas que les tiers peuvent réutiliser, modifier ou redistribuer le projet.
+Le dépôt fournit un fichier `LICENSE` sous licence MIT. Vérifiez que vous détenez bien les droits nécessaires sur le code et les ressources avant toute redistribution, et conservez l'avis de copyright et le texte de licence dans les copies du logiciel.
 
 ## Contributions et signalement de bugs
 

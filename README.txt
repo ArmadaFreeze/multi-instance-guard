@@ -1,4 +1,4 @@
-﻿MULTIINSTANCE GUARD 2.0.2
+﻿MULTIINSTANCE GUARD 2.0.3
 =======================
 
 Une application Windows pour surveiller les instances multiples d'un même fichier EXE.
@@ -44,6 +44,7 @@ FONCTIONS
 - Fermeture automatique disponible uniquement après activation explicite et confirmation.
 - Conservation de préférence de l'instance la plus ancienne.
 - Protection supplémentaire des noms de processus Windows critiques.
+- Refus de la fermeture automatique si le chemin ou l'heure de démarrage du PID ne peuvent pas être vérifiés.
 - Notifications, sons, réduction dans la zone de notification et menu contextuel. Les actions du menu sont remises au dispatcher WPF pour éviter de bloquer le callback natif de l’icône.
 - Lancement avec Windows via le Planificateur de tâches (privilèges élevés).
 - Journal d'activité exportable en TXT ou CSV.
@@ -77,6 +78,12 @@ Double-cliquez sur Uninstall-MultiInstanceGuard.bat, ou exécutez depuis PowerSh
 
 Le script supprime l'application installée, son raccourci et sa tâche de démarrage, mais
 conserve volontairement %APPDATA%\MultiInstanceGuard pour ne pas effacer vos règles/journaux.
+
+CORRECTIF 2.0.3 — IDENTITÉ DES PROCESSUS
+--------------------------------------
+- L'heure de démarrage est capturée lors du scan et comparée à celle du PID juste avant toute fermeture.
+- Si le chemin ou l'heure de démarrage est inaccessible, la fermeture automatique est refusée.
+- Les tests de cette règle sont exécutés dans GitHub Actions sous Windows PowerShell 5.1.
 
 CORRECTIF 2.0.2 — MENU DE LA ZONE DE NOTIFICATION
 -------------------------------------------------

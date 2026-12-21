@@ -300,6 +300,26 @@ function Test-ScanResultValidity {
     return (-not $MonitoringPaused -and $ScanStateVersion -eq $CurrentStateVersion)
 }
 
+# Keep the shutdown admission decision pure so it can be exercised without WPF.
+function Test-ScanAdmission {
+    param([bool]$ExitRequested)
+    return (-not $ExitRequested)
+}
+
+# Dispatcher callbacks may already be queued when the user requests exit.
+# Recheck the lifetime state when the callback actually executes, not only
+# when it is enqueued, so no UI action can create work after shutdown begins.
+function Invoke-QueuedUiAction {
+    param(
+        [Parameter(Mandatory=$true)][scriptblock]$Action,
+        [bool]$ExitRequested
+    )
+
+    if ($ExitRequested) { return $false }
+    & $Action
+    return $true
+}
+
 function Import-ConfigurationObject {
     param([Parameter(Mandatory=$true)]$Data)
     $script:Rules.Clear()
@@ -828,7 +848,7 @@ function Invoke-GuardScan {
     param([switch]$Manual)
 
     # A queued dispatcher action must not start a new worker after shutdown begins.
-    if ($script:ExitRequested) { return $false }
+    if (-not (Test-ScanAdmission -ExitRequested ([bool]$script:ExitRequested))) { return $false }
 
     if ($script:Busy) {
         if ($Manual) { Add-Log 'Une analyse est déjà en cours ; la nouvelle demande a été ignorée.' 'WARN' }
@@ -1105,7 +1125,9 @@ function Queue-UiAction {
     try {
         $dispatcher = $script:Window.Dispatcher
         if ($dispatcher.HasShutdownStarted -or $dispatcher.HasShutdownFinished) { return }
-        $callback = [Action]$Action
+        $callback = [Action]{
+            $null = Invoke-QueuedUiAction -Action $Action -ExitRequested ([bool]$script:ExitRequested)
+        }
         $null = $dispatcher.BeginInvoke($callback, [System.Windows.Threading.DispatcherPriority]::Normal)
     } catch {
         # During shutdown the shell can still deliver a final tray message.

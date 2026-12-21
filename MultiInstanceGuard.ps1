@@ -71,7 +71,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $script:AppName = 'MultiInstance Guard'
-$script:AppVersion = '2.0.2'
+$script:AppVersion = '2.0.3'
 $script:DataDirectory = Join-Path $env:APPDATA 'MultiInstanceGuard'
 $script:ConfigPath = Join-Path $script:DataDirectory 'config.json'
 $script:BackupPath = Join-Path $script:DataDirectory 'config.backup.json'
@@ -422,8 +422,30 @@ function Get-ProcessStartTime {
     try { return $Process.StartTime } catch { return [datetime]::MaxValue }
 }
 
+# Automatic closure is allowed only when both the executable path and the
+# start time captured during the scan can be matched to the live PID.
+# An unavailable identity field must fail closed, never authorize a Kill().
+function Test-ProcessIdentity {
+    param(
+        [AllowNull()][string]$ExpectedPath,
+        [AllowNull()][string]$ActualPath,
+        [datetime]$ExpectedStartTime = [datetime]::MaxValue,
+        [datetime]$ActualStartTime = [datetime]::MaxValue
+    )
+    if ([string]::IsNullOrWhiteSpace($ExpectedPath) -or [string]::IsNullOrWhiteSpace($ActualPath)) {
+        return $false
+    }
+    if ($ExpectedStartTime -eq [datetime]::MaxValue -or $ActualStartTime -eq [datetime]::MaxValue) {
+        return $false
+    }
+    if (-not [string]::Equals($ExpectedPath,$ActualPath,[StringComparison]::OrdinalIgnoreCase)) {
+        return $false
+    }
+    return ($ExpectedStartTime -eq $ActualStartTime)
+}
+
 function Stop-GuardDuplicate {
-    param($Process,[string]$Path,[string]$Mode)
+    param($Process,[string]$Path,[string]$Mode,[datetime]$ExpectedStartTime = [datetime]::MaxValue)
     $criticalNames = @('system','idle','smss','csrss','wininit','winlogon','services','lsass','lsaiso','svchost','registry','fontdrvhost','dwm')
     $processName = [IO.Path]::GetFileNameWithoutExtension($Path).ToLowerInvariant()
     if ($script:Options.ProtectCriticalProcesses -and $criticalNames -contains $processName) {
@@ -447,14 +469,15 @@ function Stop-GuardDuplicate {
     try {
         $fresh = [Diagnostics.Process]::GetProcessById([int]$Process.Id)
         $freshPath = Get-ProcessPath $fresh
-        if (-not $freshPath -or -not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé." 'WARN'
-            return
-        }
-        $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+        if (-not (Test-ProcessIdentity -ExpectedPath $Path -ActualPath $freshPath -ExpectedStartTime $ExpectedStartTime -ActualStartTime $actualStart)) {
+            if (-not [string]::Equals($freshPath,$Path,[StringComparison]::OrdinalIgnoreCase)) {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car son chemin a changé ou n'est plus accessible." 'WARN'
+            } elseif ($ExpectedStartTime -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car l'heure de démarrage n'a pas pu être vérifiée." 'WARN'
+            } else {
+                Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
+            }
             return
         }
         $fresh.Kill()
@@ -590,7 +613,9 @@ function Invoke-GuardScan {
                 foreach ($item in $items) {
                     if ($keeper -and $item.Id -ne $keeper.Id) {
                         [void]$detectedIds.Add([int]$item.Id)
-                        if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'GLOBAL' }
+                        if ($handledIds.Add([int]$item.Id)) {
+                            Stop-GuardDuplicate -Process $item.Process -Path $path -Mode 'GLOBAL' -ExpectedStartTime ([datetime]$item.StartTime)
+                        }
                     }
                 }
             } elseif ($script:GlobalEnabled -and $items.Count -eq 1) {
@@ -609,7 +634,9 @@ function Invoke-GuardScan {
             foreach ($item in $items) {
                 if ($keeper -and $item.Id -ne $keeper.Id) {
                     [void]$detectedIds.Add([int]$item.Id)
-                    if ($handledIds.Add([int]$item.Id)) { Stop-GuardDuplicate $item.Process $path 'RÈGLE' }
+                    if ($handledIds.Add([int]$item.Id)) {
+                        Stop-GuardDuplicate -Process $item.Process -Path $path -Mode 'RÈGLE' -ExpectedStartTime ([datetime]$item.StartTime)
+                    }
                 }
             }
         }

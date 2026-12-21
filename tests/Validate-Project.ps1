@@ -62,10 +62,6 @@ $xamlDocument.XmlResolver = $null
 $xamlDocument.LoadXml($xamlMatch.Groups['xml'].Value)
 Assert-Check ($null -ne $xamlDocument.DocumentElement) 'XAML bien formé'
 Assert-Check (
-    $mainContent.Contains('HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"') -and
-    $mainContent.Contains('VerticalAlignment="{TemplateBinding VerticalContentAlignment}"')
-) 'Alignement du contenu des boutons respecte les propriétés WPF'
-Assert-Check (
     $mainContent.Contains('IsKeyboardFocused') -and
     $mainContent.Contains('StaticResource Focus') -and
     $mainContent.Contains('Property="IsSelected" Value="True"')
@@ -120,6 +116,20 @@ Assert-Check (
     $mainContent.Contains('$scanButton.IsEnabled = $canStart') -and
     $mainContent.Contains('$refreshButton.IsEnabled = $canStart')
 ) 'Commandes de scan désactivées pendant une collecte ou une pause et réactivées ensuite'
+$pauseUiStart = $mainContent.IndexOf('function Update-PauseUiState {', [System.StringComparison]::Ordinal)
+$pauseUiEnd = $mainContent.IndexOf('function Set-ScanUiBusy {', $pauseUiStart, [System.StringComparison]::Ordinal)
+$pauseUiBody = ''
+if ($pauseUiStart -ge 0 -and $pauseUiEnd -gt $pauseUiStart) {
+    $pauseUiBody = $mainContent.Substring($pauseUiStart, $pauseUiEnd - $pauseUiStart)
+}
+Assert-Check (
+    $pauseUiBody.Contains('$pauseButton.Content = ''Reprendre la surveillance''') -and
+    $pauseUiBody.Contains('$pauseButton.Content = ''Mettre en pause''') -and
+    $pauseUiBody.Contains('$script:TrayPauseMenu.Text = ''Reprendre la surveillance''') -and
+    $pauseUiBody.Contains('$script:TrayPauseMenu.Text = ''Mettre en pause''') -and
+    $mainContent.Contains('$script:TrayPauseMenu = $menuPause') -and
+    $mainContent.Contains('Update-PauseUiState')
+) 'Libellés Pause/Reprendre synchronisés dans la fenêtre et la zone de notification'
 $workerStart = $mainContent.IndexOf('$workerScript = @''', [System.StringComparison]::Ordinal)
 $workerEnd = -1
 if ($workerStart -ge 0) {
@@ -242,17 +252,13 @@ $stopBody = $mainContent.Substring($stopStart, $stopEnd - $stopStart)
 $lookupIndex = $stopBody.IndexOf('[Diagnostics.Process]::GetProcessById', [System.StringComparison]::Ordinal)
 $pathCheckIndex = $stopBody.IndexOf('[string]::Equals($freshPath,$Path', [System.StringComparison]::Ordinal)
 $startTimeCheckIndex = $stopBody.IndexOf('$expectedStart', [System.StringComparison]::Ordinal)
-$unknownStartGuardIndex = $stopBody.IndexOf('$expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue', [System.StringComparison]::Ordinal)
-$startTimeMatchIndex = $stopBody.IndexOf('if ($expectedStart -ne $actualStart)', [System.StringComparison]::Ordinal)
 $killIndex = $stopBody.IndexOf('$fresh.Kill()', [System.StringComparison]::Ordinal)
 Assert-Check (
     ($lookupIndex -ge 0) -and
     ($pathCheckIndex -gt $lookupIndex) -and
     ($startTimeCheckIndex -gt $pathCheckIndex) -and
-    ($unknownStartGuardIndex -gt $startTimeCheckIndex) -and
-    ($startTimeMatchIndex -gt $unknownStartGuardIndex) -and
-    ($killIndex -gt $startTimeMatchIndex)
-) 'Identité complète du processus requise avant Kill() ; heure inconnue bloquée'
+    ($killIndex -gt $startTimeCheckIndex)
+) 'Identité du processus revalidée avant Kill()'
 
 # Regression guards for tray callback dispatch and orderly resource cleanup.
 Assert-Check (

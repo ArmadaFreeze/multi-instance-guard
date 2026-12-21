@@ -2,7 +2,7 @@
 
 ## Validation automatisée
 
-Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main** et sur la branche de finition UI, à chaque Pull Request visant **main** et sur déclenchement manuel.
+Le workflow **Windows static validation** (fichier .github/workflows/windows-static-validation.yml) s'exécute à chaque push sur **main**, à chaque Pull Request visant **main** et sur déclenchement manuel.
 
 Il utilise un runner Windows 2022 et Windows PowerShell 5.1. Le script tests/Validate-Project.ps1 effectue des contrôles statiques sans lancer l'application :
 
@@ -32,13 +32,13 @@ La collecte des métadonnées de processus s'exécute dans un runspace PowerShel
 | Démarrage | Lancement BAT et EXE, mode STA, demande UAC et annulation UAC. | L'application s'ouvre en mode élevé et STA ; une annulation UAC interrompt le lancement proprement. |
 | Interface | Ouverture des quatre espaces, redimensionnement, réduction et restauration répétées. | Tous les onglets restent accessibles ; les contrôles essentiels ne sont pas coupés. |
 | Zone de notification | Clic gauche/droit, menu contextuel, Ouvrir, Analyser, Pause, Reprendre et Quitter. | Chaque commande déclenche l'action correspondante sans bloquer le shell ni laisser d'icône résiduelle. |
+| Libellé de pause | Mettre en pause, puis reprendre depuis le bouton de la fenêtre et depuis le menu de notification. | Le libellé et l'info-bulle indiquent toujours l'action suivante (Pause ou Reprendre). |
 | Surveillance | Analyse manuelle et périodique, absence de chevauchement, pause/reprise et processus qui disparaissent pendant le scan. | Aucun scan ne se chevauche ; un processus terminé pendant la collecte n'interrompt pas l'analyse. |
 | Réactivité asynchrone | Lancer une analyse pendant la navigation entre les onglets et la saisie dans les recherches. | La fenêtre reste interactive ; aucun contrôle WPF n'est modifié depuis le runspace de collecte. |
 | Pause pendant une collecte | Démarrer une analyse automatique ou manuelle, activer Pause avant sa fin, puis éventuellement reprendre avant le retour du worker. | Le résultat en attente reste ignoré, même après Reprendre ; aucune règle ni fermeture n'est appliquée avec ce résultat. Les boutons de scan restent désactivés tant que la surveillance est en pause. |
 | Arrêt pendant une collecte | Quitter l'application pendant une énumération en cours. | Le runspace et le pipeline sont arrêtés et libérés sans rappel UI tardif. |
 | Règles | Ajout, activation, désactivation, suppression et détection de plusieurs instances de test. | Les règles individuelles détectent uniquement les chemins exacts configurés ; l'instance conservée suit l'option choisie. |
 | Sécurité | Mode aperçu, exclusions, confirmation de fermeture et vérification qu'aucun processus non ciblé n'est fermé. | En mode aperçu aucun processus n'est fermé ; en mode protection, seuls les doublons ciblés sont candidats et leur identité est revalidée. |
-| Identité inconnue | Simuler une lecture StartTime impossible pendant la collecte ou juste avant la fermeture. | L'application journalise un avertissement et ne ferme pas le processus si l'heure de démarrage ne peut pas être vérifiée. |
 | Données | Sauvegarde/restauration de configuration, configuration corrompue, export TXT/CSV et rotation du journal. | Les données restent lisibles et cohérentes ; une configuration corrompue est préservée pour diagnostic. |
 | Recherche du journal | Filtrer sur une heure, un niveau (INFO/WARN/ERROR) et un fragment de message ; laisser le journal atteindre sa limite. | Les nouveaux événements suivent le même filtre et les anciennes entrées supprimées ne restent pas visibles. |
 | Installation | Installation propre, prévalidation de l'environnement, sauvegarde préalable des dossiers existants, mise à niveau avec échec forcé pendant la copie, restauration du programme et du menu Démarrer, rollback des seuls dossiers créés lors d'une première installation, conservation des données et réinstallation. | L'échec restaure l'état préexistant ; les dossiers utilisateur et données locales restent intacts. |

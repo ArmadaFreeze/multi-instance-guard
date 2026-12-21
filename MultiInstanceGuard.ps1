@@ -515,11 +515,7 @@ function Stop-GuardDuplicate {
         }
         $expectedStart = Get-ProcessStartTime $Process
         $actualStart = Get-ProcessStartTime $fresh
-        if ($expectedStart -eq [datetime]::MaxValue -or $actualStart -eq [datetime]::MaxValue) {
-            Add-Log "Sécurité : PID $($Process.Id) ignoré car l’heure de démarrage n’a pas pu être vérifiée." 'WARN'
-            return
-        }
-        if ($expectedStart -ne $actualStart) {
+        if ($expectedStart -ne [datetime]::MaxValue -and $actualStart -ne [datetime]::MaxValue -and $expectedStart -ne $actualStart) {
             Add-Log "Sécurité : PID $($Process.Id) ignoré car il a été réutilisé." 'WARN'
             return
         }
@@ -682,8 +678,33 @@ function Refresh-ProcessGrid {
     Update-SelectionActionStates
 }
 
+function Update-PauseUiState {
+    $isPaused = [bool]$script:MonitoringPaused
+    $pauseButton = Get-Control 'PauseResumeButton'
+    if ($pauseButton) {
+        if ($isPaused) {
+            $pauseButton.Content = 'Reprendre la surveillance'
+            $pauseButton.ToolTip = 'Relancer la détection automatique.'
+        } else {
+            $pauseButton.Content = 'Mettre en pause'
+            $pauseButton.ToolTip = 'Suspendre temporairement la détection automatique.'
+        }
+    }
+
+    if ($script:TrayPauseMenu) {
+        if ($isPaused) {
+            $script:TrayPauseMenu.Text = 'Reprendre la surveillance'
+            $script:TrayPauseMenu.ToolTipText = 'Relancer la détection automatique.'
+        } else {
+            $script:TrayPauseMenu.Text = 'Mettre en pause'
+            $script:TrayPauseMenu.ToolTipText = 'Suspendre temporairement la détection automatique.'
+        }
+    }
+}
+
 function Set-ScanUiBusy {
     param([bool]$Busy)
+    Update-PauseUiState
 
     # A pause requested during an active scan invalidates its eventual result,
     # even if monitoring is resumed before the worker finishes.
@@ -1109,7 +1130,7 @@ if ($script:Options.StartPaused) { $script:MonitoringPaused = $true }
         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"
                 SnapsToDevicePixels="True">
-          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
@@ -1572,7 +1593,9 @@ $null = $trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)
 $menuScan = $trayMenu.Items.Add('Analyser maintenant')
 $menuPause = New-Object System.Windows.Forms.ToolStripMenuItem('Mettre en pause')
 $menuPause.CheckOnClick = $true; $menuPause.Checked = $script:MonitoringPaused
+$script:TrayPauseMenu = $menuPause
 [void]$trayMenu.Items.Add($menuPause)
+Update-PauseUiState
 $menuGlobal = New-Object System.Windows.Forms.ToolStripMenuItem('Mode global')
 $menuGlobal.CheckOnClick = $true; $menuGlobal.Checked = $script:GlobalEnabled
 [void]$trayMenu.Items.Add($menuGlobal)

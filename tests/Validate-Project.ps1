@@ -215,7 +215,9 @@ Assert-BlockedTermination 'Chemin sous Windows bloqué' @{ ExpectedPath = 'C:\Wi
 Assert-BlockedTermination 'Chemin Windows bloqué sans sensibilité à la casse' @{ ExpectedPath = 'c:\WINDOWS\System32\unlisted.exe'; ActualPath = 'c:\WINDOWS\System32\unlisted.exe' }
 Assert-BlockedTermination 'Binaire MultiInstance Guard protégé par chemin' @{ ExpectedPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe'; ActualPath = 'C:\Program Files\MultiInstance Guard\MultiInstanceGuard.exe' }
 Assert-BlockedTermination 'Binaire MultiInstance Guard protégé par chemin sans sensibilité à la casse' @{ ExpectedPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE'; ActualPath = 'c:\program files\multiinstance guard\MULTIINSTANCEGUARD.EXE' }
-Assert-BlockedTermination 'Hôte PowerShell du mode script protégé' @{ ExpectedPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ActualPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ApplicationImagePath = $null }
+Assert-BlockedTermination 'Hôte PowerShell du mode script protégé' @{ ExpectedPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ActualPath = 'C:\Program Files\PowerShell\7\pwsh.exe'; ApplicationImagePath = $null; RequireApplicationImagePath = $false }
+Assert-BlockedTermination 'Nom du binaire applicatif protégé si le chemin image est inaccessible' @{ ExpectedPath = 'C:\Apps\MultiInstanceGuard.exe'; ActualPath = 'C:\Apps\MultiInstanceGuard.exe'; ApplicationImagePath = $null; RequireApplicationImagePath = $false }
+Assert-BlockedTermination 'Build EXE sans chemin image vérifiable : fermeture refusée' @{ ApplicationImagePath = $null; RequireApplicationImagePath = $true }
 Assert-BlockedTermination 'Heure de démarrage inconnue bloquée' @{ ExpectedStartTime = [datetime]::MaxValue }
 Assert-BlockedTermination 'Chemin exécutable inconnu bloqué' @{ ActualPath = '' }
 
